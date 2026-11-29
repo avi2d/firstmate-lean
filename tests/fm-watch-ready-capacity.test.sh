@@ -106,6 +106,43 @@ test_heartbeat_does_not_leave_the_first_ready_task_without_a_disposition() {
   pass "heartbeat hands the first ready task to guarded dispatch"
 }
 
+test_heartbeat_does_not_offer_a_task_at_capacity() {
+  local home out
+  home=$(make_ready_home heartbeat-full)
+  printf 'projA 1\n' > "$home/config/project-capacity"
+  home_add_holder "$home"
+  printf '1\t1\theartbeat\tprimary\theartbeat: review fleet\n' > "$home/state/.wake-queue"
+  out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_MAC_LOAD_MOCK_5MIN=1 "$DRAIN" 2>"$home/drain.err") || fail "$(cat "$home/drain.err")"
+  assert_contains "$out" "READY QUEUE: task-one: capacity-full: project projA is full (1/1)" "capacity was not named"
+  assert_not_contains "$out" "queued-with-capacity" "a full project offered dispatch"
+  pass "heartbeat reports why the task must stay queued"
+}
+
+test_ready_wake_does_not_offer_a_second_worker_for_a_recorded_run() {
+  local home out
+  home=$(make_ready_home ready-recorded-run)
+  printf 'kind=ship\nproject=%s/projects/projA\n' "$home" > "$home/state/task-one.meta"
+  printf 'paused [at=1]: release awaits main CI | owner=CI | recheck=2030-01-01T00:10Z\n' > "$home/state/task-one.status"
+  printf '1\t1\tcheck\tready-capacity\tcheck: ready-capacity: work has room\n' > "$home/state/.wake-queue"
+  out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_MAC_LOAD_MOCK_5MIN=1 "$DRAIN" 2>"$home/drain.err") || fail "$(cat "$home/drain.err")"
+  assert_contains "$out" "READY QUEUE: task-one: existing-task-record" "the ready wake ignored the release already waiting for CI"
+  assert_not_contains "$out" "queued-with-capacity" "a queued row over an existing task record offered a duplicate launch"
+  pass "the ready wake preserves the existing run instead of opening another"
+}
+
+test_heartbeat_names_missing_priority_on_dependency_cleared_work() {
+  local home out
+  home=$(make_ready_home heartbeat-priority)
+  FM_HOME="$home" "$ROOT/bin/fm-tasks-axi.sh" hold task-one --reason waiting --kind captain >/dev/null || fail "could not hold the first item"
+  FM_HOME="$home" "$ROOT/bin/fm-tasks-axi.sh" hold task-two --reason waiting --kind captain >/dev/null || fail "could not hold the second item"
+  tasks-axi add task-three "No priority" --repo projA --file "$home/data/backlog.md" >/dev/null || fail "could not queue the unprioritized item"
+  printf '1\t1\theartbeat\tprimary\theartbeat: review fleet\n' > "$home/state/.wake-queue"
+  out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_MAC_LOAD_MOCK_5MIN=1 "$DRAIN" 2>"$home/drain.err") || fail "$(cat "$home/drain.err")"
+  assert_contains "$out" "READY QUEUE: task-three: no-priority" "heartbeat silently ignored the missing priority"
+  assert_not_contains "$out" "queued-with-capacity" "heartbeat offered an unprioritized or held item"
+  pass "a dependency-cleared item without priority remains queued"
+}
+
 test_helper_lists_dispatchable() {
   local home out rc
   home=$(make_ready_home helper-lists)
@@ -175,7 +212,7 @@ test_watcher_fires_once_per_set() {
   watch_home_bg "$home" "$out"
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "ready work did not wake the supervisor: $(cat "$out")"; }
-  grep -F "check: ready-capacity: 2 queued task(s) ready with room to run: task-one task-two" "$out" >/dev/null     || fail "ready work woke without naming its set: $(cat "$out")"
+  grep -F "check: ready-capacity: 2 queued task(s) ready for guarded dispatch: task-one task-two" "$out" >/dev/null     || fail "ready work woke without naming its set: $(cat "$out")"
   [ "$(queue_ready_rows "$home")" = 1 ] || fail "ready work left no single durable check row"
   marker="$home/state/.ready-capacity-notified"
   [ "$(cat "$marker")" = "task-one
@@ -218,7 +255,7 @@ test_watcher_changed_set_fires() {
   watch_home_bg "$home" "$out"
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "changed set did not wake: $(cat "$out")"; }
-  grep -F "check: ready-capacity: 3 queued task(s) ready with room to run: task-one task-three task-two" "$out" >/dev/null     || fail "changed set woke without its new content: $(cat "$out")"
+  grep -F "check: ready-capacity: 3 queued task(s) ready for guarded dispatch: task-one task-three task-two" "$out" >/dev/null     || fail "changed set woke without its new content: $(cat "$out")"
   [ "$(queue_ready_rows "$home")" = 1 ] || fail "changed set left no single fresh durable check row"
   pass "a changed dispatchable set wakes again with its new content"
 }
@@ -266,6 +303,9 @@ test_watcher_foreign_home_absorbs() {
 }
 
 test_heartbeat_does_not_leave_the_first_ready_task_without_a_disposition
+test_heartbeat_does_not_offer_a_task_at_capacity
+test_ready_wake_does_not_offer_a_second_worker_for_a_recorded_run
+test_heartbeat_names_missing_priority_on_dependency_cleared_work
 test_helper_lists_dispatchable
 test_helper_empty_at_capacity
 test_helper_empty_when_loaded

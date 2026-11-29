@@ -207,9 +207,16 @@ test_pi_pin_refusals() {
   out=$(spawn_ship "$id-other" --model openrouter/gpt-5.5); rc=$?
   expect_code 1 "$rc" "an undeclared Pi provider must refuse"
   assert_refused_before_launch "$id-other" "$out" "names provider 'openrouter'"
+  fm_test_tasks_toml "$HOME_DIR/.tasks.toml"
+  tasks-axi add "$id-out" "Authorized task requiring the pinned login" --repo project --priority 1 --file "$HOME_DIR/data/backlog.md" >/dev/null || fail "could not queue auth case"
+  printf '1\t1\tcheck\tready-capacity\tcheck: ready-capacity: a task has room\n' > "$HOME_DIR/state/.wake-queue"
+  out=$(FM_HOME="$HOME_DIR" FM_MAC_LOAD_MOCK_5MIN=1 "$ROOT/bin/fm-wake-drain.sh" 2>"$CASE/drain.err") || fail "$(cat "$CASE/drain.err")"
+  assert_contains "$out" "READY QUEUE: $id-out: queued-with-capacity" "the auth case was never handed to dispatch"
+  assert_contains "$out" "report the required login without switching backends" "the handoff allowed a backend switch"
   out=$(OPENAI_API_KEY=ambient-invoker-openai spawn_ship "$id-out" --model anthropic/claude-sonnet); rc=$?
   expect_code 1 "$rc" "a declared provider the root is not signed in to must refuse"
   assert_refused_before_launch "$id-out" "$out" "which is not signed in for provider 'anthropic'"
+  assert_contains "$(tasks-axi show "$id-out" --file "$HOME_DIR/data/backlog.md")" "state: queued" "auth refusal consumed the queued item"
   out=$(spawn_ship "$id-raw" --harness "pi --provider openai-codex --model openai-codex/gpt-5.5"); rc=$?
   expect_code 1 "$rc" "a raw Pi launch must refuse under a pin"
   assert_refused_before_launch "$id-raw" "$out" "a raw Pi launch command runs verbatim"
