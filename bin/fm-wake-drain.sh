@@ -605,18 +605,18 @@ EOF
 }
 
 print_worker_wait_divergence() {
-  local receipt task marker written=0
+  local receipt task marker identity written=0
   for receipt in "$STATE"/*.captain-wait; do
     [ -f "$receipt" ] && [ ! -L "$receipt" ] || continue
     task=${receipt##*/}
     task=${task%.captain-wait}
-    status_captain_wait_load "$STATE" "$task" || continue
+    status_captain_wait_load "$STATE" "$task" 0 identity || continue
     [ "$FM_CAPTAIN_WAIT_KIND" = unmatched ] || continue
     marker="$receipt.reported"
     [ ! -L "$marker" ] || continue
-    [ "$(cat "$marker" 2>/dev/null)" != "$FM_CAPTAIN_WAIT_ID" ] || continue
+    [ "$(cat "$marker" 2>/dev/null)" != "$identity" ] || continue
     printf 'RECORD DIVERGENCE: %s has a captain hold and an unlinked worker wait; verify the worker key before binding the hold.\n' "$task" || return 1
-    printf '%s\n' "$FM_CAPTAIN_WAIT_ID" > "$marker" || return 1
+    printf '%s\n' "$identity" > "$marker" || return 1
     written=$((written + 1))
     [ "$written" -lt 8 ] || break
   done

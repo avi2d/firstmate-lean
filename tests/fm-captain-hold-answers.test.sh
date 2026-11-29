@@ -526,8 +526,8 @@ test_deferred_linked_choice_does_not_hide_an_independent_blocker_or_drop_the_ans
   run_captain "$home" answer review --decision-file "$answer" --release >/dev/null || fail "could not replay the answer"
   assert_grep 'Yes, allow a separate oracle commit' "$state/review.inbox/001.msg" "the answer did not reach the worker inbox"
   [ ! -e "$state/review.inbox/002.msg" ] || fail "replaying the answer sent it again"
-  assert_grep '^resolved \\[key=oracle\\].*Yes, allow a separate oracle commit' "$state/review.status" \
-    "releasing work left the named worker decision open"
+  grep -Eq '^resolved \[key=oracle\].*Yes, allow a separate oracle commit' "$state/review.status" \
+    || fail "releasing work left the named worker decision open"
   pass "a deferral retains the decision link, and releasing the work sends the answer once"
 }
 

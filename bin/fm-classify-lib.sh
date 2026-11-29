@@ -1208,8 +1208,9 @@ status_captain_wait_retirable() {
 }
 
 status_captain_wait_load() {
-  local state=$1 task=$2 answering=${3:-0} receipt wanted_ident wanted_hold effective_hold file count
-  FM_CAPTAIN_WAIT_KIND='' FM_CAPTAIN_WAIT_KEY='' FM_CAPTAIN_WAIT_DECISION='' FM_CAPTAIN_WAIT_PAUSE='' FM_CAPTAIN_WAIT_ID=''
+  local state=$1 task=$2 answering=${3:-0} identity_out=${4:-}
+  local receipt wanted_ident wanted_hold effective_hold file count
+  FM_CAPTAIN_WAIT_KIND='' FM_CAPTAIN_WAIT_KEY='' FM_CAPTAIN_WAIT_DECISION='' FM_CAPTAIN_WAIT_PAUSE=''
   case "$task" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
   receipt="$state/$task.captain-wait"
   [ -f "$receipt" ] && [ ! -L "$receipt" ] || return 1
@@ -1226,7 +1227,9 @@ status_captain_wait_load() {
   [ -f "$file" ] && [ ! -L "$file" ] || return 1
   [ "$(_fm_open_decisions_file_ident "$file")" = "$wanted_ident" ] || return 1
   effective_hold=$(FM_STATE_OVERRIDE="$state" "$_FM_CLASSIFY_LIB_DIR/fm-captain-hold.sh" open "$task" --identity 2>/dev/null) || return 1
-  FM_CAPTAIN_WAIT_ID="$wanted_ident:$wanted_hold"
+  if [ -n "$identity_out" ]; then
+    printf -v "$identity_out" '%s:%s' "$wanted_ident" "$wanted_hold"
+  fi
   [ "$effective_hold" = "$wanted_hold" ] && return 0
   [ "$answering" = 1 ] || return 1
   count=${wanted_hold##*#}

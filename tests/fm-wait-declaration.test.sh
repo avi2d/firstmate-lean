@@ -600,8 +600,9 @@ test_watcher_does_not_raise_a_held_choice_before_an_independent_blocker() {
     FM_SIGNAL_GRACE=1 FM_HEARTBEAT=999999 "$WATCH" > "$out" 2>&1 &
   pid=$!
   wait_for_exit "$pid" 200 || { kill "$pid" 2>/dev/null || true; fail "watcher did not raise the independent blocker: $(cat "$out")"; }
-  assert_grep 'check: wait-declaration:.*missing credentials' "$out" \
-    "the old timer preempted the independent blocker: $(cat "$out")"
+  grep -Eq '^check: wait-declaration:.*missing credentials' "$out" \
+    || fail "the old timer preempted the independent blocker: $(cat "$out")"
+  assert_no_grep 'approve the review exception' "$out" "the retired timer still raised the held choice"
   pass "the held review timer cannot preempt the independent blocker"
 }
 
