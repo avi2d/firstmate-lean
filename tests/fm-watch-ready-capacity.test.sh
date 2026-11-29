@@ -95,6 +95,17 @@ queue_ready_rows() {  # <home>; durably queued ready-capacity wakes
   grep -cF "$(printf '\tcheck\tready-capacity\t')" "$1/state/.wake-queue" || true
 }
 
+test_heartbeat_does_not_leave_the_first_ready_task_without_a_disposition() {
+  local home out
+  home=$(make_ready_home heartbeat-dispatch)
+  printf '1\t1\theartbeat\tprimary\theartbeat: review fleet\n' > "$home/state/.wake-queue"
+  out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_MAC_LOAD_MOCK_5MIN=1 "$DRAIN" 2>"$home/drain.err") || fail "$(cat "$home/drain.err")"
+  assert_contains "$out" "heartbeat: review fleet" "the replay did not present its heartbeat"
+  assert_contains "$out" "READY QUEUE: task-one: queued-with-capacity" "heartbeat left the first ready task without a dispatch handoff"
+  assert_not_contains "$out" "READY QUEUE: task-two:" "heartbeat skipped the first task or offered two at once"
+  pass "heartbeat hands the first ready task to guarded dispatch"
+}
+
 test_helper_lists_dispatchable() {
   local home out rc
   home=$(make_ready_home helper-lists)
@@ -254,6 +265,7 @@ test_watcher_foreign_home_absorbs() {
   pass "a watcher observing foreign state never dispatches on it"
 }
 
+test_heartbeat_does_not_leave_the_first_ready_task_without_a_disposition
 test_helper_lists_dispatchable
 test_helper_empty_at_capacity
 test_helper_empty_when_loaded
