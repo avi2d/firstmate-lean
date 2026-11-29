@@ -369,7 +369,7 @@ status_is_paused_or_captain_held() {  # <status-line>
 # resolved events widens the read to the whole file.
 status_declared_wait_line() {  # <status-file>
   local f=$1 last verb resolve legacy_re
-  last=$(last_status_line "$f")
+  if [ "$#" -ge 2 ]; then last=$2; else last=$(last_status_line "$f"); fi
   if status_is_paused_or_captain_held "$last"; then
     printf '%s\n' "$last"
     return 0
@@ -1481,14 +1481,34 @@ _fm_wait_declaration_item() {  # <marker> <task> <verb> <note> <identity> <now> 
     "$task" "${marker##*/}" "overdue:$sig" "$verb" "$owner" "$recheck" "$(( now - due ))" "$bound" "$what"
 }
 
+progress_deadline_item() {
+  local marker=$1 task=$2 line=$3 now=$4 note what owner recheck due recorded
+  case "$line" in *$'\t'*) return 0 ;; esac
+  note=$(status_line_note "$line")
+  _fm_wait_declaration_fields "$note" what owner recheck
+  case "$owner" in worker|agent|self|me|crewmate|pipeline|no-mistakes) ;; *) return 0 ;; esac
+  [ -n "$what" ] || return 0
+  recorded=$(cat "$marker" 2>/dev/null) || recorded=
+  case "$recorded" in
+    *$'\t'"$line")
+      due=${recorded%%$'\t'*}
+      due=${due#nudged:}
+      case "$due" in settled) return 0 ;; ''|*[!0-9]*) ;; *) [ "$now" -ge "$due" ] || return 0 ;; esac ;;
+  esac
+  due=$(wait_recheck_due_epoch "$recheck") || return 0
+  [ "$now" -ge "$due" ] || return 0
+  printf 'progress\t%s\t%s\n' "$task" "$note"
+}
+
 scan_wait_declarations() {  # <state> [now] -> one TAB-separated line per wait to flag or raise
-  local state=$1 now=${2:-} f task line paused open key verb note opened marker marker_seen seen live=$'\n'
+  local state=$1 now=${2:-} f task line latest paused open key verb note opened marker marker_seen seen live=$'\n'
   [ -n "$now" ] || now=$(date +%s)
   paused=${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}
   for f in "$state"/*.status; do
     [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || continue
     task=$(basename "$f"); task=${task%.status}
-    line=$(status_declared_wait_line "$f")
+    latest=$(last_status_line "$f")
+    line=$(status_declared_wait_line "$f" "$latest")
     if status_is_paused "$line"; then
       marker=$(wait_declaration_marker "$state" "$task" "$paused")
       seen=$(wait_first_seen "$state" "$task" "$line" "$now")
@@ -1498,6 +1518,14 @@ scan_wait_declarations() {  # <state> [now] -> one TAB-separated line per wait t
         "$(status_line_note "$line")" "$line" "$now" "$seen"
     fi
     open=$(status_own_open_decisions_incremental "$f") || open=
+    case "$latest" in
+      working*'|'*owner=*'|'*recheck=*)
+        if [ -z "$open" ] && [ "$(status_line_verb "$latest")" = working ]; then
+          marker=$(wait_declaration_marker "$state" "$task" progress)
+          live="$live${marker##*/}"$'\n'
+          progress_deadline_item "$marker" "$task" "$latest" "$now"
+        fi ;;
+    esac
     while IFS=$'\t' read -r key verb note; do
       [ "$verb" = blocked ] || continue
       opened=$(status_decision_opened_epoch "$f" "$key") || opened=
