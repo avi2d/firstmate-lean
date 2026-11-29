@@ -1268,6 +1268,10 @@ fi
 . "$SCRIPT_DIR/fm-lease-lib.sh"
 if [ "$RELAUNCH" -ne 1 ]; then
   fm_lease_forbid_branch "new-task spawn (fm-spawn)"
+  if status_captain_wait_load "$STATE" "$ID" && [ "$FM_CAPTAIN_WAIT_KIND" = bound ]; then
+    echo "error: task $ID has a linked captain decision; release the existing hold before starting a new worker" >&2
+    exit 1
+  fi
 fi
 # Ownership is decided before any lock, record, or endpoint exists, so a refused
 # spawn leaves this home exactly as it was.

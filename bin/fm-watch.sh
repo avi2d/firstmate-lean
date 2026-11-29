@@ -2070,6 +2070,10 @@ handle_paused_stale() {  # <window> <task> <hash>
   now=$(date +%s)
   age=$(( now - mtime ))
   last=$(status_declared_wait_line "$statusf")
+  if status_is_paused "$last" && status_captain_wait_matches_pause "$STATE" "$task" "$last"; then
+    triage_log "absorbed stale (matching captain wait): $win"
+    return 0
+  fi
   min_age=$PAUSE_RESURFACE_SECS
   declaration="declared:$(fm_wake_signal_sig "$statusf" || true)"
   if status_is_captain_held "$last"; then
@@ -2349,8 +2353,12 @@ EOF
       rows="$rows$task"$'\t'"$key"$'\t'"$opened"$'\t'"$last"$'\t'"$delay"$'\n'
       [ "$now" -ge "$opened" ] && [ "$((now - opened))" -ge "$threshold" ] || continue
       [ "$last" -eq 0 ] || [ "$((now - last))" -ge "$delay" ] || continue
-      status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" && continue
-      task_captain_call_open "$task" && continue
+      if status_captain_wait_load "$STATE" "$task"; then
+        status_captain_wait_records_decision "$STATE" "$task" "$key" && continue
+      else
+        status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" && continue
+        task_captain_call_open "$task" && continue
+      fi
       if [ -z "$due_opened" ] || [ "$opened" -lt "$due_opened" ]; then
         due_task=$task; due_key=$key; due_opened=$opened; due_delay=$delay
         if [ "$last" -ne 0 ]; then
@@ -2426,9 +2434,13 @@ stale_wait_record() {  # <window-key>
 # Bound a due stale alarm for an ordinary crew task held for the captain.
 # Backlog-only secondmate holds are outside this guard because the earlier gate
 # preserves their no-backlog-read hot path.
-captain_call_stale_bound() {  # <window-key> <task>
-  local key=$1 task=$2
+captain_call_stale_bound() {  # <window-key> <task> [dialog]
+  local key=$1 task=$2 dialog=${3:-}
   STALE_WAIT_DECLARATION=
+  if status_captain_wait_load "$STATE" "$task"; then
+    [ -z "$dialog" ] && status_captain_wait_matches_latest "$STATE" "$task"
+    return $?
+  fi
   task_captain_call_open "$task" || return 1
   STALE_WAIT_DECLARATION=$(captain_call_declaration "$task" "$CAPTAIN_CALL_IDENTITY")
   stale_wait_throttled "$key" "$STALE_WAIT_DECLARATION"
@@ -2464,7 +2476,9 @@ surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
     declared=0
     bounded=0
     STALE_WAIT_DECLARATION=$(stale_wait_declaration "$task")
-    if until=$(status_paused_until "$last"); then
+    if [ -z "$dialog" ] && status_captain_wait_matches_pause "$STATE" "$task" "$last"; then
+      throttled=0
+    elif until=$(status_paused_until "$last"); then
       now=$(date +%s)
       if [ "$now" -lt "$until" ]; then
         throttled=0
@@ -2480,7 +2494,7 @@ surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
     bounded=0
     STALE_WAIT_DECLARATION=$(stale_wait_declaration "$task")
     stale_wait_throttled "$key" "$STALE_WAIT_DECLARATION" && throttled=0
-  elif captain_call_stale_bound "$key" "$task"; then
+  elif captain_call_stale_bound "$key" "$task" "$dialog"; then
     bounded=0
     throttled=0
   elif [ -z "$STALE_WAIT_DECLARATION" ] && unknown_alive_stale_bound "$win" "$task"; then
@@ -3804,7 +3818,7 @@ EOF
               date +%s > "$ssf"
               clear_write_tracking "$key"
               triage_log "absorbed stale (provably working, overriding a stale captain-relevant status): $w"
-            elif captain_call_stale_bound "$key" "$task"; then
+            elif captain_call_stale_bound "$key" "$task" "$dialog"; then
               # The line is captain-relevant and stays so, but the backlog says
               # the captain already holds this work: further NEW pane hashes with
               # the same status-log state have nothing to add while they are
