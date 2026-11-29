@@ -1097,7 +1097,7 @@ fm_backlog_row_dispatch_refusal() {
   local id=$1
   case "$FM_BACKLOG_ROW_STATE" in
     *' yes') printf 'backlog item %s cannot dispatch: dependency-stale%s' "$id" "${FM_BACKLOG_ROW_BLOCKED_BY:+ (blocked by $FM_BACKLOG_ROW_BLOCKED_BY)}" ;;
-    *' yes no') printf 'backlog item %s has an existing hold; do not open a new approval request' "$id" ;;
+    *' yes no') printf 'backlog item %s has an existing hold (state %s); do not open a new approval request' "$id" "$FM_BACKLOG_ROW_STATE" ;;
     *) printf 'backlog item %s is not dispatchable in state %s' "$id" "$FM_BACKLOG_ROW_STATE" ;;
   esac
 }
