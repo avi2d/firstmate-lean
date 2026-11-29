@@ -499,6 +499,53 @@ EOF
   pass "a captain call with no routed work, a verified transfer, an open decision, and an answered call all stay silent"
 }
 
+test_deferred_linked_choice_does_not_hide_an_independent_blocker_or_drop_the_answer() {
+  local home state out answer
+  home=$(make_home linked-release)
+  state="$home/state"
+  fm_test_fake_herdr_send "$home/fakebin"
+  fm_write_herdr_meta "$state/review.meta" "sess:w1:p1" "kind=ship" "harness=pi"
+  touch "$state/.last-watcher-beat"
+  {
+    printf 'needs-decision [key=oracle] [at=1793000000]: should the oracle get its own commit?\n'
+    printf 'blocked [key=credentials] [at=1793000001]: credentials must be restored\n'
+  } > "$state/review.status"
+  run_captain "$home" hold review --title Review --reason 'Approve the exception?' --decision-key oracle \
+    >/dev/null || fail "could not link the captain choice"
+  run_captain "$home" hold review --reason 'Wait for the cleanup' --until 2099-11-30 \
+    >/dev/null || fail "could not defer the linked choice"
+  for _ in 1 2; do
+    out=$(run_drain "$home") || fail "could not drain status after deferral"
+    assert_not_contains "$out" "should the oracle get its own commit?" "a linked choice resurfaced during deferral"
+    assert_contains "$out" "credentials must be restored" "the linked hold hid an independent blocker"
+  done
+
+  answer="$home/answer.txt"
+  printf 'Yes, allow a separate oracle commit.\n' > "$answer"
+  run_captain "$home" answer review --decision-file "$answer" --release >/dev/null || fail "could not release the worker"
+  run_captain "$home" answer review --decision-file "$answer" --release >/dev/null || fail "could not replay the answer"
+  assert_grep 'Yes, allow a separate oracle commit' "$state/review.inbox/001.msg" "the answer did not reach the worker inbox"
+  [ ! -e "$state/review.inbox/002.msg" ] || fail "replaying the answer sent it again"
+  grep -Eq '^resolved \[key=oracle\].*Yes, allow a separate oracle commit' "$state/review.status" \
+    || fail "releasing work left the named worker decision open"
+  pass "a deferral retains the decision link, and releasing the work sends the answer once"
+}
+
+test_keyless_worker_wait_does_not_replay_the_unlinked_choice() {
+  local home out
+  home=$(make_home unlinked-wait)
+  printf 'blocked [at=1793000000]: prior keyless review | owner=firstmate | recheck=2000-01-01T00:00Z\n' \
+    > "$home/state/review.status"
+  run_captain "$home" hold review --title Review --reason 'Approve the wording?' >/dev/null || fail "could not hold the work"
+  out=$(run_drain "$home") || fail "could not drain the unlinked wait"
+  assert_contains "$out" "RECORD DIVERGENCE: review has a captain hold and an unlinked worker wait" \
+    "the unlinked wait did not reach internal reconciliation"
+  out=$(run_drain "$home") || fail "could not drain after restart"
+  assert_not_contains "$out" "unlinked worker wait" "the same reconciliation was reported twice"
+  assert_not_contains "$out" "prior keyless review" "the unlinked choice surfaced as a new question"
+  pass "an ambiguous keyless wait produces one reconciliation item"
+}
+
 test_board_answer_reaches_the_keyed_answer_intake
 test_board_answer_keeps_the_captains_non_ascii_words
 test_round_answer_records_every_question_whole
@@ -507,3 +554,5 @@ test_chat_channel_feeds_the_same_keyed_answer_intake
 test_origin_slug_validation_precedes_path_construction
 test_status_resolution_over_an_open_hold_is_signalled
 test_legitimate_holds_produce_no_divergence_signal
+test_deferred_linked_choice_does_not_hide_an_independent_blocker_or_drop_the_answer
+test_keyless_worker_wait_does_not_replay_the_unlinked_choice

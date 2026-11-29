@@ -469,7 +469,8 @@ The branch accepts it without a project only when every branch-ownable row obser
 
 ### Co-present main-owned rows
 
-A heartbeat is never vetoed or ridden into main by a co-present check row or decision-owned signal/stale row.
+If the watcher finds a new ready-capacity set during the heartbeat scan, the ready-capacity check triggers a single main review because only main can start workers.
+Otherwise a heartbeat offer is not vetoed or sent to main by a co-present check row or decision-owned signal or stale row.
 Those rows are main-owned.
 They are excluded from what the branch may claim and left queued for main.
 Main is woken for each on its own watcher cycle, so nothing starves by being left behind.

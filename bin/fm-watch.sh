@@ -2231,6 +2231,10 @@ handle_paused_stale() {  # <window> <task> <hash>
   now=$(date +%s)
   age=$(( now - mtime ))
   last=$(status_declared_wait_line "$statusf")
+  if status_is_paused "$last" && status_captain_wait_matches_pause "$STATE" "$task" "$last"; then
+    triage_log "absorbed stale (matching captain wait): $win"
+    return 0
+  fi
   min_age=$PAUSE_RESURFACE_SECS
   declaration="declared:$(fm_wake_signal_sig "$statusf" || true)"
   if status_is_captain_held "$last"; then
@@ -2510,8 +2514,12 @@ EOF
       rows="$rows$task"$'\t'"$key"$'\t'"$opened"$'\t'"$last"$'\t'"$delay"$'\n'
       [ "$now" -ge "$opened" ] && [ "$((now - opened))" -ge "$threshold" ] || continue
       [ "$last" -eq 0 ] || [ "$((now - last))" -ge "$delay" ] || continue
-      status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" && continue
-      task_captain_call_open "$task" && continue
+      if status_captain_wait_load "$STATE" "$task"; then
+        status_captain_wait_records_decision "$STATE" "$task" "$key" && continue
+      else
+        status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" && continue
+        task_captain_call_open "$task" && continue
+      fi
       if [ -z "$due_opened" ] || [ "$opened" -lt "$due_opened" ]; then
         due_task=$task; due_key=$key; due_opened=$opened; due_delay=$delay
         if [ "$last" -ne 0 ]; then
@@ -2587,9 +2595,13 @@ stale_wait_record() {  # <window-key>
 # Bound a due stale alarm for an ordinary crew task held for the captain.
 # Backlog-only secondmate holds are outside this guard because the earlier gate
 # preserves their no-backlog-read hot path.
-captain_call_stale_bound() {  # <window-key> <task>
-  local key=$1 task=$2
+captain_call_stale_bound() {  # <window-key> <task> [dialog]
+  local key=$1 task=$2 dialog=${3:-}
   STALE_WAIT_DECLARATION=
+  if status_captain_wait_load "$STATE" "$task"; then
+    [ -z "$dialog" ] && status_captain_wait_matches_latest "$STATE" "$task"
+    return $?
+  fi
   task_captain_call_open "$task" || return 1
   STALE_WAIT_DECLARATION=$(captain_call_declaration "$task" "$CAPTAIN_CALL_IDENTITY")
   stale_wait_throttled "$key" "$STALE_WAIT_DECLARATION"
@@ -2625,7 +2637,9 @@ surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
     declared=0
     bounded=0
     STALE_WAIT_DECLARATION=$(stale_wait_declaration "$task")
-    if until=$(status_paused_until "$last"); then
+    if [ -z "$dialog" ] && status_captain_wait_matches_pause "$STATE" "$task" "$last"; then
+      throttled=0
+    elif until=$(status_paused_until "$last"); then
       now=$(date +%s)
       if [ "$now" -lt "$until" ]; then
         throttled=0
@@ -2644,7 +2658,7 @@ surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
   elif [ -z "$dialog" ] && progress_deadline_owns_stale "$task"; then
     bounded=0
     throttled=0
-  elif captain_call_stale_bound "$key" "$task"; then
+  elif captain_call_stale_bound "$key" "$task" "$dialog"; then
     bounded=0
     throttled=0
   elif [ -z "$STALE_WAIT_DECLARATION" ] && unknown_alive_stale_bound "$win" "$task"; then
@@ -3081,18 +3095,14 @@ signal_files_actionable() {  # <status-file> ...
 
 # Surfaced-marker bookkeeping for the heartbeat backstop is owned by
 # fm-push-transition-lib.sh because push and poll paths must write one format.
-# Queued work the spawn gates admit never surfaces by itself, and only
-# for the home under supervision, so ask
-# bin/fm-ready-capacity.sh once per absorbed heartbeat: a watcher observing
-# foreign state never dispatches on another queue. The set is recorded
-# only after its wake is queued, so a failed append never silences a retry.
+# A watcher observing foreign state must not offer dispatch from that queue.
 ready_capacity_wake_fires() {
   local ids sorted recorded count list home_state state_dir
   home_state=$(cd -P -- "$FM_HOME/state" 2>/dev/null && pwd -P) || return 1
   state_dir=$(cd -P -- "$STATE" 2>/dev/null && pwd -P) || return 1
   [ "$home_state" = "$state_dir" ] || return 1
   ids=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-ready-capacity.sh" 2>/dev/null) || {
-    triage_log "ready-capacity check unavailable; absorbing heartbeat"
+    triage_log "ready-capacity check unavailable"
     return 1
   }
   if [ -z "$ids" ]; then
@@ -3106,8 +3116,14 @@ ready_capacity_wake_fires() {
   count=${count//[[:space:]]/}
   list=$(printf '%s' "$sorted" | tr '\n' ' ')
   READY_CAPACITY_IDS=$sorted
-  READY_CAPACITY_REASON="check: ready-capacity: $count queued task(s) ready with room to run: ${list% }"
+  READY_CAPACITY_REASON="check: ready-capacity: $count queued task(s) ready for guarded dispatch: ${list% }"
   return 0
+}
+
+ready_capacity_enqueue() {
+  ready_capacity_wake_fires || return 1
+  fm_wake_append check ready-capacity "$READY_CAPACITY_REASON" || exit 1
+  printf '%s\n' "$READY_CAPACITY_IDS" > "$STATE/.ready-capacity-notified"
 }
 
 # Mark each actionable status log through the endpoint captured by the heartbeat
@@ -3972,7 +3988,7 @@ EOF
               date +%s > "$ssf"
               clear_write_tracking "$key"
               triage_log "absorbed stale (provably working, overriding a stale captain-relevant status): $w"
-            elif captain_call_stale_bound "$key" "$task"; then
+            elif captain_call_stale_bound "$key" "$task" "$dialog"; then
               # The line is captain-relevant and stays so, but the backlog says
               # the captain already holds this work: further NEW pane hashes with
               # the same status-log state have nothing to add while they are
@@ -4179,6 +4195,9 @@ EOF
       fm_wake_append heartbeat heartbeat heartbeat || exit 1
       touch "$STATE/.last-heartbeat"
       mark_all_captain_relevant_surfaced || true
+      if ready_capacity_enqueue; then
+        wake "$READY_CAPACITY_REASON"
+      fi
       wake "heartbeat" actionable
     else
       if ! mark_all_captain_relevant_surfaced; then
@@ -4186,9 +4205,7 @@ EOF
         touch "$STATE/.last-heartbeat"
         wake "heartbeat"
       fi
-      if ready_capacity_wake_fires; then
-        fm_wake_append check ready-capacity "$READY_CAPACITY_REASON" || exit 1
-        printf '%s\n' "$READY_CAPACITY_IDS" > "$STATE/.ready-capacity-notified"
+      if ready_capacity_enqueue; then
         touch "$STATE/.last-heartbeat"
         wake "$READY_CAPACITY_REASON"
       fi

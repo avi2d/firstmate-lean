@@ -449,6 +449,7 @@ while :; do
     fm_send_add_resolve_key "${1#--resolve-key=}" || exit 1
     shift
     ;;
+  --) shift; break ;;
   *) break ;;
   esac
 done
@@ -504,6 +505,7 @@ RESOLVE_STATUS_FILE=
 # longer owns also keeps the common path free of any backlog read.
 RESOLVE_STATUS_KEYS=
 RESOLVE_HOLD_KEYS=
+RESOLVE_LIVE_HOLD=
 RESOLVE_CLOSE_MAX=$FM_LINE_CAP_DEFAULT
 
 # Resolve a --resolve-key key that the status log no longer owns to the
@@ -595,14 +597,25 @@ if [ -n "$RESOLVE_KEYS" ]; then
     case "$resolve_open_set" in
     "$k"$'\t'* | *$'\n'"$k"$'\t'*)
       RESOLVE_STATUS_KEYS="${RESOLVE_STATUS_KEYS}${RESOLVE_STATUS_KEYS:+ }$k"
+      if [ "${FM_SEND_CAPTAIN_WAIT_RESUME:-0}" != 1 ] && \
+        status_captain_wait_matches "$STATE" "$RESOLVE_TASK_ID" "$k"; then
+        RESOLVE_LIVE_HOLD=$RESOLVE_TASK_ID
+      fi
       resolve_resend_args="$resolve_resend_args --resolve-key $k"
       continue
       ;;
     esac
+    if [ "${FM_SEND_CAPTAIN_WAIT_RESUME:-0}" = 1 ] \
+      && status_captain_wait_load "$STATE" "$RESOLVE_TASK_ID" 1 \
+      && status_captain_wait_records_keyed_pause "$STATE" "$RESOLVE_TASK_ID" "$k"; then
+      RESOLVE_STATUS_KEYS="${RESOLVE_STATUS_KEYS}${RESOLVE_STATUS_KEYS:+ }$k"
+      resolve_resend_args="$resolve_resend_args --resolve-key $k"
+      continue
+    fi
     # Not open in the status log. A decision already transferred to its durable
     # captain-held task is exactly this case, and it is answerable - just
     # through the other ledger - so check there before refusing.
-    if resolved_hold_id=$(fm_send_hold_resolved_id "$RESOLVE_TASK_ID" "$k"); then
+    if [ "${FM_SEND_CAPTAIN_WAIT_RESUME:-0}" != 1 ] && resolved_hold_id=$(fm_send_hold_resolved_id "$RESOLVE_TASK_ID" "$k"); then
       RESOLVE_HOLD_KEYS="${RESOLVE_HOLD_KEYS}${RESOLVE_HOLD_KEYS:+ }$resolved_hold_id"
       resolve_resend_args="$resolve_resend_args --resolve-key $k"
       continue
@@ -647,7 +660,9 @@ if [ -n "$RESOLVE_KEYS" ]; then
   # ordinary steering and takes no partition guard; which findings firstmate
   # may decide at all stays ask-user-authority's judgment.
   RESOLVE_IS_DECISION=0
-  [ -z "$RESOLVE_HOLD_KEYS" ] || RESOLVE_IS_DECISION=1
+  if [ -n "$RESOLVE_HOLD_KEYS$RESOLVE_LIVE_HOLD" ] || [ "${FM_SEND_CAPTAIN_WAIT_RESUME:-0}" = 1 ]; then
+    RESOLVE_IS_DECISION=1
+  fi
   for k in $RESOLVE_STATUS_KEYS; do
     [ "$(_fm_open_set_verb "$resolve_open_set" "$k")" = needs-decision ] && RESOLVE_IS_DECISION=1
   done
@@ -751,14 +766,17 @@ fm_send_mirror_closes_to_host() {
 # already resolved to task ids above, so the intake needs no legacy origin.
 fm_send_feed_resolved_holds() { # <answer-text>
   local note=$1 k lines=''
-  [ -n "$RESOLVE_HOLD_KEYS" ] || return 0
+  [ -n "$RESOLVE_HOLD_KEYS$RESOLVE_LIVE_HOLD" ] || return 0
   note=$(printf '%s' "$note" | tr '\n\r\t' '   ' | LC_ALL=C tr -d '\000-\037\177')
   for k in $RESOLVE_HOLD_KEYS; do
     lines="${lines}${k}"$'\t'"${note}"$'\t'$'\n'
   done
+  if [ -n "$RESOLVE_LIVE_HOLD" ]; then
+    lines="$lines$RESOLVE_LIVE_HOLD"$'\t'"$note"$'\t\trelease\n'
+  fi
   if ! printf '%s' "$lines" | "$SCRIPT_DIR/fm-captain-hold.sh" answers \
     --source "a firstmate answer sent to $RESOLVE_TASK_ID" >/dev/null 2>&1; then
-    echo "error: the answer was delivered to $T, but this captain-held task could not be closed: ${RESOLVE_HOLD_KEYS}. Close it with fm-captain-hold.sh answer - do not resend the answer." >&2
+    echo "error: the answer was delivered to $T, but this captain-held task could not be closed: ${RESOLVE_HOLD_KEYS:-$RESOLVE_LIVE_HOLD}. Close it with fm-captain-hold.sh answer - do not resend the answer." >&2
     return 1
   fi
 }

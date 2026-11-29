@@ -780,6 +780,7 @@ print_open_decisions_section() {
 
   while IFS=$(printf '\t') read -r task key verb note; do
     [ -n "$task" ] || continue
+    status_captain_wait_internal_decision "$STATE" "$task" "$key" && continue
     # State the folded key on EVERY entry, "default" included. This section's
     # own hint asks the operator to pass that key to fm-send, and the note is
     # unedited worker prose that may itself carry a "[key=...]" token the key
@@ -875,6 +876,24 @@ EOF
   printf 'RECORD DIVERGENCE: reconcile each one - record the captain'"'"'s own words with bin/fm-captain-hold.sh answer <task> --decision-file <path>, or re-open the status decision when that resolution was not the captain'"'"'s word.\n' || return 1
 }
 
+print_worker_wait_divergence() {
+  local receipt task marker identity written=0
+  for receipt in "$STATE"/*.captain-wait; do
+    [ -f "$receipt" ] && [ ! -L "$receipt" ] || continue
+    task=${receipt##*/}
+    task=${task%.captain-wait}
+    status_captain_wait_load "$STATE" "$task" 0 identity || continue
+    [ "$FM_CAPTAIN_WAIT_KIND" = unmatched ] || continue
+    marker="$receipt.reported"
+    [ ! -L "$marker" ] || continue
+    [ "$(cat "$marker" 2>/dev/null)" != "$identity" ] || continue
+    printf 'RECORD DIVERGENCE: %s has a captain hold and an unlinked worker wait; verify the worker key before binding the hold.\n' "$task" || return 1
+    printf '%s\n' "$identity" > "$marker" || return 1
+    written=$((written + 1))
+    [ "$written" -lt 8 ] || break
+  done
+}
+
 print_status_sections() {
   local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
@@ -902,6 +921,7 @@ print_status_sections() {
     return 1
   fi
   rm -f -- "$prepared"
+  print_worker_wait_divergence
 }
 
 print_status_presentation() {  # [<deduped-raw-rows>]
@@ -1226,5 +1246,9 @@ if [ "${FM_WAKE_DRAIN_SKIP_PROMISE_REVIEW:-0}" != 1 ] &&
   fi
 fi
 (print_status_presentation "$RAW_ROWS") || true
+if [ "$ACTOR" = main ] &&
+  printf '%s\n' "$RAW_ROWS" | awk -F '\t' '$3 == "heartbeat" || ($3 == "check" && $4 == "ready-capacity") { found = 1 } END { exit !found }'; then
+  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-ready-capacity.sh" --disposition || true
+fi
 assert_watcher_liveness
 exit 0

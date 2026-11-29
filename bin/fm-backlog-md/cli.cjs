@@ -11,7 +11,7 @@ const commands = {
   show: { args: '<id> [--full]', flags: [], switches: ['full'], count: 1 },
   add: { args: '("<title>" --mint --prefix <project> | <project>-<number> "<title>") [flags]', flags: [...patchFields, 'blocked-by', 'prefix', 'parent', 'followup-key'], switches: ['queue', 'mint', 'json'], count: 2 },
   list: { args: '[flags]', flags: [...baseFields, 'state', 'limit', 'fields'], switches: ['blocked'], count: 0 },
-  ready: { args: '[--repo <name>] [--include-held]', flags: ['repo'], switches: ['include-held'], count: 0 },
+  ready: { args: '[--repo <name>] [--include-held] [--missing-priority]', flags: ['repo'], switches: ['include-held', 'missing-priority'], count: 0 },
   update: { args: '<id> [flags]', flags: ['title', ...patchFields], switches: ['archive-body', 'json'], count: 1 },
   start: { args: '<id>', flags: [], switches: ['json'], count: 1 },
   reopen: { args: '<id>', flags: [], switches: ['json'], count: 1 },
@@ -217,16 +217,20 @@ function describeTasks(tasks, options) {
 function ready(tasks, options) {
   const matching = tasks.filter(task => !options.repo || task.repo === options.repo);
   const queued = matching.filter(task => task.state === 'queued' && !task.blocked);
-  const dispatchable = queued.filter(task => !task.held && task.priority !== null).sort((a, b) => a.priority - b.priority);
+  const missingPriority = options['missing-priority'] === true;
+  const readyTasks = queued.filter(task => !task.held && (task.priority === null) === missingPriority)
+    .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
   const held = queued.filter(task => task.held);
   const drafts = matching.filter(task => task.state === 'draft');
   return [
-    `count: ${dispatchable.length}`,
-    ...(dispatchable.length ? table('ready', dispatchable, []) : ['ready: 0 unblocked queued tasks with priority']),
+    `count: ${readyTasks.length}`,
+    ...(readyTasks.length ? table('ready', readyTasks, []) : [`ready: 0 unblocked queued tasks ${missingPriority ? 'without' : 'with'} priority`]),
     'ready_public_followups: 0 delivery-ready obligations',
     ...(options['include-held'] && held.length ? table('held', held, HOLD) : []),
     ...(drafts.length ? table('drafts', drafts, []) : []),
-    ...help([dispatchable.length ? 'Run `bin/fm-spawn.sh` to dispatch one of these'
+    ...help([readyTasks.length ? missingPriority
+      ? 'Set a priority with `bin/fm-tasks-axi.sh update <id> --priority <0-4>`'
+      : 'Run `bin/fm-spawn.sh` to dispatch one of these'
       : `Run \`tasks-axi list --state queued${options.repo ? ` --repo=${options.repo}` : ''}\` to see all queued work (incl. blocked)`,
     ...(drafts.length ? ['Drafts are not dispatchable; promote them to Queued on the Backlog.md board first'] : [])]),
   ].join('\n');

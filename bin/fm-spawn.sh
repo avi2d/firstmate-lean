@@ -645,7 +645,7 @@ spawn_remote_worker() {
     if ! fm_backlog_backend_manual "$CONFIG"; then
       transition=1
       if ! fm_backlog_row_dispatchable "$FM_BACKLOG_ROW_STATE"; then
-        echo "error: task $ID has no dispatchable backlog item" >&2
+        printf 'error: %s\n' "$(fm_backlog_row_dispatch_refusal "$ID")" >&2
         return 1
       fi
       [ "$FM_BACKLOG_ROW_STATE" != 'queued no no' ] || started_row=1
@@ -1269,6 +1269,10 @@ fi
 . "$SCRIPT_DIR/fm-lease-lib.sh"
 if [ "$RELAUNCH" -ne 1 ]; then
   fm_lease_forbid_branch "new-task spawn (fm-spawn)"
+  if status_captain_wait_load "$STATE" "$ID" && [ "$FM_CAPTAIN_WAIT_KIND" = bound ]; then
+    echo "error: task $ID has a linked captain decision; release the existing hold before starting a new worker" >&2
+    exit 1
+  fi
 fi
 # Ownership is decided before any lock, record, or endpoint exists, so a refused
 # spawn leaves this home exactly as it was.
@@ -2612,7 +2616,7 @@ if [ "$FM_BACKLOG_ITEM_TRACKED" = 1 ]; then
   if ! fm_backlog_backend_manual "$CONFIG"; then
     BACKLOG_TRANSITION=1
     if ! fm_backlog_row_dispatchable "$FM_BACKLOG_ROW_STATE"; then
-      echo "error: this home's backlog item $ID is not dispatchable in state $FM_BACKLOG_ROW_STATE; refusing before creating its endpoint or local copy" >&2
+      printf 'error: %s; no endpoint or local copy created\n' "$(fm_backlog_row_dispatch_refusal "$ID")" >&2
       exit 1
     fi
   fi
