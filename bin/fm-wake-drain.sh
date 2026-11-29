@@ -189,8 +189,8 @@ consume_actor_rows_locked() { # <rows-file> <cutoff>
     return 0
   fi
   DRAIN_TMP=$(mktemp "$STATE/.wake-rows.consume.XXXXXX") || return 1
-  awk -v cutoff="$cutoff" -v pending="$pending" '
-    BEGIN { n=split(pending, list, "\n"); for(i=1;i<=n;i++) keep["s" list[i]]=1 }
+  FM_AWK_PENDING="$pending" awk -v cutoff="$cutoff" '
+    BEGIN { n=split(ENVIRON["FM_AWK_PENDING"], list, "\n"); for(i=1;i<=n;i++) keep["s" list[i]]=1 }
     $1 ~ /^[0-9]+$/ && ($1 > cutoff || ("s" $1 in keep))
   ' "$rows" > "$DRAIN_TMP" || return 1
   write_rows_file_locked "$rows" "$DRAIN_TMP" || return 1
@@ -1034,8 +1034,8 @@ if [ -n "$ACK_THROUGH" ]; then
   ack_rows=$(actor_rows_through_locked "$ACTOR_ROWS_FILE" "$ACK_THROUGH") || exit 1
   canonical=$(fm_wake_print_deduped <(printf '%s\n' "$ack_rows")) || exit 1
   prepare_actions_locked "$ack_rows" "$canonical" || exit 1
-  ack_sequences=$(printf '%s\n' "$ack_rows" | awk -F '\t' -v pending="$ACTION_PENDING" '
-    BEGIN { n=split(pending, open, "\n"); for (i=1; i<=n; i++) keep["s" open[i]]=1 }
+  ack_sequences=$(printf '%s\n' "$ack_rows" | FM_AWK_PENDING="$ACTION_PENDING" awk -F '\t' '
+    BEGIN { n=split(ENVIRON["FM_AWK_PENDING"], open, "\n"); for (i=1; i<=n; i++) keep["s" open[i]]=1 }
     NF >= 5 && !("s" $2 in keep) { print $2 }
   ') || exit 1
   ACK_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-outcome:' <(printf '%s\n' "$ack_sequences")) || exit 1
@@ -1052,10 +1052,10 @@ if [ -n "$ACK_THROUGH" ]; then
   [ "$ACTOR" != branch ] || require_branch_eligible_rows || exit 1
   DRAIN_TMP=$(mktemp "$STATE/.wake-queue.ack.XXXXXX") || exit 1
   chmod 0600 "$DRAIN_TMP" || exit 1
-  awk -F '\t' -v seqs="$ACTOR_ROWS_FILE" -v accepted="$ack_sequences" '
+  FM_AWK_ACCEPTED="$ack_sequences" awk -F '\t' -v seqs="$ACTOR_ROWS_FILE" '
     BEGIN {
       while ((getline line < seqs) > 0) owned["s" line]=1
-      n=split(accepted, list, "\n"); for (i=1; i<=n; i++) ack["s" list[i]]=1
+      n=split(ENVIRON["FM_AWK_ACCEPTED"], list, "\n"); for (i=1; i<=n; i++) ack["s" list[i]]=1
     }
     NF < 5 || $2 !~ /^[0-9]+$/ || !("s" $2 in owned) || !("s" $2 in ack)
   ' "$FM_WAKE_QUEUE" > "$DRAIN_TMP" || exit 1
@@ -1213,8 +1213,8 @@ prepare_actions_locked "$presented_rows" "$RAW_ROWS" || {
   echo "wake drain: actionable wake receipts could not be read or written safely" >&2
   exit 1
 }
-RAW_ROWS=$(printf '%s\n' "$RAW_ROWS" | awk -F '\t' -v done="$ACTION_DONE" '
-  BEGIN { n=split(done, list, "\n"); for(i=1;i<=n;i++) settled["s" list[i]]=1 }
+RAW_ROWS=$(printf '%s\n' "$RAW_ROWS" | FM_AWK_DONE="$ACTION_DONE" awk -F '\t' '
+  BEGIN { n=split(ENVIRON["FM_AWK_DONE"], list, "\n"); for(i=1;i<=n;i++) settled["s" list[i]]=1 }
   !("s" $2 in settled)
 ') || exit 1
 case "${FM_WAKE_DRAIN_TEST_DELAY_BEFORE_COMMIT:-0}" in

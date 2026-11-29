@@ -2391,7 +2391,43 @@ SH
   pass "multi-row acknowledgement works when awk rejects newline assignments"
 }
 
+test_multiple_receipts_remain_visible_with_portable_awk() {
+  local dir state generation real_awk out
+  dir=$(make_case portable-receipts)
+  state="$dir/state"
+  real_awk=$(command -v awk)
+  printf 'kind=ship\nwindow=test:one\n' > "$state/one.meta"
+  printf 'kind=ship\nwindow=test:two\n' > "$state/two.meta"
+  printf 'blocked: first blocker\n' > "$state/one.status"
+  printf 'blocked: second blocker\n' > "$state/two.status"
+  append_wake "$state" signal one.status first || fail "could not queue first blocker"
+  append_wake "$state" signal two.status second || fail "could not queue second blocker"
+  append_wake "$state" signal ordinary.status ordinary || fail "could not queue ordinary wake"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/first.out" 2> "$dir/first.err" || fail "initial drain failed"
+  if REAL_AWK="$real_awk" PATH="$TMP_ROOT/portable-multi-ack/fakebin:$PATH" \
+    ack_drain_err "$state" "$dir/first.err" > "$dir/ack.out" 2>&1; then
+    fail "acknowledgement hid outstanding blockers"
+  fi
+  [ "$(wc -l < "$state/.wake-queue" | tr -d ' ')" = 2 ] \
+    || fail "partial acknowledgement did not retain both blockers"
+  generation=$(recovery_marker_generation "$state/.watcher-down")
+  FM_STATE_OVERRIDE="$state" "$DRAIN" --disposition 1 --recovery-generation "$generation" blocker-routed 'Routed first blocker.' \
+    || fail "first disposition failed"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" --disposition 2 --recovery-generation "$generation" blocker-routed 'Routed second blocker.' \
+    || fail "second disposition failed"
+  out=$(REAL_AWK="$real_awk" PATH="$TMP_ROOT/portable-multi-ack/fakebin:$PATH" \
+    FM_STATE_OVERRIDE="$state" "$DRAIN" 2> "$dir/replay.err") || fail "settled receipt drain failed"
+  if printf '%s\n' "$out" | grep -Eq '^  row [12] blocker '; then
+    fail "settled blocker actions reappeared"
+  fi
+  REAL_AWK="$real_awk" PATH="$TMP_ROOT/portable-multi-ack/fakebin:$PATH" \
+    ack_drain_err "$state" "$dir/replay.err" || fail "settled blockers could not be acknowledged"
+  [ ! -s "$state/.wake-queue" ] || fail "settled blockers stayed queued"
+  pass "multiple pending and settled receipts work with portable awk"
+}
+
 test_multi_row_ack_does_not_send_newlines_in_awk_assignments
+test_multiple_receipts_remain_visible_with_portable_awk
 test_wait_and_wedge_observations_keep_the_ordinary_ack_path
 test_ack_does_not_drop_a_vanished_endpoint_without_reconciliation
 test_partial_ack_keeps_a_refused_steer_and_does_not_repeat_a_reported_merge
