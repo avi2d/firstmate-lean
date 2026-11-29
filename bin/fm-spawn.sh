@@ -585,6 +585,7 @@ spawn_remote_worker() {
   fm_backlog_directory_present "$DATA/$ID" "remote task data directory" || { echo "error: $FM_BACKLOG_TRANSITION_ERROR" >&2; return 1; }
   brief="$DATA/$ID/brief.md"
   [ -f "$brief" ] && [ ! -L "$brief" ] || { echo "error: remote worker brief is unavailable" >&2; return 1; }
+  fm_brief_require_herdr_lab "$brief" || return 1
   if ! fm_brief_task_content_valid "$brief" || fm_brief_task_placeholders_present "$brief"; then
     echo "error: remote worker task sections are incomplete" >&2
     return 1
@@ -2010,16 +2011,7 @@ fi
   exit 1
 }
 if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
-  HERDR_LIFECYCLE_BRIEF_GUARD=$(fm_config_source_present "$CONFIG/herdr-lifecycle-spawn-guard") || exit 1
-  if [ "$HERDR_LIFECYCLE_BRIEF_GUARD" = 1 ]; then
-    HERDR_LIFECYCLE_COMMAND=$(perl -ne '
-      if (m{(bin/fm-herdr-lab\.sh|(?<![[:alnum:]_])herdr[[:space:]]+(?:session|server)[[:space:]]+(?:start|stop|delete|restart|reload-config|live-handoff)(?![[:alnum:]_-]))}) { print $1; exit }
-    ' -- "$BRIEF")
-    if [ -n "$HERDR_LIFECYCLE_COMMAND" ] && ! grep -Fq '# Herdr isolation - HARD SAFETY CONTRACT' "$BRIEF"; then
-      echo "error: $BRIEF names the Herdr lifecycle command \`$HERDR_LIFECYCLE_COMMAND\` but lacks the Herdr isolation contract; regenerate it with bin/fm-brief.sh --herdr-lab" >&2
-      exit 1
-    fi
-  fi
+  fm_brief_require_herdr_lab "$BRIEF" || exit 1
   if fm_brief_task_placeholders_present "$BRIEF"; then
     echo "error: $BRIEF still contains {TASK} or {FIRSTMATE_SPEC}; fill ## Captain's intent and ## Firstmate spec before spawn" >&2
     exit 1

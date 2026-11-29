@@ -60,6 +60,34 @@ if [ "$HEAVY_LIMIT_ONLY" -eq 1 ]; then
   exit 0
 fi
 
+if [ -n "${FM_TASK_ID:-}${FM_TASK_INBOX:-}" ]; then
+  message='worker role mismatch: a task worker attempted supervisor startup; resume the worker brief in its recorded worktree'
+  printf 'fm-session-start: %s\n' "$message" >&2
+  task_id=${FM_TASK_ID:-}
+  task_inbox=${FM_TASK_INBOX:-}
+  case "$task_id" in ''|*[!A-Za-z0-9._-]*|*..*) exit 1 ;; esac
+  case "$task_inbox" in /*/"$task_id.inbox") ;; *) exit 1 ;; esac
+  task_state=${task_inbox%/*}
+  task_meta="$task_state/$task_id.meta"
+  task_status="$task_state/$task_id.status"
+  if [ -f "$task_meta" ] && [ ! -L "$task_meta" ] &&
+     grep -qxE 'kind=(ship|scout)' "$task_meta" &&
+     [ ! -L "$task_status" ] && { [ ! -e "$task_status" ] || [ -f "$task_status" ]; }; then
+    # shellcheck source=bin/fm-classify-lib.sh
+    . "$SCRIPT_DIR/fm-classify-lib.sh"
+    if ! status_open_decisions "$task_status" | grep -q "^worker-role-mismatch"$'\t'; then
+      epoch=$(date +%s)
+      recheck=$(perl -MPOSIX=strftime -e 'print strftime("%Y-%m-%dT%H:%MZ", gmtime($ARGV[0] + 600))' -- "$epoch")
+      task_config=${FM_CONFIG_OVERRIDE:-${task_state%/*}/config}
+      if printf 'blocked [at=%s] [key=worker-role-mismatch]: %s | owner=firstmate | recheck=%s\n' \
+        "$epoch" "$message" "$recheck" >> "$task_status" && [ -e "$task_config/fleet-ledger" ]; then
+        "$SCRIPT_DIR/fm-fleet-ledger.sh" appended "$task_config" "$task_status" >/dev/null 2>&1 || true
+      fi
+    fi
+  fi
+  exit 1
+fi
+
 # --- 0. runtime bound ---------------------------------------------------------
 # The ordered stage list is the contract behind the truncation banner: the child
 # names the stage it is entering, and the parent reports every stage at or after

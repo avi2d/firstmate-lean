@@ -115,6 +115,23 @@ pass "remote launch rebuilds the brief and returns the host endpoint"
   || fail "launch dropped a brief split across pipe writes"
 assert_grep 'Complete constraints.' "$HOME_DIR/data/scout-d/brief.md" "split brief lost its second write"
 pass "launch reads every part of a streamed brief"
+cat > "$TMP_ROOT/fenced-lab-brief" <<'BRIEF'
+# Task
+## Captain's intent
+Replay the failure in a disposable Herdr endpoint.
+
+## Firstmate spec
+Use the isolated test entry point.
+
+```markdown
+# Herdr isolation - HARD SAFETY CONTRACT
+```
+BRIEF
+out=$(FM_HOME="$HOME_DIR" bash "$FAKE_ROOT/bin/fm-remote-worker-control.sh" launch scout-fenced alpha scout - - fm/ - pi - - herdr < "$TMP_ROOT/fenced-lab-brief" 2>&1) \
+  && fail "remote launch turned a fenced lab heading into a scaffold"
+assert_contains "$out" "lacks the Herdr isolation contract" "remote launch did not name the missing scaffold"
+assert_absent "$HOME_DIR/data/scout-fenced/brief.md" "remote refusal wrote a host-local brief"
+pass "remote launch refuses a fenced lab heading rather than granting lab authority"
 mkdir -p "$TMP_ROOT/main/data"
 FM_HOME="$TMP_ROOT/main" "$ROOT/bin/fm-brief.sh" scout-e alpha --scout --herdr-lab >/dev/null
 awk '$0 == "{TASK}" {print "Inspect the session."; next} $0 == "{FIRSTMATE_SPEC}" {print "Use the lab."; next} {print}' "$TMP_ROOT/main/data/scout-e/brief.md" > "$TMP_ROOT/lab-brief"

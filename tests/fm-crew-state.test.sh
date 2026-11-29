@@ -312,8 +312,10 @@ make_no_timeout_toolbin() {  # <dir> -> echoes toolbin path
 
 # Run the helper for one case dir. FM_FAKE_* env (run output, busy flag) are read
 # from the caller's environment by the fakes above.
-run_crew_state() {  # <case-dir> <id>
-  PATH="$1/fakebin:$PATH" FM_STATE_OVERRIDE="$1/state" "$CREW_STATE" "$2"
+run_crew_state() {  # <case-dir> <id> [recovery check]
+  local d=$1
+  shift
+  PATH="$d/fakebin:$PATH" FM_STATE_OVERRIDE="$d/state" "$CREW_STATE" "$@"
 }
 
 new_case() {  # <name> -> echoes case dir with an empty state/
@@ -2993,6 +2995,51 @@ test_herdr_agent_task_marker_is_judged_from_its_environment() {
   out=$(FM_AGENT_PROCESS_PROC_ROOT="$d/proc" run_crew_state "$d" feat-unmarked)
   assert_contains "$out" "state: working" "an agent with its own marker inside its worktree reads working"
   pass "herdr: a readable environment without this task's marker reads blocked"
+}
+
+test_recovery_check_rejects_stale_progress_and_wrong_placement() {
+  command -v jq >/dev/null 2>&1 || { pass "recovery check skipped without jq"; return; }
+  reset_fakes
+  local d out proc status id=feat-recovery
+  d=$(new_case herdr-recovery)
+  make_repo_on_branch "$d/wt" fm/feat-recovery
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/$id.meta" "window=default:w1:p2" "worktree=$d/wt" "kind=scout" \
+    "backend=herdr" "harness=pi"
+  FM_FAKE_HERDR_AGENT_STATUS=working
+  proc="$d/proc/$FM_FAKE_HERDR_AGENT_PID"
+  mkdir -p "$proc"
+  ln -s "$d/wt" "$proc/cwd"
+  printf 'PATH=/bin\0FM_TASK_ID=%s\0' "$id" > "$proc/environ"
+
+  status="$d/state/$id.status"
+  printf '%s\n' 'working [at=10]: replay started before the steer' > "$status"
+  out=$(FM_AGENT_PROCESS_PROC_ROOT="$d/proc" run_crew_state "$d" "$id" --after-steer=11)
+  assert_contains "$out" "state: unknown" "old progress and a busy agent must not prove recovery"
+  assert_contains "$out" "no fresh worker progress" "recovery did not name the missing evidence"
+
+  printf '%s\n' 'working [at=12]: guarded replay reached the isolated endpoint' >> "$status"
+  out=$(FM_AGENT_PROCESS_PROC_ROOT="$d/proc" run_crew_state "$d" "$id" --after-steer=11)
+  assert_contains "$out" "state: working" "verified role, path, and fresh progress should confirm recovery"
+  assert_contains "$out" "guarded replay reached the isolated endpoint" "recovery omitted the fresh evidence"
+
+  ln -sfn "$d" "$proc/cwd"
+  out=$(FM_AGENT_PROCESS_PROC_ROOT="$d/proc" run_crew_state "$d" "$id" --after-steer=11)
+  assert_contains "$out" "state: blocked" "fresh progress must not override the wrong path"
+  assert_contains "$out" "not its isolated copy" "recovery did not name the wrong path"
+
+  ln -sfn "$d/wt" "$proc/cwd"
+  printf 'PATH=/bin\0FM_TASK_ID=some-other-task\0' > "$proc/environ"
+  out=$(FM_AGENT_PROCESS_PROC_ROOT="$d/proc" run_crew_state "$d" "$id" --after-steer=11)
+  assert_contains "$out" "state: blocked" "the right path does not prove the right task"
+  assert_contains "$out" "carries the task environment of some-other-task" "recovery did not name the wrong task"
+
+  printf 'PATH=/bin\0FM_TASK_ID=%s\0' "$id" > "$proc/environ"
+  printf '%s\n' 'blocked [at=13] [key=fixture]: fixture did not start' >> "$status"
+  out=$(FM_AGENT_PROCESS_PROC_ROOT="$d/proc" run_crew_state "$d" "$id" --after-steer=11)
+  assert_contains "$out" "state: blocked" "a fresh blocker must not be reported as progress"
+  assert_contains "$out" "fixture did not start" "recovery omitted the fresh blocker"
+  pass "recovery: progress must follow the steer and come from the recorded worker and worktree"
 }
 
 # Decision follow-up (2026-09-05 review): a husk pane (pane present,
@@ -6872,6 +6919,7 @@ test_no_run_herdr_stale_registration_over_shell_reads_agent_gone
 test_no_run_herdr_stale_working_record_is_never_busy
 test_herdr_agent_outside_its_worktree_reads_blocked
 test_herdr_agent_task_marker_is_judged_from_its_environment
+test_recovery_check_rejects_stale_progress_and_wrong_placement
 test_capped_competing_live_runs_report_both_ids
 test_capped_overview_without_branch_rows_reports_both_ids
 test_capped_overview_with_no_branch_runs_reports_absent

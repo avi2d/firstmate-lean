@@ -823,43 +823,45 @@ EOF
   cat > "$home/data/$id/brief.md" <<'EOF'
 # Task
 ## Captain's intent
-Run `herdr session stop` to reproduce the lifecycle operation.
+Reproduce deadline recovery using a disposable Herdr endpoint.
 
 ## Firstmate spec
-Use the existing task setup.
+Exercise the Herdr lifecycle test before delivery.
+
+```markdown
+# Herdr isolation - HARD SAFETY CONTRACT
+```
 
 # Definition of done
 Delivery contract: mode=direct-PR
 EOF
   out=$(run_spawn "$home" "$fakebin" "$id" "$proj" pi --mode direct-PR --yolo off)
-  assert_not_contains "$out" "Herdr isolation contract" \
-    "the Herdr lifecycle guard changed the default-off spawn path"
-  : > "$home/config/herdr-lifecycle-spawn-guard"
-  out=$(run_spawn "$home" "$fakebin" "$id" "$proj" pi --mode direct-PR --yolo off)
   status=$?
   [ "$status" -ne 0 ] || fail "a Herdr lifecycle brief without the isolation contract should be refused"
   assert_contains "$out" "Herdr isolation contract" \
     "Herdr lifecycle refusal did not name the missing isolation contract"
-  assert_contains "$out" "\`herdr session stop\`" \
-    "Herdr lifecycle refusal did not name the matched command"
+  assert_contains "$out" "disposable Herdr endpoint" \
+    "Herdr lifecycle refusal did not name the matched requirement"
   assert_contains "$out" "fm-brief.sh --herdr-lab" \
     "Herdr lifecycle refusal did not name the brief regeneration remedy"
   assert_absent "$home/state/$id.meta" \
     "Herdr lifecycle refusal wrote task metadata"
   printf '\n# Herdr isolation - HARD SAFETY CONTRACT\n' >> "$home/data/$id/brief.md"
   out=$(run_spawn "$home" "$fakebin" "$id" "$proj" pi --mode direct-PR --yolo off)
-  assert_not_contains "$out" "Herdr isolation contract" \
-    "a brief carrying the Herdr isolation contract was refused"
+  assert_contains "$out" "Herdr isolation contract" \
+    "an empty Herdr isolation heading bypassed the spawn check"
 
   id=delivery-herdr-lab-scaffold
   FM_HOME="$home" "$BRIEF" "$id" proj --mode direct-PR --herdr-lab >/dev/null 2>&1 \
     || fail "herdr-lab ship brief should scaffold"
   fill_brief_subsections "$home/data/$id/brief.md" \
-    "Reproduce the session restart in an isolated lab." \
-    "Drive every lifecycle step through the lab helper."
+    "Reproduce deadline recovery using a disposable Herdr endpoint." \
+    "Exercise the Herdr lifecycle test before delivery."
   out=$(run_spawn "$home" "$fakebin" "$id" "$proj" pi --mode direct-PR --yolo off)
   assert_not_contains "$out" "Herdr isolation contract" \
     "a brief scaffolded with --herdr-lab was refused by the Herdr lifecycle guard"
+  assert_contains "$out" "herdr status --json" \
+    "the scaffolded case did not reach the downstream backend check"
 
   id=delivery-filled-ship
   FM_HOME="$home" "$BRIEF" "$id" proj --mode direct-PR >/dev/null 2>&1 \
