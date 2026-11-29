@@ -1678,7 +1678,12 @@ drive_first_sight_release() {  # <route>
       || { reap "$pid"; fail "the $route first-sight poll did not survive its cycle: $(cat "$out")"; }
   fi
   reap "$pid"
-  ack_stopped_cycle "$state" || true
+  if [ "$mode" = exit ]; then
+    ack_stopped_cycle "$state" "Inspected the fresh render and checked the completed implementation status; no validation run is active." \
+      || fail "the $route first-sight wake could not be acknowledged"
+  else
+    ack_stopped_cycle "$state" || fail "the $route first-sight stop could not be acknowledged"
+  fi
   [ ! -e "$state/.wedge-permanent-$key" ] \
     || fail "the $route first-sight route left the cap marker standing, so the next genuine wedge would answer with silence until the horizon"
   [ ! -e "$state/.wedge-terminal-queued-$key" ] \
@@ -1770,10 +1775,10 @@ test_wedge_cap_releases_after_nonterminal_stale_episode() {
   pid=$!
   wait_for_exit "$pid" 200 || fail "non-terminal reset poll did not settle: $(cat "$out")"
   reap "$pid"
-  ack_stopped_cycle "$state" || fail "non-terminal reset ack failed"
-
   [ ! -e "$state/.wedge-permanent-$key" ] \
     || fail "a non-terminal stale poll ended the wedge episode but left the cap marker standing; a genuine new wedge would stay silent for the whole horizon"
+  ack_stopped_cycle "$state" "Inspected the new idle render with no active run and checked that the prior cap had ended." \
+    || fail "non-terminal reset ack failed"
 
   # And the fresh wedge must escalate immediately rather than sit silenced.
   export FM_FAKE_CREW_STATE='state: working · source: run-step · validating (running)'

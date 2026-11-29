@@ -229,20 +229,9 @@ presented_max_row() { # <rows-file>
 }
 
 
-action_record() {
-  printf '%s/.wake-action.%s' "$STATE" "$1"
-}
-
-write_action_locked() {
-  local path="$STATE/.wake-action.$1"
-  DRAIN_TMP=$(mktemp "$STATE/.wake-action.tmp.XXXXXX") || return 1
-  printf '%s\t%s\t%s\t%s\n%s\n' "$2" "$3" "$4" "${6:--}" "$5" > "$DRAIN_TMP" \
-    && _fm_atomic_replace "$DRAIN_TMP" "$path" || return 1
-  DRAIN_TMP=
-}
-
 read_action_locked() {
-  local row=$1 path="$STATE/.wake-action.$2" recorded
+  local row=$1 path recorded
+  path=$(fm_wake_action_path "$2")
   ACTION_STATE=
   ACTION_KIND=
   ACTION_TASK=
@@ -252,8 +241,15 @@ read_action_locked() {
     {
       IFS=$'\t' read -r ACTION_STATE ACTION_KIND ACTION_TASK ACTION_DETAIL && IFS= read -r recorded
     } < "$path" || return 1
-    [ "$recorded" = "$row" ] || return 1
-    case "$ACTION_STATE" in pending|reminded|done) ;; *) return 1 ;; esac
+    case "$ACTION_STATE" in observation|pending|reminded|done) ;; *) return 1 ;; esac
+    if [ "$recorded" != "$row" ]; then
+      [ "$ACTION_STATE" = observation ] || return 1
+      rm -f -- "$path" || return 1
+      ACTION_STATE=
+      ACTION_KIND=
+      ACTION_TASK=
+      ACTION_DETAIL=
+    fi
   fi
 }
 
@@ -262,7 +258,6 @@ stale_observation_only() {
   [ "$detail" != "$2" ] || return 1
   case "$detail" in
     *blocked-on-prompt:*) return 1 ;;
-    'declared wait recheck)'|\
     'paused '*', awaiting external - '*'; confirm the wait '*|\
     'captain-held '*', awaiting the captain - verified hold transfer, rechecked on a long cadence not a wedge; '*|\
     'idle '*', possible wedge, escalation '[0-9]*|\
@@ -355,7 +350,7 @@ prepare_actions_locked() {
     if [ -z "$ACTION_STATE" ] && [[ $'\n'$canonical$'\n' == *$'\n'"$row"$'\n'* ]]; then
       classify_action_locked "$kind" "$key" "$payload" || return 1
       if [ -n "$ACTION_KIND" ]; then
-        write_action_locked "$seq" pending "$ACTION_KIND" "$ACTION_TASK" "$row" "${ACTION_DETAIL:-$payload}" || return 1
+        fm_wake_action_write_locked "$seq" pending "$ACTION_KIND" "$ACTION_TASK" "$row" "${ACTION_DETAIL:-$payload}" || return 1
         ACTION_STATE=pending
       fi
     fi
@@ -369,7 +364,7 @@ prepare_actions_locked() {
         printf '  row %s %s %s: %s\n    %s\n' "$seq" "$ACTION_KIND" "$ACTION_TASK" "$FM_LINE_CAP_LINE" "$(action_hint "$ACTION_KIND" "$ACTION_TASK")"
         shown=$((shown + 1))
         ;;
-      done) ACTION_DONE="$ACTION_DONE$seq"$'\n' ;;
+      done|observation) ACTION_DONE="$ACTION_DONE$seq"$'\n' ;;
     esac
   done <<< "$rows"
   if [ "$shown" -gt 0 ]; then
@@ -409,6 +404,7 @@ record_disposition_locked() {
   fm_recovery_marker_snapshot "$RECOVERY_MARKER" || return 1
   [ "${FM_RECOVERY_MARKER_TOKEN##*:}" = "$ACK_GENERATION" ] || return 1
   read_action_locked "$row" "$ACTION_SEQ" || return 1
+  [ "$ACTION_STATE" != observation ] || return 1
   if [ "$ACTION_STATE" = 'done' ]; then
     printf 'wake drain: row %s already has a receipt; no action repeated\n' "$ACTION_SEQ"
     return 0
@@ -416,7 +412,7 @@ record_disposition_locked() {
   if [ "$ACTION_MODE" = deliver ]; then
     if [ -z "$ACTION_STATE" ]; then
       [ "$(printf '%s\n' "$row" | cut -f3)" = heartbeat ] || return 1
-      write_action_locked "$ACTION_SEQ" pending delivery "$ACTION_TARGET" "$row" 'The heartbeat steer has not been confirmed.' || return 1
+      fm_wake_action_write_locked "$ACTION_SEQ" pending delivery "$ACTION_TARGET" "$row" 'The heartbeat steer has not been confirmed.' || return 1
       ACTION_TASK=$ACTION_TARGET
       ACTION_KIND=delivery
     fi
@@ -441,7 +437,7 @@ record_disposition_locked() {
       verify_terminal_disposition_locked "$row" || return 1
     fi
   fi
-  write_action_locked "$ACTION_SEQ" 'done' "$ACTION_KIND" "$ACTION_TASK" "$row" "$ACTION_TYPE $ACTION_PROOF"
+  fm_wake_action_write_locked "$ACTION_SEQ" 'done' "$ACTION_KIND" "$ACTION_TASK" "$row" "$ACTION_TYPE $ACTION_PROOF"
 }
 
 remind_action_locked() {
@@ -461,7 +457,7 @@ remind_action_locked() {
       *) continue ;;
     esac
     fm_cap_line_var "${ACTION_DETAIL:-$payload}" 160
-    write_action_locked "$seq" reminded "$ACTION_KIND" "$ACTION_TASK" "$row" "$FM_LINE_CAP_LINE" || return 0
+    fm_wake_action_write_locked "$seq" reminded "$ACTION_KIND" "$ACTION_TASK" "$row" "$FM_LINE_CAP_LINE" || return 0
     printf 'Outstanding wake row %s (%s %s): %s\n%s\nRun bin/fm-wake-drain.sh for its receipt command.\n' \
       "$seq" "$ACTION_KIND" "$ACTION_TASK" "$FM_LINE_CAP_LINE" "$(action_hint "$ACTION_KIND" "$ACTION_TASK")"
     return 0
@@ -1082,7 +1078,7 @@ if [ -n "$ACK_THROUGH" ]; then
   while IFS= read -r seq; do
     [ -n "$seq" ] || continue
     if ! awk -F '\t' -v seq="$seq" '"s" $2 == "s" seq { found=1 } END { exit !found }' "$FM_WAKE_QUEUE"; then
-      rm -f -- "$(action_record "$seq")"
+      rm -f -- "$(fm_wake_action_path "$seq")"
     fi
   done <<< "$ACTION_DONE"
   fm_lock_release "$FM_WAKE_QUEUE_LOCK"

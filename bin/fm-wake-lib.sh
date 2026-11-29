@@ -2559,10 +2559,34 @@ fm_wake_clean_field() {
   LC_ALL=C tr '\t\r\n' '   '
 }
 
+fm_wake_action_path() {
+  printf '%s/.wake-action.%s' "$STATE" "$1"
+}
+
+fm_wake_action_write_locked() {
+  local path tmp
+  path=$(fm_wake_action_path "$1")
+  tmp=$(mktemp "$STATE/.wake-action.tmp.XXXXXX") || return 1
+  if printf '%s\t%s\t%s\t%s\n%s\n' "$2" "$3" "$4" "${6:--}" "$5" > "$tmp" \
+    && _fm_atomic_replace "$tmp" "$path"; then
+    return 0
+  fi
+  rm -f -- "$tmp"
+  return 1
+}
+
 fm_wake_append() {
+  _fm_wake_append '' "$@"
+}
+
+fm_wake_append_observation() {
+  _fm_wake_append observation stale "$@"
+}
+
+_fm_wake_append() {
   local status=0
-  fm_lock_acquire_wait "$FM_WAKE_QUEUE_LOCK"
-  fm_wake_append_locked "$@" || status=$?
+  fm_lock_acquire_wait "$FM_WAKE_QUEUE_LOCK" || return 1
+  _fm_wake_append_locked "$@" || status=$?
   fm_lock_release "$FM_WAKE_QUEUE_LOCK"
   return "$status"
 }
@@ -2587,6 +2611,12 @@ fm_wake_append_guarded() {
 # deletes consumed rows under the same lock) acquire the lock once, run this and
 # their own write, then release.
 fm_wake_append_locked() {
+  _fm_wake_append_locked '' "$@"
+}
+
+_fm_wake_append_locked() {
+  local policy=$1 row
+  shift
   local kind=$1 key=$2 payload=$3 clean_key clean_payload epoch seq seq_file status
   local recovery_marker guard=${4:-}
   shift 3
@@ -2625,7 +2655,14 @@ fm_wake_append_locked() {
     printf '%s\n' "$seq" > "$seq_file" || status=$?
   fi
   if [ "$status" -eq 0 ]; then
-    printf '%s\t%s\t%s\t%s\t%s\n' "$epoch" "$seq" "$kind" "$clean_key" "$clean_payload" >> "$FM_WAKE_QUEUE" || status=$?
+    printf -v row '%s\t%s\t%s\t%s\t%s' "$epoch" "$seq" "$kind" "$clean_key" "$clean_payload"
+    if [ "$policy" = observation ]; then
+      fm_wake_action_write_locked "$seq" observation stale - "$row" || true
+    fi
+    printf '%s\n' "$row" >> "$FM_WAKE_QUEUE" || {
+      status=$?
+      if [ "$policy" = observation ]; then rm -f -- "$(fm_wake_action_path "$seq")"; fi
+    }
   fi
   if [ "$status" -ne 0 ]; then
     _fm_wake_append_recovery_restore_locked || true

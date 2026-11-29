@@ -694,7 +694,8 @@ test_open_captain_call_bounds_stale_churn() {
       || fail "[$name] first sight of held work did not surface"
     wakes=$(hold_stale_wakes "$state")
     [ "$wakes" -eq 1 ] || fail "[$name] first sight produced $wakes wakes instead of one"
-    ack_stopped_cycle "$state" || fail "[$name] could not acknowledge the first surface"
+    ack_stopped_cycle "$state" "Inspected the bare shell; the current backlog hold already owns this work." \
+      || fail "[$name] could not acknowledge the first surface"
 
     # The pane churns while the SAME call stands. Every one of these alarmed.
     hold_watch_churn "$dir" "$out" "$capture" 'idle, tick' 2 \
@@ -740,7 +741,8 @@ test_stale_churn_without_a_captain_call_still_alarms() {
       wakes=$(hold_stale_wakes "$state")
       [ "$wakes" -eq 1 ] \
         || fail "[$name] round $round produced $wakes wakes instead of one"
-      ack_stopped_cycle "$state" || fail "[$name] could not acknowledge round $round"
+      ack_stopped_cycle "$state" "Inspected the bare shell on round $round and checked the status log; there is no backlog hold." \
+        || fail "[$name] could not acknowledge round $round"
       round=$((round + 1))
     done
   done
@@ -804,7 +806,8 @@ test_reheld_captain_call_starts_its_own_resurface_window() {
 
   hold_watch_surface "$dir" "$out" "$capture" 'idle, elapsed 1s' \
     || fail "first sight of the first captain call did not surface"
-  ack_stopped_cycle "$state" || fail "could not acknowledge the first call's surface"
+  ack_stopped_cycle "$state" "Inspected the bare shell and confirmed the first backlog hold." \
+    || fail "could not acknowledge the first call's surface"
   hold_watch_churn "$dir" "$out" "$capture" 'idle, tick' 1 \
     || fail "the first call's churn was not absorbed"
   [ "$(hold_stale_wakes "$state")" -eq 0 ] \

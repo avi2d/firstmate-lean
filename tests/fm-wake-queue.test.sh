@@ -2243,7 +2243,10 @@ test_wait_and_wedge_observations_keep_the_ordinary_ack_path() {
     state="$dir/state"
     printf 'kind=ship\nwindow=test:waiter\n' > "$state/waiter.meta"
     printf 'kind=ship\nwindow=test:worker\n' > "$state/worker.meta"
-    append_wake "$state" stale test:waiter 'stale: test:waiter (declared wait recheck)' || fail "could not queue wait"
+    FM_STATE_OVERRIDE="$state" bash -c '
+      . "$1"; fm_wake_append_observation test:waiter "stale: test:waiter"
+    ' _ "$ROOT/bin/fm-wake-lib.sh" || fail "could not queue wait"
+    [ "$(cut -f5 "$state/.wake-queue")" = 'stale: test:waiter' ] || fail "classifying a wait changed its wake payload"
     append_wake "$state" stale test:worker 'stale: test:worker (idle 500s, possible wedge, escalation 1)' || fail "could not queue wedge"
     if [ "$actor" = branch ]; then
       FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" ordinary-stale || fail "branch owner activation failed"
@@ -2252,7 +2255,7 @@ test_wait_and_wedge_observations_keep_the_ordinary_ack_path() {
     out="$dir/drain.out"
     err="$dir/drain.err"
     FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR="$actor" "$DRAIN" > "$out" 2> "$err" || fail "$actor drain failed"
-    grep -Fq 'declared wait recheck' "$out" && grep -Fq 'possible wedge, escalation 1' "$out" || fail "$actor lost an observation"
+    grep -Fq 'stale: test:waiter' "$out" && grep -Fq 'possible wedge, escalation 1' "$out" || fail "$actor lost an observation"
     if [ "$actor" = branch ]; then
       [ -z "$(FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" --pending-action)" ] \
         || fail "branch kept its grant open for an observation"
