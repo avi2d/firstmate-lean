@@ -550,25 +550,6 @@ else
 fi
 
 
-spawn_require_herdr_lab() {
-  local brief=$1 task requirement contract action
-  task=$(fm_brief_heading_body "$brief" '# Task') || return 1
-  requirement=$(perl -ne '
-    if (m{(bin/fm-herdr-lab\.sh
-      |\bherdr\h+(?:--session(?:=|\h+)\S+\h+)?(?:session|server)\h+(?:start|stop|delete|restart|reload-config|live-handoff)(?![\w-])
-      |\bdisposable\h+herdr\h+endpoint\b
-      |\bherdr\h+lifecycle\h+(?:test|replay)s?\b)}ix) { print $1; exit }
-  ' <<< "$task") || return 1
-  [ -n "$requirement" ] || return 0
-  contract=$(fm_brief_heading_body "$brief" '# Herdr isolation - HARD SAFETY CONTRACT') || return 1
-  for action in provision run teardown; do
-    if [[ "$contract" != *"\`\"\$HERDR_LAB_HELPER\" $action \"\$HERDR_LAB_SESSION\""* ]]; then
-      printf 'error: %s names %s but lacks the Herdr isolation contract; regenerate it with bin/fm-brief.sh --herdr-lab\n' "$brief" "$requirement" >&2
-      return 1
-    fi
-  done
-}
-
 remote_launch_unconfirmed() {
   local meta=$1 tmp=$2 reason=$3 line
   : > "$tmp" || return 1
@@ -604,7 +585,7 @@ spawn_remote_worker() {
   fm_backlog_directory_present "$DATA/$ID" "remote task data directory" || { echo "error: $FM_BACKLOG_TRANSITION_ERROR" >&2; return 1; }
   brief="$DATA/$ID/brief.md"
   [ -f "$brief" ] && [ ! -L "$brief" ] || { echo "error: remote worker brief is unavailable" >&2; return 1; }
-  spawn_require_herdr_lab "$brief" || return 1
+  fm_brief_require_herdr_lab "$brief" || return 1
   if ! fm_brief_task_content_valid "$brief" || fm_brief_task_placeholders_present "$brief"; then
     echo "error: remote worker task sections are incomplete" >&2
     return 1
@@ -2030,7 +2011,7 @@ fi
   exit 1
 }
 if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
-  spawn_require_herdr_lab "$BRIEF" || exit 1
+  fm_brief_require_herdr_lab "$BRIEF" || exit 1
   if fm_brief_task_placeholders_present "$BRIEF"; then
     echo "error: $BRIEF still contains {TASK} or {FIRSTMATE_SPEC}; fill ## Captain's intent and ## Firstmate spec before spawn" >&2
     exit 1
