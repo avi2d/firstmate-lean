@@ -257,12 +257,27 @@ read_action_locked() {
   fi
 }
 
+stale_observation_only() {
+  local detail=${2#"stale: $1 ("}
+  [ "$detail" != "$2" ] || return 1
+  case "$detail" in
+    *blocked-on-prompt:*) return 1 ;;
+    'declared wait recheck)'|\
+    'paused '*', awaiting external - '*'; confirm the wait '*|\
+    'captain-held '*', awaiting the captain - verified hold transfer, rechecked on a long cadence not a wedge; '*|\
+    'idle '*', possible wedge, escalation '[0-9]*|\
+    'idle '*', rechecked on a long cadence not a wedge; '*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 classify_action_locked() {
-  local kind=$1 key=$2 task line fingerprint file
+  local kind=$1 key=$2 payload=$3 task line fingerprint file
   ACTION_KIND=
   ACTION_TASK=
   case "$kind:$key" in
     stale:*)
+      if stale_observation_only "$key" "$payload"; then return 0; fi
       case "$key" in
         remote:*) task=${key#remote:} ;;
         *:*) task=$(window_to_task "$key" "$STATE") ;;
@@ -338,7 +353,7 @@ prepare_actions_locked() {
     IFS=$'\t' read -r epoch seq kind key payload <<< "$row"
     read_action_locked "$row" "$seq" || return 1
     if [ -z "$ACTION_STATE" ] && [[ $'\n'$canonical$'\n' == *$'\n'"$row"$'\n'* ]]; then
-      classify_action_locked "$kind" "$key" || return 1
+      classify_action_locked "$kind" "$key" "$payload" || return 1
       if [ -n "$ACTION_KIND" ]; then
         write_action_locked "$seq" pending "$ACTION_KIND" "$ACTION_TASK" "$row" "${ACTION_DETAIL:-$payload}" || return 1
         ACTION_STATE=pending
@@ -437,7 +452,7 @@ remind_action_locked() {
     IFS=$'\t' read -r epoch seq kind key payload <<< "$row"
     read_action_locked "$row" "$seq" || return 1
     if [ "$ACTION_MODE" = pending-action ] && [ -z "$ACTION_STATE" ]; then
-      classify_action_locked "$kind" "$key" || return 1
+      classify_action_locked "$kind" "$key" "$payload" || return 1
       if [ -n "$ACTION_KIND" ]; then printf '%s\n' "$seq"; return 0; fi
     fi
     case "$ACTION_STATE:$ACTION_MODE" in

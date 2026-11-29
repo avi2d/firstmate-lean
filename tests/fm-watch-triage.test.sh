@@ -4861,6 +4861,7 @@ SH
     [ "$(wedge_stale_wakes "$state" "$endpoint")" -eq 1 ] \
       || fail "$endpoint did not queue exactly one independent stale wake"
     FM_HOME="$dir" FM_CONFIG_OVERRIDE="$dir/config" ack_stopped_cycle "$state" \
+      "The fixture confirmed exactly one quiet-pane wake for $endpoint." \
       || fail "could not acknowledge round $round"
   done
   first_key=$(watch_window_key s:a.b); second_key=$(watch_window_key s:a_b)
@@ -4927,6 +4928,7 @@ test_long_endpoint_keeps_stale_history() (
   [ "$(cat "$state/.stale-$key")" = "$(cat "$state/.hash-$key")" ] \
     || fail "long endpoint lost its stale suppressor"
   FM_HOME="$dir" FM_CONFIG_OVERRIDE="$dir/config" ack_stopped_cycle "$state" \
+    "The fixture matched the long endpoint's wake and capture markers." \
     || fail "could not acknowledge long endpoint stale"
   pass "a 180-byte session and 64-byte task retain bounded markers and produce a stale wake"
 )

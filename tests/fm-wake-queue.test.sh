@@ -2236,6 +2236,34 @@ test_drain_rotates_orphaned_scratch() {
   pass "drain rotates scratch files an interrupted drain left under the queue lock"
 }
 
+test_wait_and_wedge_observations_keep_the_ordinary_ack_path() {
+  local actor dir state out err
+  for actor in main branch; do
+    dir=$(make_case "ordinary-stale-$actor")
+    state="$dir/state"
+    printf 'kind=ship\nwindow=test:waiter\n' > "$state/waiter.meta"
+    printf 'kind=ship\nwindow=test:worker\n' > "$state/worker.meta"
+    append_wake "$state" stale test:waiter 'stale: test:waiter (declared wait recheck)' || fail "could not queue wait"
+    append_wake "$state" stale test:worker 'stale: test:worker (idle 500s, possible wedge, escalation 1)' || fail "could not queue wedge"
+    if [ "$actor" = branch ]; then
+      FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" ordinary-stale || fail "branch owner activation failed"
+      FM_STATE_OVERRIDE="$state" "$GRANT" publish ordinary-stale 1 2 || fail "branch grant publication failed"
+    fi
+    out="$dir/drain.out"
+    err="$dir/drain.err"
+    FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR="$actor" "$DRAIN" > "$out" 2> "$err" || fail "$actor drain failed"
+    grep -Fq 'declared wait recheck' "$out" && grep -Fq 'possible wedge, escalation 1' "$out" || fail "$actor lost an observation"
+    if [ "$actor" = branch ]; then
+      [ -z "$(FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" --pending-action)" ] \
+        || fail "branch kept its grant open for an observation"
+    fi
+    FM_SUPERVISION_ACTOR="$actor" ack_drain_err "$state" "$err" \
+      || fail "$actor mistook an observation for endpoint recovery"
+    [ ! -s "$state/.wake-queue" ] || fail "$actor left an observation queued"
+  done
+  pass "main and branch acknowledge observations without claiming to recover an endpoint"
+}
+
 test_ack_does_not_drop_a_vanished_endpoint_without_reconciliation() {
   local dir state
   dir=$(make_case vanished-endpoint-receipt)
@@ -2329,6 +2357,7 @@ test_ack_cannot_bury_an_open_display_blocker_under_working_status() {
   pass "an open display blocker survives a newer working status and a bare acknowledgement"
 }
 
+test_wait_and_wedge_observations_keep_the_ordinary_ack_path
 test_ack_does_not_drop_a_vanished_endpoint_without_reconciliation
 test_partial_ack_keeps_a_refused_steer_and_does_not_repeat_a_reported_merge
 test_ack_cannot_bury_an_open_display_blocker_under_working_status

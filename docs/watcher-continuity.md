@@ -227,7 +227,8 @@ A successful acknowledgement has already removed it.
 
 ### Actionable wakes
 
-Drain lists up to eight outstanding actions, including stale wakes for a recorded worker and terminal or blocker signals.
+Drain lists up to eight outstanding actions, including endpoint recovery wakes for a recorded worker and terminal or blocker signals.
+A wait recheck or possible wedge still calls for review, but uses ordinary acknowledgement unless it also names a blocking prompt.
 Session start includes the same list.
 Each entry names its row and the next check.
 
