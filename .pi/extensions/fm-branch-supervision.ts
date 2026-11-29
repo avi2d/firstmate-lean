@@ -179,6 +179,9 @@ const PROCESSING_INSTRUCTION =
   "Before acting, check the task's current state and sort the outcomes by it into still open and already settled; read an abbreviated line in full with its lookup --seqs command. " +
   "Your reply to the captain covers only the still-open outcomes: give a visible response where one is due, answer or escalate a decision, or act on a blocker or failure, writing as if the settled outcomes had never been listed. " +
   "When every outcome is processed, call fm_branch_processed with through={N} exactly once. " +
+  "For each row marked terminal, add a handoff with its sequence and a verbatim excerpt of your captain-facing message. " +
+  "Use reported or blocker-routed with your message alongside the tool call, or already-reported with proof from an earlier assistant message. " +
+  "A done backlog item or a branch transcript entry is not proof that main reported the result. " +
   "Until that call they stay open and are presented again; an answer without that call never counts as processing.";
 type MirrorItem = { tag: "captain" | "main"; text: string };
 type MirrorCursor = { file: string; index: number };
@@ -190,6 +193,7 @@ type OutcomeRow = {
   verdict: Verdict;
   summary: string;
   silent: boolean;
+  terminal?: true;
 };
 type VisibleOutcomeRecord = OutcomeRow & { version: 1 };
 const OutcomeListSchema = Type.Object({
@@ -515,7 +519,8 @@ function parseOutcomeRow(value: unknown): OutcomeRow | null {
   if (row.silent !== undefined && typeof row.silent !== "boolean") return null;
   const silent = row.silent === true;
   if (silent && row.verdict !== "routine") return null;
-  return { seq: row.seq, task: row.task, verdict: row.verdict, summary: row.summary, silent };
+  if (row.terminal !== undefined && (row.terminal !== true || row.verdict !== "captain")) return null;
+  return { seq: row.seq, task: row.task, verdict: row.verdict, summary: row.summary, silent, ...(row.terminal === true ? { terminal: true as const } : {}) };
 }
 
 // Accepts every row bin/fm-branch-outcome.sh list accepts, so the listing never
@@ -1073,7 +1078,7 @@ export default function (pi: ExtensionAPI) {
   async function processingRequestInput(rows: UnprocessedOutcome[]): Promise<string> {
     const through = rows[rows.length - 1].seq;
     const listed = rows
-      .map((row) => `[seq ${row.seq}, recorded ${row.recordedAgo} ago] ${row.task}: ${row.summary}`)
+      .map((row) => `[seq ${row.seq}, recorded ${row.recordedAgo} ago] ${row.task}${row.terminal ? " (terminal)" : ""}: ${row.summary}`)
       .join("\n");
     const body = `${PROCESSING_INSTRUCTION.replace("{N}", String(through))}\n\n${listed}`;
     try {
@@ -1205,6 +1210,7 @@ export default function (pi: ExtensionAPI) {
             "One or two sentences in captain outcome language; include the full https:// PR URL when a PR is involved",
         }),
         wake: Type.Optional(Type.String({ description: "The wake reason line this outcome answers" })),
+        terminal: Type.Optional(Type.Boolean({ description: "Set true for a finished result that main must report, including a scout result or merged PR whose workspace was cleaned up." })),
         silent: Type.Optional(Type.Boolean({
           description: "True only for an eligible routine no-change outcome; captain outcomes are never silent. Every routine outcome settles in the branch store with no message to main, so this marks shared store eligibility rather than requesting silence here",
         })),
@@ -1215,9 +1221,17 @@ export default function (pi: ExtensionAPI) {
         const summary = String((params as { summary: unknown }).summary || "").trim();
         const wake = String((params as { wake?: unknown }).wake ?? "").trim();
         const silent = (params as { silent?: unknown }).silent === true;
+        const terminal = (params as { terminal?: unknown }).terminal === true;
         if (!task || !summary || (verdictRaw !== "routine" && verdictRaw !== "captain")) {
           return {
             content: [{ type: "text", text: "invalid report: task, verdict (routine|captain), and summary are required" }],
+            details: undefined,
+            isError: true,
+          };
+        }
+        if (terminal && verdictRaw !== "captain") {
+          return {
+            content: [{ type: "text", text: "invalid report: a terminal handoff requires the captain verdict" }],
             details: undefined,
             isError: true,
           };
@@ -1236,6 +1250,7 @@ export default function (pi: ExtensionAPI) {
         }
         const appendArgs = ["append", "--task", task, "--verdict", verdict, "--summary", summary, "--silent", String(silent)];
         if (wake) appendArgs.push("--wake", wake);
+        if (terminal) appendArgs.push("--terminal");
         // Ownership, the durable append, and the delivery it authorizes are
         // ONE unit of the delivery queue: store-before-visible-delivery and
         // this report's place in sequence order are exactly what another
@@ -1536,6 +1551,13 @@ ${context.command}
         }
         if (durableReportRevision <= reportRevisionBeforePrompt) {
           throw new Error("supervision branch prompt settled but produced no durable outcome for its claimed wake rows");
+        }
+        const pending = await runCommandAsync("bash", [join(fmRoot, "bin/fm-wake-drain.sh"), "--pending-action"], {
+          cwd: fmRoot,
+          env: { ...scriptEnv, FM_SUPERVISION_ACTOR: "branch" },
+        });
+        if (pending.status !== 0 || pending.stdout?.trim()) {
+          throw new Error("the branch left an actionable wake without a receipt");
         }
         recordDurableBranchReport(branchForWake.generation, branchForWake.selectionRevision);
         if (!(await releaseEligibleRowsSnapshot(state, wakeGrantScript, String(acceptedGeneration)))) {
@@ -2313,6 +2335,11 @@ ${context.command}
     promptSnippet: "Acknowledge processed captain-facing supervision outcomes by sequence.",
     parameters: Type.Object({
       through: Type.Number({ description: "The highest outcome sequence number this conversation has processed" }),
+      handoffs: Type.Optional(Type.Array(Type.Object({
+        seq: Type.Integer({ minimum: 1 }),
+        disposition: Type.Union([Type.Literal("reported"), Type.Literal("already-reported"), Type.Literal("blocker-routed")]),
+        proof: Type.String({ minLength: 24, maxLength: 512, description: "Verbatim substantive excerpt of the captain-facing assistant message, including the full PR URL when applicable" }),
+      }), { maxItems: 32 })),
     }),
     outputSchema: ProcessedAcknowledgementSchema,
     renderShell: "self",
@@ -2335,8 +2362,8 @@ ${context.command}
       refreshOutcomesToolShell(shellState, theme, context);
       return new Container();
     },
-    execute: async (_toolCallId, params) => {
-      const raw = (params as { through?: unknown }).through;
+    execute: async (toolCallId, params, _signal, _onUpdate, ctx) => {
+      const raw = params.through;
       const through = typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 1 ? raw : null;
       if (through === null) {
         return {
@@ -2364,7 +2391,40 @@ ${context.command}
             isError: true,
           };
         }
-        const marked = await runOutcomeScript(["mark-processed", "--through", String(through)]);
+        const handoffs = params.handoffs ?? [];
+        if (handoffs.length > 0) {
+          const lookup = await runOutcomeScript(["lookup", "--seqs", handoffs.map((row) => row.seq).join(",")]);
+          if (!lookup.ok) {
+            return {
+              content: [{ type: "text", text: `acknowledgement refused: ${lookup.detail}` }],
+              details: undefined,
+              isError: true,
+            };
+          }
+          const outcomes = lookup.stdout.split("\n").filter(Boolean).map((line) => parseOutcomeRow(JSON.parse(line)));
+          const messages = ctx.sessionManager.getBranch().flatMap((entry) =>
+            entry.type === "message" && entry.message.role === "assistant" ? [entry.message.content] : [],
+          );
+          for (const receipt of handoffs) {
+            const outcome = outcomes.find((row) => row?.seq === receipt.seq);
+            const url = outcome?.summary.match(/https:\/\/[^\s)>]+\/pull\/[0-9]+/)?.[0];
+            const verified = outcome?.terminal && (!url || receipt.proof.includes(url)) && messages.some((content) => {
+              const current = content.some((part) => part.type === "toolCall" && part.id === toolCallId);
+              if (current === (receipt.disposition === "already-reported")) return false;
+              return content.some((part) => part.type === "text" && part.text.includes(receipt.proof));
+            });
+            if (!verified) {
+              return {
+                content: [{ type: "text", text: `acknowledgement refused: seq ${receipt.seq} needs an exact excerpt from the captain-facing report, not backlog state or the branch note` }],
+                details: undefined,
+                isError: true,
+              };
+            }
+          }
+        }
+        const args = ["mark-processed", "--through", String(through)];
+        if (handoffs.length > 0) args.push("--handoffs", JSON.stringify(handoffs));
+        const marked = await runOutcomeScript(args);
         if (!marked.ok) {
           return {
             content: [{ type: "text", text: `acknowledgement refused: ${marked.detail}` }],

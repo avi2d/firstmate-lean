@@ -680,7 +680,8 @@ export default function (pi: ExtensionAPI) {
     try {
       const content = encodeFirstmateOperationalInput(
         "turn-end-guard",
-        "TURN WOULD END BLIND - supervision is off. " +
+        result.stderr.startsWith("Outstanding wake row ") ? result.stderr.trim() :
+          "TURN WOULD END BLIND - supervision is off. " +
           "The watcher cycle is missing, failed, or unhealthy. Follow the harness recovery instruction below before ending the turn.\n\n" +
           result.stderr,
       );

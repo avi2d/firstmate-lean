@@ -155,6 +155,12 @@ test_main_direct_terminal_presentation_receipt() {
   seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
   generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
   [ -n "$seq" ] && [ -n "$generation" ] || fail "main presentation did not require durable acknowledgement"
+  if FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" --ack-through "$seq" --recovery-generation "$generation"; then
+    fail "bare acknowledgement counted as a captain handoff"
+  fi
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" --disposition "$seq" --recovery-generation "$generation" \
+    already-handled 'report:The checked change is ready at https://example.test/owner/repo/pull/1' \
+    || fail "main rejected the report disposition"
   FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" --ack-through "$seq" --recovery-generation "$generation"
   [ "$(outcome_count "$MAIN" presented)" = 1 ] || fail "acknowledged presentation did not receive its own receipt"
   pass "main direct terminal presentation has a durable receipt"
@@ -215,7 +221,7 @@ test_dead_agent_keeps_terminal_outcome() {
 }
 
 test_branch_ack_retires_inactive_outcome_receipt() {
-  local err seq generation
+  local err seq generation wake
   make_world branch-ack
   write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
   FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
@@ -237,6 +243,14 @@ test_branch_ack_retires_inactive_outcome_receipt() {
   generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
   [ -n "$seq" ] && [ -n "$generation" ] \
     || { cat "$err"; fail "branch presentation did not require durable acknowledgement"; }
+  wake=$(awk -F '\t' -v seq="$seq" '$2 == seq { print $5 }' "$MAIN/state/.wake-queue")
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" append \
+    --task child --verdict captain --terminal --wake "$wake" \
+    --summary 'The child completed the requested work.' >/dev/null \
+    || fail "branch could not publish the captain handoff"
+  FM_SUPERVISION_ACTOR=branch FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" \
+    "$DRAIN" --disposition "$seq" --recovery-generation "$generation" already-handled branch:1 \
+    || fail "branch rejected the captain handoff receipt"
   FM_SUPERVISION_ACTOR=branch FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" \
     FM_CONFIG_OVERRIDE="$MAIN/config" "$DRAIN" --ack-through "$seq" --recovery-generation "$generation" \
     || fail "branch acknowledgement failed"

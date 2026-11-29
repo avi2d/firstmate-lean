@@ -3,7 +3,8 @@
 Pi's `agent_settled` event runs `bin/fm-turnend-guard.sh` at the end of a logical agent run, not after each tool call.
 The script takes no arguments and does not read stdin.
 Exit 0 lets the turn end.
-Exit 2 emits a repair message on stderr, and the extension queues one marked follow-up.
+Exit 2 emits a watcher repair message or one actionable wake reminder on stderr.
+The extension queues one marked follow-up.
 
 ## Guard predicates
 
@@ -15,6 +16,8 @@ A live task, registered process-event source, registered custom check, or pendin
 `bin/fm-supervision-lib.sh` owns that decision.
 The guard checks the watcher against its home, live process identity, and beacon age.
 A fresh beacon alone does not prove that its watcher still owns the cycle.
+When no watcher repair is due, the guard can remind main once about a still-owned [actionable wake](watcher-continuity.md#actionable-wakes).
+The reminder does not settle the wake.
 
 ## Harness integrations
 

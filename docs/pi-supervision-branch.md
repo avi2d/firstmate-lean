@@ -412,6 +412,10 @@ The other half is processing, because a blocker, a decision, or a ready PR needs
 2. That request opens exactly one main turn.
 3. Main closes it only by calling `fm_branch_processed` with the highest sequence the request listed.
    That call advances a processed marker, which `bin/fm-branch-outcome.sh` keeps separately from the read cursor and never moves past it or backwards.
+   When a row is marked terminal, main supplies a typed handoff for that sequence with an exact excerpt of its captain-facing reply.
+   Use `reported` or `blocker-routed` for the reply alongside the tool call.
+   If main reported the result earlier, use `already-reported` and quote the earlier reply without repeating it.
+   The branch note and a closed backlog item are not evidence of main's reply.
 
 A lower listed user sequence is accepted only as a partial acknowledgement and leaves every newer user sequence open.
 

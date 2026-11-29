@@ -225,6 +225,27 @@ Every settled branch prompt releases any residual grant.
 So an omitted or failed acknowledgement leaves the durable row available to a later main drain.
 A successful acknowledgement has already removed it.
 
+### Actionable wakes
+
+Drain lists up to eight outstanding actions, including stale wakes for a recorded worker and terminal or blocker signals.
+Session start includes the same list.
+Each entry names its row and the next check.
+
+Record a typed disposition with the command and generation printed by the drain.
+Use `endpoint-reconciled` after checking the endpoint and reconciling its state, `already-handled` with proof of prior handling, or `blocker-routed` with proof of the handoff.
+For a terminal row, name what main told the captain with `report:`, or give the sequence of the matching captain outcome with `branch:`.
+A silent branch report and a done backlog item do not count.
+
+Use `--deliver` to steer while handling a listed wake or heartbeat.
+The drain records delivery only after `fm-send.sh` confirms it.
+If the send is refused or interrupted, the row stays pending.
+Before retrying after interruption, check whether the previous send reached the worker.
+
+Acknowledgement consumes completed and ordinary rows even if other rows still require receipts.
+In that case it exits nonzero and names the outstanding sequences.
+A disposition can only be recorded against the current generation and the calling actor's claim.
+A recorded disposition stays with its exact row across a generation change.
+
 An acknowledgement can remove none of the actor's rows while a presented row above the cutoff still waits.
 Such an acknowledgement is reported as having acknowledged nothing, together with the exact `--ack-through` and `--recovery-generation` command for that presented row.
 The presented set is read before any re-claim, so a row that arrived after presentation is never named for unseen acknowledgement.

@@ -805,6 +805,10 @@ else
     fi
   fi
   DRAIN_OUT=$(FM_WAKE_DRAIN_SKIP_PROMISE_REVIEW=1 "$SCRIPT_DIR/fm-wake-drain.sh" 2>&1)
+  DRAIN_RC=$?
+  if [ "$DRAIN_RC" -ne 0 ]; then
+    printf 'WAKE DRAIN INCOMPLETE: run bin/fm-wake-drain.sh before acknowledging any wake.\n'
+  fi
   if [ -n "$DRAIN_OUT" ]; then
     while IFS= read -r drain_line; do
       if [[ $drain_line =~ ^[0-9]+$'\t'[0-9]+$'\t' ]]; then
