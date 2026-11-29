@@ -331,6 +331,29 @@ fm_brief_task_placeholders_present() {  # <file>
   return 1
 }
 
+fm_brief_has_herdr_lab() {
+  local contract action
+  contract=$(fm_brief_heading_body "$1" '# Herdr isolation - HARD SAFETY CONTRACT') || return 1
+  for action in provision run teardown; do
+    [[ "$contract" == *"\`\"\$HERDR_LAB_HELPER\" $action \"\$HERDR_LAB_SESSION\""* ]] || return 1
+  done
+}
+
+fm_brief_require_herdr_lab() {
+  local brief=$1 task requirement
+  task=$(fm_brief_heading_body "$brief" '# Task') || return 1
+  requirement=$(perl -ne '
+    if (m{(bin/fm-herdr-lab\.sh
+      |\bherdr\h+(?:--session(?:=|\h+)\S+\h+)?(?:session|server)\h+(?:start|stop|delete|restart|reload-config|live-handoff)(?![\w-])
+      |\bdisposable\h+herdr\h+endpoint\b
+      |\bherdr\h+lifecycle\h+(?:test|replay)s?\b)}ix) { print $1; exit }
+  ' <<< "$task") || return 1
+  [ -n "$requirement" ] || return 0
+  fm_brief_has_herdr_lab "$brief" && return 0
+  printf 'error: %s names %s but lacks the Herdr isolation contract; regenerate it with bin/fm-brief.sh --herdr-lab\n' "$brief" "$requirement" >&2
+  return 1
+}
+
 # Print the words of every provenance-marked line in a legacy `# Task` body.
 # The marker is read the way bin/fm-brief-heading-lib.sh reads a heading: a
 # line inside a ``` or ~~~ fenced block, or indented four spaces or a tab as an

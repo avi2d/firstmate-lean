@@ -1015,6 +1015,35 @@ test_refusal_keyed_resend_keeps_the_accepted_keys() {
   pass "fm-send --resolve-key: a refused key's keyed resend keeps every accepted key in order"
 }
 
+test_recovery_steer_does_not_turn_a_worker_into_a_supervisor() {
+  local home dir fb id=role-worker before_steer out rc=0
+  home=$(setup_home worker-role)
+  dir="$home/isolated"
+  mkdir -p "$dir" "$home/config" "$home/data"
+  fb=$(make_stubs "$home")
+  fm_write_herdr_meta "$home/state/$id.meta" "sess:w1:p1" "kind=scout" "worktree=$dir"
+  before_steer=$(date +%s)
+  run_send "$fb" "$home" "$home/send.log" "$id" "Resume the isolated replay." \
+    || fail "recovery steer did not reach the task inbox"
+  mv "$home/state/$id.inbox/001.msg" "$home/state/$id.inbox/handled/" \
+    || fail "the steer was not delivered before the worker command"
+
+  out=$( (cd "$dir" && PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" \
+    FM_STATE_OVERRIDE="$home/state" FM_CONFIG_OVERRIDE="$home/config" FM_DATA_OVERRIDE="$home/data" \
+    FM_TASK_ID="$id" FM_TASK_INBOX="$home/state/$id.inbox" FM_SESSION_START_STAGE_FILE="$home/startup-stage" \
+    "$ROOT/bin/fm-session-start.sh") 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "worker startup ran the supervisor digest after a recovery steer"
+  assert_absent "$home/startup-stage" "worker startup reached a supervisor stage"
+  assert_contains "$out" "worker role mismatch" "worker startup did not explain the refusal"
+
+  out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" PATH="$fb:$PATH" \
+    "$ROOT/bin/fm-crew-state.sh" "$id" --after-steer="$before_steer")
+  assert_contains "$out" "state: blocked" "acknowledged delivery hid the recovery blocker"
+  assert_contains "$out" "worker role mismatch" "recovery did not report the role mismatch"
+  pass "recovery: an acknowledged steer cannot turn a worker into a supervisor"
+}
+
+test_recovery_steer_does_not_turn_a_worker_into_a_supervisor
 test_answer_send_closes_open_decision
 test_answer_close_is_self_announced
 test_separate_resolve_key_answers_do_not_rewake

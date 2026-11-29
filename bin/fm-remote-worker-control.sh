@@ -202,9 +202,9 @@ worker_teardown() {  # <id> [--force]
   return "$rc"
 }
 
-worker_crew_state() {  # <id>
+worker_crew_state() {
   worker_endpoint_require "$1"
-  FM_HOME="$TARGET_HOME" "$SCRIPT_DIR/fm-crew-state.sh" "$1"
+  FM_HOME="$TARGET_HOME" "$SCRIPT_DIR/fm-crew-state.sh" "$@"
 }
 
 worker_fleet() {
@@ -428,6 +428,7 @@ launch() (
   head -c 1048577 > "$temp/input"
   [ "$(wc -c < "$temp/input")" -le 1048576 ] || die "brief exceeds size limit"
   worker_name=$(fm_worker_name_from_brief "$id" "$temp/input") || die "brief worker name is invalid"
+  fm_brief_require_herdr_lab "$temp/input" || return 1
   fm_brief_task_content_valid "$temp/input" || die "brief task sections are invalid"
   fm_brief_task_placeholders_present "$temp/input" && die "brief contains unfilled task placeholders"
   fm_brief_task_heading_body "$temp/input" "## Captain's intent" > "$temp/intent"
@@ -450,7 +451,7 @@ launch() (
     [ -z "$shape" ] || brief_args+=(--shape "$shape")
     spawn_args+=(--mode "$mode" --yolo "$yolo" --branch-prefix "$prefix")
   fi
-  if grep -Fqx '# Herdr isolation - HARD SAFETY CONTRACT' "$temp/input"; then brief_args+=(--herdr-lab); fi
+  if fm_brief_has_herdr_lab "$temp/input"; then brief_args+=(--herdr-lab); fi
   if [ "$base" != - ]; then brief_args+=(--base-branch "$base"); spawn_args+=(--base-branch "$base"); fi
   spawn_args+=(--harness "$harness" --backend "$backend" --dispatch-override 'selected by the parent home')
   [ "$model" = - ] || spawn_args+=(--model "$model")
@@ -569,8 +570,9 @@ case "${1:-}" in
     worker_teardown "$2" "${3:-}"
     ;;
   crew-state)
-    [ "$#" -eq 2 ] || die "crew-state requires a task id"
-    worker_crew_state "$2"
+    [ "$#" -eq 2 ] || { [ "$#" -eq 3 ] && [[ "$3" == --after-steer=* ]]; } \
+      || die "crew-state requires a task id and accepts --after-steer=<epoch>"
+    worker_crew_state "${@:2}"
     ;;
   fleet)
     [ "$#" -eq 1 ] || die "fleet takes no arguments"

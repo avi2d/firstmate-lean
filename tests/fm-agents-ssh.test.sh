@@ -101,6 +101,9 @@ worker_control_rejects_extra_verbs_and_flags() {
   for verb in route state capture ci-repository interrupt exit teardown crew-state; do
     allowed '' fm-remote-worker-control.sh "$verb" task-1
   done
+  allowed '' fm-remote-worker-control.sh crew-state task-1 --after-steer=1785542400
+  refused 'arguments are not allowed' fm_on agents fm-remote-worker-control.sh crew-state task-1 --after-steer=01
+  refused 'arguments are not allowed' fm_on agents fm-remote-worker-control.sh crew-state task-1 --after-steer=1785542400 --force
   allowed '' fm-remote-worker-control.sh admit task-1 project
   allowed '' fm-remote-worker-control.sh capture task-1 40
   allowed '' fm-remote-worker-control.sh claude-account-check pi claude-bridge/sonnet account

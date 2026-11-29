@@ -85,8 +85,12 @@ def valid_worker(args):
     if not args or not safe_id(args[0]):
         return False
     task, *args = args
+    if verb == "crew-state":
+        return not args or (
+            len(args) == 1 and re.fullmatch(r"--after-steer=(?:0|[1-9][0-9]{0,11})", args[0])
+        )
     if verb in {"route", "state", "ci-repository", "resolve-stdin", "interrupt",
-                "exit", "teardown", "crew-state"}:
+                "exit", "teardown"}:
         return not args
     if verb == "admit":
         return len(args) == 1 and safe_id(args[0])

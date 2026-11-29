@@ -72,7 +72,14 @@ Escalate in order:
 1. Peek the pane, and check the task's steering inbox (`state/<id>.inbox/`) for unhandled `*.msg` records - a stale wake naming an unread firstmate instruction means the worker never acknowledged a durable steer, and the record itself shows exactly what was intended.
    A worker whose current state is a declared `paused:` wait has only said what it is waiting for, so verify the condition it names - its own background job's terminal record or process, for example - and when that condition has already cleared, steer the worker to read the result and resume instead of reporting the wait as healthy.
 2. If the worker is waiting on a question its brief already answers, answer in one line via `FM_HOME=<this-firstmate-home> bin/fm-send.sh` from an active firstmate session unless `FM_HOME` is already set to the active firstmate home.
-3. If the worker is confused or looping, interrupt with `FM_HOME=<this-firstmate-home> bin/fm-control.sh <task-id> interrupt`, then redirect with one corrective line through `fm-send`.
+3. If the worker is confused or looping, interrupt with `FM_HOME=<this-firstmate-home> bin/fm-control.sh <task-id> interrupt`.
+   Record the execution host's `date +%s` just before sending one corrective line through `fm-send`.
+   Check `bin/fm-crew-state.sh <id> --after-steer=<epoch>` at the next existing review of that task.
+   Inbox delivery does not prove recovery.
+   Require fresh progress from the recorded worker in its own worktree or a named blocker.
+   For a Herdr lifecycle replay, verify output from the guarded test entry point, not a summary that says the lab exists.
+   If the check reports `worker role mismatch`, reconcile the worker brief and launch before closing the blocker.
+   An `unknown` answer does not prove the worker is dead or authorize a new launch.
 4. If the worker is genuinely wedged after redirection and its backend supports a replacement, relaunch it with `FM_HOME=<this-firstmate-home> bin/fm-control.sh <task-id> relaunch --note '<progress so far>'`, which stops the agent, carries the brief plus that note into a replacement in the same local copy, and restores the prior record if the replacement cannot start.
    Pass `--harness`, `--model`, or `--effort` on that same command when the worker should come back on a different runtime.
    Genuine wedging means looping, unresponsive, repeating the same obstacle, or truly dead.
