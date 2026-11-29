@@ -678,7 +678,7 @@ signal_turnend_panes_churned() {  # <file> ...
     base=${f##*/}
     case "$base" in
       *.status)     return 1 ;;
-      *.turn-ended) task=${base%.turn-ended}; kind=turn-ended ;;
+      *.turn-ended) task=${base%.turn-ended}; kind='turn-ended' ;;
       *)            return 1 ;;
     esac
     [ -n "$task" ] || return 1
@@ -2008,6 +2008,167 @@ nm_named_run_ring() {  # <window> <task>
   return 0
 }
 
+progress_deadline_owns_stale() {
+  local task=$1 marker record line due
+  marker=$(wait_declaration_marker "$STATE" "$task" progress)
+  [ -f "$marker" ] && IFS= read -r record < "$marker" || return 1
+  case "$record" in
+    settled$'\t'*) ;;
+    nudged:*$'\t'*)
+      due=${record%%$'\t'*}
+      due=${due#nudged:}
+      case "$due" in ''|*[!0-9]*) return 1 ;; esac
+      [ "$(date +%s)" -lt "$due" ] || return 1 ;;
+    *) return 1 ;;
+  esac
+  line=$(last_status_line "$STATE/$task.status")
+  [ "$line" = "${record#*$'\t'}" ]
+}
+
+progress_deadline_record() {
+  local marker=$1 disposition=$2 note=$3 tmp
+  tmp=$(mktemp "$STATE/.wait-flag-tmp.XXXXXX") || return 1
+  if ! printf '%s\t%s\n' "$disposition" "$note" >"$tmp" || ! mv -f "$tmp" "$marker"; then
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
+handle_progress_deadline() {
+  local task=$1 note=$2 meta="$STATE/$1.meta" status="$STATE/$1.status" marker last open previous
+  local next nudged='' current target gen busy native reason msg episode send_rc=0
+  [ -f "$meta" ] && [ ! -L "$meta" ] && [ -f "$status" ] && [ ! -L "$status" ] || return 0
+  [ "$(fm_meta_get "$meta" kind)" = ship ] || return 0
+  last=$(last_status_line "$status")
+  [ "$(status_line_verb "$last")" = working ] && [ "$(status_line_note "$last")" = "$note" ] || return 0
+  marker=$(wait_declaration_marker "$STATE" "$task" progress)
+  [ -n "$(progress_deadline_item "$marker" "$task" "$last" "$(date +%s)")" ] || return 0
+  previous=$(cat "$marker" 2>/dev/null) || previous=
+  case "$previous" in nudged:*$'\t'"$last") nudged=nudged: ;; esac
+  next="$nudged$(( $(date +%s) + $(wait_agent_recheck_secs) ))"
+  open=$(status_own_open_decisions_incremental "$status") || return 0
+  if [ -n "$open" ] || task_captain_call_open "$task"; then
+    progress_deadline_record "$marker" "$next" "$last"
+    return
+  fi
+  current=$(FM_CREW_STATE_NO_FORGE=1 "$FM_CREW_STATE_BIN" "$task" 2>/dev/null) || current=
+  case "$current" in
+    'state: working · source: run-step · '*|'state: working · source: pane · '*)
+      progress_deadline_record "$marker" "$next" "$last"
+      return ;;
+  esac
+  reason=
+  case "$current" in
+    'state: working · source: status-log · '*|'state: unknown · '*|'state: done · source: run-step · '*)
+      ;;
+    *) reason="the worker state does not permit an automatic recheck" ;;
+  esac
+  if [ -z "$reason" ] && [ -z "$(fm_meta_get "$meta" remote_host)" ] &&
+    fm_backend_validate_task_endpoint "$meta" "$task" 2>/dev/null && [ "$FM_BACKEND_VALIDATED_BACKEND" = herdr ]; then
+    target=$FM_BACKEND_VALIDATED_TARGET
+    gen=$(fm_meta_get "$meta" spawn_gen)
+    busy=$(fm_busy_classify_meta "$meta" "$task" "$STATE")
+    native=$(fm_backend_source herdr && fm_backend_herdr_agent_status_raw "${target%%:*}" "${target#*:}")
+    case "$native:$busy" in
+      working:*|*:busy\ *) progress_deadline_record "$marker" "$next" "$last"; return ;;
+      idle:*|done:*)
+        if [ -z "$nudged" ] && [ -n "$gen" ] &&
+          [ "$(fm_backend_task_isolation herdr "$target" "$(fm_meta_get "$meta" worktree)" "$task")" = isolated ]; then
+          episode=$(printf '%s\n%s' "$gen" "$last" | git hash-object --stdin) || return 1
+          msg="Recheck your declared deliverable. Verify the current revision and artifact before reporting delivery, or report the concrete blocker or wait. Do not install, merge, interrupt, or restart anything. Recheck: $episode."
+          FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG" \
+            FM_SUPERVISION_ACTOR=main FM_SEND_PROGRESS_LINE="$last" FM_SEND_EXPECTED_SPAWN_GEN="$gen" \
+            "$SCRIPT_DIR/fm-send.sh" "$task" "$msg" >/dev/null 2>&1 || send_rc=$?
+          case "$send_rc" in
+            0) progress_deadline_record "$marker" "nudged:$next" "$last"; return ;;
+            6) progress_deadline_record "$marker" "$next" "$last"; return ;;
+          esac
+          reason="the verified worker could not receive its recheck"
+        elif [ -n "$nudged" ]; then
+          reason="the worker is idle after its recheck, without delivery or a blocker"
+        fi ;;
+    esac
+  fi
+  [ "$(last_status_line "$status")" = "$last" ] || return 0
+  reason="stale: $task (declared progress deadline passed; ${reason:-the current run and endpoint do not confirm continued work}; inspect the promised revision, not an earlier result)"
+  fm_lock_acquire_wait "$FM_WAKE_QUEUE_LOCK" || return 1
+  if [ "$(last_status_line "$status")" != "$last" ]; then fm_lock_release "$FM_WAKE_QUEUE_LOCK"; return 0; fi
+  if ! fm_wake_queued_carries_locked stale "$task" "$reason"; then
+    fm_wake_append_locked stale "$task" "$reason" || { fm_lock_release "$FM_WAKE_QUEUE_LOCK"; return 1; }
+  fi
+  progress_deadline_record "$marker" settled "$last" || { fm_lock_release "$FM_WAKE_QUEUE_LOCK"; return 1; }
+  fm_lock_release "$FM_WAKE_QUEUE_LOCK"
+  if [ "${3:-}" = batch ]; then
+    PROGRESS_BATCH_WAKE=$reason
+  else
+    wake "$reason"
+  fi
+}
+
+recover_progress_signals() {
+  local file end ident task ended last note sig seen turn row start span line routine confirmed changed=0
+  local snapshot=$pending covered=$'\n' entry
+  while IFS=$'\t' read -r file end ident; do
+    [ -n "$file" ] || continue
+    task=${file##*/}; task=${task%.status}
+    ended="$STATE/$task.turn-ended"
+    last=$(last_status_line "$file")
+    case "$last" in working*'|'*owner=*'|'*recheck=*) ;; *) continue ;; esac
+    start=$(fm_wake_signal_seen_size "$STATE" "$file")
+    [ "$end" -gt "$start" ] || continue
+    span=$(_fm_status_read_span "$file" "$start" "$((end-start))") || continue
+    [ "${span##*$'\n'}" = "$last" ] || continue
+    routine=1
+    while IFS= read -r line; do
+      if [ "$(status_line_verb "$line")" != working ]; then routine=0; break; fi
+    done <<< "$span"
+    [ "$routine" = 1 ] || continue
+    sig=$(awk -F '\t' -v f="$file" '$3==f {s=$2} END{print s}' <<< "$snapshot")
+    [ -n "$sig" ] && [ "$(fm_wake_signal_sig "$file")" = "$sig" ] || continue
+    [ "$ident" = "$(_fm_open_decisions_file_ident "$file")" ] || continue
+    row=$(awk -F '\t' -v f="$ended" '$3==f {row=$0} END{print row}' <<< "$snapshot")
+    confirmed=0
+    progress_deadline_owns_stale "$task" && confirmed=1
+    [ -n "$row" ] || [ "$confirmed" = 1 ] || continue
+    if [ -n "$row" ]; then
+      IFS=$'\t' read -r seen turn _ <<< "$row"
+      [ "$(fm_wake_signal_sig "$ended")" = "$turn" ] || continue
+    fi
+    if [ "$confirmed" = 0 ]; then
+      note=$(status_line_note "$last")
+      handle_progress_deadline "$task" "$note" batch || return 1
+      progress_deadline_owns_stale "$task" || continue
+    fi
+    [ -z "$row" ] || printf '%s' "$turn" > "$seen" || return 1
+    fm_wake_status_seen_commit "$STATE" "$file" "$end" "$ident" || return 1
+    covered+="$sig"$'\t'"$file"$'\n'
+    if [ -n "$row" ]; then covered+="$turn"$'\t'"$ended"$'\n'; fi
+    changed=1
+  done <<< "$FM_SIGNAL_SURFACE_ENDPOINTS"
+  if [ "$changed" = 1 ]; then
+    pending=
+    while IFS= read -r entry; do
+      [ -n "$entry" ] || continue
+      case "$covered" in *$'\n'"${entry#*$'\t'}"$'\n'*) continue ;; esac
+      pending+="${pending:+$'\n'}$entry"
+    done <<< "$snapshot"
+  fi
+}
+
+classify_pending_signals() {
+  local sf sig f
+  local paths=$'\n'
+  signal_paths=()
+  while IFS=$'\t' read -r sf sig f; do
+    [ -n "$f" ] || continue
+    case "$paths" in *$'\n'"$f"$'\n'*) continue ;; esac
+    signal_paths+=("$f")
+    paths+="$f"$'\n'
+  done <<< "$pending"
+  reason="signal: ${signal_paths[*]-}"
+  signal_files_actionable "${signal_paths[@]+"${signal_paths[@]}"}"
+}
+
 wait_bounded_nm_fact() {  # <task> -> what no-mistakes says of the task's branch; empty when unknown
   local meta="$STATE/$1.meta" wt branch toon
   [ -z "$(fm_meta_get "$meta" remote_host)" ] || return 0
@@ -2480,6 +2641,9 @@ surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
     bounded=0
     STALE_WAIT_DECLARATION=$(stale_wait_declaration "$task")
     stale_wait_throttled "$key" "$STALE_WAIT_DECLARATION" && throttled=0
+  elif [ -z "$dialog" ] && progress_deadline_owns_stale "$task"; then
+    bounded=0
+    throttled=0
   elif captain_call_stale_bound "$key" "$task"; then
     bounded=0
     throttled=0
@@ -3651,14 +3815,6 @@ EOF
   if [ -n "$pending" ]; then
     sleep "$SIGNAL_GRACE"
     pending=$(printf '%s\n%s' "$pending" "$(scan_signals)")
-    files=""
-    while IFS=$(printf '\t') read -r sf sig f; do
-      [ -n "$sf" ] || continue
-      case " $files " in *" $f "*) ;; *) files="$files $f" ;; esac
-    done <<EOF
-$pending
-EOF
-    reason="signal:$files"
     # Triage: a signal is ACTIONABLE when any of these holds (cheapest first):
     #   - any status file gained a captain-relevant event since it was last
     #     classified (its whole new span, not merely its last line);
@@ -3683,12 +3839,19 @@ EOF
     # status span, and the capture only once the authoritative verdict comes up short.
     FM_SIGNAL_SURFACE_ENDPOINTS=''
     FM_SIGNAL_NEEDS_DECISION_FILES=''
-    # shellcheck disable=SC2086  # $files is a space-separated status-path list (ids carry no spaces)
-    signal_files_actionable $files
+    classify_pending_signals
     signal_actionable=$?
-    # shellcheck disable=SC2086  # same space-separated status-path list
-    if [ "$signal_actionable" -eq 0 ] \
-      || { ! signal_crew_provably_working $files && ! signal_turnend_panes_churned $files; }; then
+    PROGRESS_BATCH_WAKE=
+    progress_before=$pending
+    recover_progress_signals || exit 1
+    if [ "$progress_before" != "$pending" ]; then
+      classify_pending_signals
+      signal_actionable=$?
+    fi
+    if [ -z "$pending" ]; then
+      :
+    elif [ "$signal_actionable" -eq 0 ] \
+      || { ! signal_crew_provably_working "${signal_paths[@]}" && ! signal_turnend_panes_churned "${signal_paths[@]}"; }; then
       queue_signal_rows "$pending" || exit 1
       # The wake signature advances for every file in this batch, including one
       # whose span could not be classified: it has now been reported, and this is
@@ -3736,6 +3899,7 @@ EOF
       fi
       triage_log "absorbed benign $reason"
     fi
+    [ -z "$PROGRESS_BATCH_WAKE" ] || wake "$PROGRESS_BATCH_WAKE"
   fi
 
   # Layer 1 backbone: pane staleness. Two consecutive identical hashes with no busy
@@ -4034,6 +4198,11 @@ EOF
   if [ -n "$wait_items" ]; then
     while IFS= read -r wait_item || [ -n "$wait_item" ]; do
       [ -n "$wait_item" ] || continue
+      if [[ $wait_item == progress$'\t'* ]]; then
+        IFS=$'\t' read -r _ wait_task progress_note <<< "$wait_item"
+        handle_progress_deadline "$wait_task" "$progress_note" || exit 1
+        continue
+      fi
       reason="check: wait-declaration: $(wait_declaration_item_reason "$wait_item")" || continue
       if wait_task=$(wait_declaration_item_bounded_task "$wait_item"); then
         wait_fact=$(wait_bounded_alarm "$wait_task")
