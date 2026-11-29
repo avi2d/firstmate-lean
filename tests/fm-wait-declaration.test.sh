@@ -407,6 +407,26 @@ test_older_line_flagged_once_and_still_read() {
   pass "an older undated line is flagged once and keeps its existing reading"
 }
 
+test_unverified_recovery_does_not_forward_routine_signals_with_an_unrelated_approval() {
+  local dir state pid
+  dir=$(make_case progress-unavailable); state="$dir/state"
+  printf 'kind=ship\n' > "$state/a.meta"
+  printf 'working: validating revision B | owner=worker | recheck=2020-01-01T00:00Z\n' > "$state/a.status"
+  touch "$state/a.turn-ended"
+  printf 'needs-decision [key=approval] [at=%s]: approve release\n' "$(date +%s)" > "$state/b.status"
+  touch "$state/.last-heartbeat"
+  PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$state" FM_POLL=1 \
+    FM_SIGNAL_GRACE=0 FM_HEARTBEAT=999999 "$WATCH" > "$dir/watch.out" 2>&1 &
+  pid=$!
+  wait_for_exit "$pid" 100 || { kill "$pid" 2>/dev/null || true; fail "the approval was not delivered"; }
+  grep -F 'declared progress deadline passed' "$state/.wake-queue" >/dev/null || fail "missing recovery blocker"
+  grep -F 'b.status' "$state/.wake-queue" >/dev/null || fail "lost the unrelated approval"
+  if grep -F 'a.turn-ended' "$state/.wake-queue" >/dev/null || grep -F 'a.status' "$state/.wake-queue" >/dev/null; then
+    fail "the routine pair was also forwarded"
+  fi
+  pass "one recovery blocker preserves an unrelated approval without forwarding routine signals"
+}
+
 test_watcher_raises_overdue_wait() {
   local dir state out pid day
   dir=$(make_case wait-watcher); state="$dir/state"
@@ -578,6 +598,7 @@ test_remote_ci_does_not_retry_forever
 test_remote_ci_retry_does_not_ring_an_acknowledged_record
 test_unchanged_log_is_not_folded_again
 test_older_line_flagged_once_and_still_read
+test_unverified_recovery_does_not_forward_routine_signals_with_an_unrelated_approval
 test_watcher_raises_overdue_wait
 test_no_mistakes_wait_is_not_silenced_by_a_distant_recheck
 test_ci_wait_naming_its_run_keeps_its_declared_recheck
