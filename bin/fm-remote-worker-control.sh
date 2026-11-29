@@ -202,9 +202,9 @@ worker_teardown() {  # <id> [--force]
   return "$rc"
 }
 
-worker_crew_state() {  # <id>
+worker_crew_state() {
   worker_endpoint_require "$1"
-  FM_HOME="$TARGET_HOME" "$SCRIPT_DIR/fm-crew-state.sh" "$1"
+  FM_HOME="$TARGET_HOME" "$SCRIPT_DIR/fm-crew-state.sh" "$@"
 }
 
 worker_fleet() {
@@ -569,8 +569,9 @@ case "${1:-}" in
     worker_teardown "$2" "${3:-}"
     ;;
   crew-state)
-    [ "$#" -eq 2 ] || die "crew-state requires a task id"
-    worker_crew_state "$2"
+    [ "$#" -eq 2 ] || { [ "$#" -eq 3 ] && [[ "$3" == --after-steer=* ]]; } \
+      || die "crew-state requires a task id and accepts --after-steer=<epoch>"
+    worker_crew_state "${@:2}"
     ;;
   fleet)
     [ "$#" -eq 1 ] || die "fleet takes no arguments"

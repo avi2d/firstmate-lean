@@ -243,8 +243,24 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 # shellcheck source=bin/fm-dod-lib.sh
 . "$SCRIPT_DIR/fm-dod-lib.sh"
 
+usage() {
+  echo "usage: fm-crew-state.sh <id> [--after-steer=<Unix epoch recorded before the steer>]" >&2
+  exit 2
+}
+
 ID=${1:-}
-[ -n "$ID" ] || { echo "usage: fm-crew-state.sh <id>" >&2; exit 2; }
+[ -n "$ID" ] || usage
+AFTER_STEER=
+case "$#" in
+  1) ;;
+  2)
+    case "$ID" in *[!A-Za-z0-9._-]*|*..*) usage ;; esac
+    case "$2" in --after-steer=*) AFTER_STEER=${2#*=} ;; *) usage ;; esac
+    case "$AFTER_STEER" in ''|*[!0-9]*|0[0-9]*) usage ;; esac
+    [ "${#AFTER_STEER}" -le 12 ] || usage
+    ;;
+  *) usage ;;
+esac
 
 # Fleet snapshot composition supplies its captured metadata path here so every
 # state read resolves the same task generation selected by that snapshot.
@@ -301,6 +317,12 @@ WT=$(meta_value worktree)
 KIND=$(meta_value kind)
 HARNESS=$(meta_value harness)
 REMOTE_HOST=$(meta_value remote_host)
+if [ -n "$AFTER_STEER" ]; then
+  case "$KIND" in
+    ship|scout) ;;
+    *) emit unknown none "recovery requires a recorded ship or scout role" ;;
+  esac
+fi
 [ -n "$KIND" ] || KIND=ship
 
 # A torn-down (or never-created) worktree has no current state to read. A
@@ -356,8 +378,10 @@ if [ -n "$REMOTE_HOST" ]; then
     case "$FM_CREW_STATE_REMOTE_BUDGET" in ''|*[!0-9]*|0)
       emit unknown remote-endpoint "unknown-remote: FM_CREW_STATE_REMOTE_BUDGET must be a positive integer" ;;
     esac
+    remote_args=(crew-state "$ID")
+    [ -z "$AFTER_STEER" ] || remote_args+=("--after-steer=$AFTER_STEER")
     if REMOTE_LINE=$(fm_run_timed "$FM_CREW_STATE_REMOTE_BUDGET" "$SCRIPT_DIR/fm-on.sh" "$(fm_meta_get "$META" remote_route)" \
-      fm-remote-worker-control.sh crew-state "$ID" < /dev/null 2>/dev/null); then
+      fm-remote-worker-control.sh "${remote_args[@]}" < /dev/null 2>/dev/null); then
       REMOTE_LINE=$(printf '%s\n' "$REMOTE_LINE" | grep '^state: ' | tail -1)
     else
       REMOTE_LINE=
@@ -367,6 +391,12 @@ if [ -n "$REMOTE_HOST" ]; then
       *) emit unknown remote-endpoint "unknown-remote: worker state unreadable on $REMOTE_HOST (not proof of death)" ;;
     esac
 fi
+
+case "$LOG_LINE" in
+  'blocked [key=worker-role-mismatch]:'*)
+    emit blocked status-log "$(status_line_note "$LOG_LINE")"
+    ;;
+esac
 
 # pane_readable is consulted ONLY in the no-run fallback below. The run-step path
 # stays authoritative regardless of pane liveness - judge by the run-step, not the
@@ -406,6 +436,21 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
       emit blocked pane "unsafe worker: its agent carries the task environment of ${ISOLATION#mismarked }, not $ID, $ISOLATION_REMEDY"
       ;;
   esac
+fi
+
+if [ -n "$AFTER_STEER" ]; then
+  [ "${ISOLATION:-}" = isolated ] || emit unknown pane "recovery could not verify the worker in its recorded worktree $WT"
+  LOG_LINE=$(last_status_line "$LOG")
+  progress_epoch=$(status_line_at_epoch "$LOG_LINE") || progress_epoch=0
+  [ "$progress_epoch" -gt "$AFTER_STEER" ] || emit unknown status-log "no fresh worker progress or blocker after the recovery steer"
+  progress_state=$(map_log_state "$LOG_LINE")
+  case "$progress_state" in
+    unknown) emit unknown status-log "no fresh worker progress or blocker after the recovery steer" ;;
+    done)
+      [ "$KIND" != ship ] || emit_ship_status_done
+      ;;
+  esac
+  emit "$progress_state" status-log "$(status_line_note "$LOG_LINE")"
 fi
 
 # --- no-mistakes run lookup (authoritative when a run matches this branch) --

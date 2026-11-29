@@ -3027,7 +3027,19 @@ test_recovery_check_rejects_stale_progress_and_wrong_placement() {
   out=$(FM_AGENT_PROCESS_PROC_ROOT="$d/proc" run_crew_state "$d" "$id" --after-steer=11)
   assert_contains "$out" "state: blocked" "fresh progress must not override the wrong path"
   assert_contains "$out" "not its isolated copy" "recovery did not name the wrong path"
-  pass "recovery: progress must follow the steer and come from the recorded worktree"
+
+  ln -sfn "$d/wt" "$proc/cwd"
+  printf 'PATH=/bin\0FM_TASK_ID=some-other-task\0' > "$proc/environ"
+  out=$(FM_AGENT_PROCESS_PROC_ROOT="$d/proc" run_crew_state "$d" "$id" --after-steer=11)
+  assert_contains "$out" "state: blocked" "the right path does not prove the right task"
+  assert_contains "$out" "carries the task environment of some-other-task" "recovery did not name the wrong task"
+
+  printf 'PATH=/bin\0FM_TASK_ID=%s\0' "$id" > "$proc/environ"
+  printf '%s\n' 'blocked [at=13] [key=fixture]: fixture did not start' >> "$status"
+  out=$(FM_AGENT_PROCESS_PROC_ROOT="$d/proc" run_crew_state "$d" "$id" --after-steer=11)
+  assert_contains "$out" "state: blocked" "a fresh blocker must not be reported as progress"
+  assert_contains "$out" "fixture did not start" "recovery omitted the fresh blocker"
+  pass "recovery: progress must follow the steer and come from the recorded worker and worktree"
 }
 
 # Decision follow-up (2026-09-05 review): a husk pane (pane present,
