@@ -27,6 +27,7 @@ fm_primary_scope_matches "$FM_ROOT" "$STATE" || exit 0
 
 fm_supervision_status "$STATE" "$GRACE"
 if [ "$FM_SUP_NEEDED" = false ] || fm_watcher_healthy "$STATE" "$WATCH" "$GRACE" "$FM_HOME"; then
+  [ -s "$FM_WAKE_QUEUE" ] || exit 0
   outstanding=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-wake-drain.sh" --remind)
   [ -n "$outstanding" ] || exit 0
   printf '%s\n' "$outstanding" >&2
