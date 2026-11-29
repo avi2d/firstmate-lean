@@ -394,6 +394,10 @@ fm_send_resolve_target() { # <raw-target>
 
 RAW_TARGET=$1
 fm_send_resolve_target "$RAW_TARGET" || exit 1
+if [ -n "${FM_SEND_PROGRESS_LINE:-}" ]; then
+  [ -n "$TARGET_SELECTOR" ] && [ "$TARGET_BACKEND" = herdr ] &&
+    [ "$#" -eq 2 ] && [[ $2 == 'Recheck your declared deliverable.'* ]] || exit 1
+fi
 T=$RESOLVED_TARGET
 shift
 
@@ -923,7 +927,16 @@ else
       echo "error: steer not sent to $INBOX_TASK_ID: the task retired or changed endpoint during target resolution" >&2
       exit 1
     fi
-    if [ "${FM_SEND_CI_COMPLETION:-}" = 1 ]; then
+    if [ -n "${FM_SEND_PROGRESS_LINE:-}" ]; then
+      if [ "$(last_status_line "$STATE/$INBOX_TASK_ID.status")" != "$FM_SEND_PROGRESS_LINE" ] ||
+        ! open_decisions=$(status_open_decisions "$STATE/$INBOX_TASK_ID.status") ||
+        [ -n "$open_decisions" ] ||
+        fm_lease_live "$INBOX_TASK_ID"; then
+        fm_lock_release "$INBOX_META_LOCK"
+        exit 6
+      fi
+      INBOX_RECORD=$(fm_task_inbox_write_idempotent "$STATE" "$INBOX_TASK_ID" "$MESSAGE") || inbox_write_rc=$?
+    elif [ "${FM_SEND_CI_COMPLETION:-}" = 1 ]; then
       INBOX_RECORD=$(fm_task_inbox_write_idempotent "$STATE" "$INBOX_TASK_ID" "$MESSAGE" fire-and-forget) || inbox_write_rc=$?
     else
       INBOX_RECORD=$(fm_task_inbox_write "$STATE" "$INBOX_TASK_ID" "$MESSAGE") || inbox_write_rc=$?
