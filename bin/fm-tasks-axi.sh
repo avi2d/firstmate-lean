@@ -34,6 +34,7 @@ Relative --to and --*-file values are resolved against the caller's
 directory. --report is stored verbatim.
 show (including view) and list decode stored hold reasons.
 ready lists dispatchable queued work with priority 0-4.
+ready --missing-priority lists dependency-cleared work that needs a priority.
 Use update <id> --priority none to clear priority on the Backlog.md backend.
 
 Data directory: FM_DATA_OVERRIDE, else $FM_HOME/data, else code-root data/.
@@ -195,10 +196,19 @@ case "${1:-}" in
   ready)
     set -o pipefail
     if [ "${BACKLOG[0]}" = tasks-axi ]; then
+      ready_filter='set'
+      ready_args=()
+      for arg in "${ARGS[@]:1}"; do
+        if [ "$arg" = --missing-priority ]; then
+          ready_filter=missing
+        else
+          ready_args+=("$arg")
+        fi
+      done
       if [ -n "$FM_PROJECT_TIERS" ]; then
-        fm_tasks_axi_ready_with_priority "${ARGS[@]:1}" | fm_project_tiers_order_ready | ready_owned_filter
+        fm_tasks_axi_ready_by_priority "$ready_filter" ${ready_args[@]+"${ready_args[@]}"} | fm_project_tiers_order_ready | ready_owned_filter
       else
-        fm_tasks_axi_ready_with_priority "${ARGS[@]:1}" | ready_owned_filter
+        fm_tasks_axi_ready_by_priority "$ready_filter" ${ready_args[@]+"${ready_args[@]}"} | ready_owned_filter
       fi
       exit $?
     fi

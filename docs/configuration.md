@@ -429,7 +429,8 @@ Under that gate, dispatch accepts only an unheld, unblocked Queued or In flight 
 Dispatch refuses missing, Done, held, or dependency-blocked items before it creates an endpoint or local copy.
 
 A Queued item needs a priority from `0` to `4` before `bin/fm-spawn.sh` can start it.
-`bin/fm-tasks-axi.sh ready` and the ready-capacity check leave items without priority out.
+`bin/fm-tasks-axi.sh ready` and the ready-capacity wake leave items without priority out.
+If no prioritized item is ready, the ready-queue disposition shows the first dependency-cleared item that still needs a priority.
 To make an otherwise eligible item ready, run `bin/fm-tasks-axi.sh update <id> --priority <0-4>`.
 The item stays Queued and remains visible in `bin/fm-tasks-axi.sh list --state queued` until dispatch.
 

@@ -954,5 +954,9 @@ if [ "${FM_WAKE_DRAIN_SKIP_PROMISE_REVIEW:-0}" != 1 ] &&
   fi
 fi
 (print_status_presentation "$RAW_ROWS") || true
+if [ "$ACTOR" = main ] &&
+  printf '%s\n' "$RAW_ROWS" | awk -F '\t' '$3 == "heartbeat" || ($3 == "check" && $4 == "ready-capacity") { found = 1 } END { exit !found }'; then
+  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-ready-capacity.sh" --disposition || true
+fi
 assert_watcher_liveness
 exit 0

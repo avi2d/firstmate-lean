@@ -262,7 +262,12 @@ fm_tasks_axi_backend_available() {
 }
 
 fm_tasks_axi_ready_with_priority() {
-  local ready queued arg
+  fm_tasks_axi_ready_by_priority set "$@"
+}
+
+fm_tasks_axi_ready_by_priority() {
+  local filter=$1 ready queued arg
+  shift
   local list_args=()
   ready=$(tasks-axi ready "$@") || { printf '%s\n' "$ready"; return 2; }
   case "$ready" in
@@ -275,7 +280,7 @@ fm_tasks_axi_ready_with_priority() {
   # Only list exposes priority. Keep the ready order and its other groups.
   queued=$(tasks-axi list --state queued --fields priority ${list_args[@]+"${list_args[@]}"}) \
     || { printf '%s\n' "$queued"; return 2; }
-  LC_ALL=C awk '
+  LC_ALL=C awk -v filter="$filter" '
     function id(row) {
       sub(/^[[:space:]]+/, "", row)
       sub(/,.*/, "", row)
@@ -287,7 +292,7 @@ fm_tasks_axi_ready_with_priority() {
         printf "ready[%d]%s\n", n, columns
         for (i = 1; i <= n; i++) print kept[i]
       } else {
-        print "ready: 0 unblocked queued tasks with priority"
+        print "ready: 0 unblocked queued tasks " (filter == "set" ? "with" : "without") " priority"
       }
     }
     FILENAME != "-" {
@@ -303,12 +308,12 @@ fm_tasks_axi_ready_with_priority() {
       next
     }
     ready_rows && /^[[:space:]]/ {
-      if (id($0) in prioritized) kept[++n] = $0
+      if ((id($0) in prioritized) == (filter == "set")) kept[++n] = $0
       next
     }
     ready_rows { print_ready(); ready_rows = 0 }
     {
-      sub(/Run `tasks-axi start <id>` to dispatch one of these/, n ? "Run `bin/fm-spawn.sh` to dispatch one of these" :
+      sub(/Run `tasks-axi start <id>` to dispatch one of these/, n && filter == "set" ? "Run `bin/fm-spawn.sh` to dispatch one of these" :
         "Set a priority with `bin/fm-tasks-axi.sh update <id> --priority <0-4>`")
       print
     }

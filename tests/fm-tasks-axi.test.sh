@@ -351,7 +351,7 @@ run_priority_board_twins() {
   local mutant="$TMP_ROOT/priority-mutant" cli name reason out rc
   cp -R "$ROOT/bin" "$mutant" || fail "could not copy the priority mutant"
   cli="$mutant/fm-backlog-md/cli.cjs"
-  sed -e 's/ && task.priority !== null//' -e '/^    delete fields.priority;$/d' "$cli" > "$cli.mutant"
+  sed -e 's/(task.priority === null) === missingPriority/!missingPriority/' -e '/^    delete fields.priority;$/d' "$cli" > "$cli.mutant"
   mv "$cli.mutant" "$cli"
   for name in ready ready_capacity update_none; do
     case "$name" in

@@ -503,6 +503,7 @@ fm_backlog_row_list() {  # <resolved-data-dir> [flag...]
 fm_backlog_row_probe() {  # <data-dir> <id>
   local data authorized_data=$1 id=$2 out state held blocked hold_kind command_status source_status
   FM_BACKLOG_ROW_PRIORITY=
+  FM_BACKLOG_ROW_BLOCKED_BY=
   if ! data=$(fm_backlog_data_absolute "$1"); then
     FM_BACKLOG_ROW_RESULT=error
     FM_BACKLOG_ROW_STATE=
@@ -547,6 +548,9 @@ fm_backlog_row_probe() {  # <data-dir> <id>
   fi
   FM_BACKLOG_ROW_RESULT=found
   FM_BACKLOG_ROW_STATE="$state ${held:-no} ${blocked:-no}"
+  if [ "$blocked" = yes ]; then
+    FM_BACKLOG_ROW_BLOCKED_BY=$(printf '%s\n' "$out" | sed -n 's/^  blocked_by: *//p' | head -1)
+  fi
   if [ "$state" = queued ]; then
     FM_BACKLOG_ROW_PRIORITY=$(printf '%s\n' "$out" | sed -n 's/^  priority: \([0-4]\)$/\1/p' | head -1)
   fi
@@ -1089,6 +1093,15 @@ fm_backlog_row_dispatchable() {
   esac
 }
 
+fm_backlog_row_dispatch_refusal() {
+  local id=$1
+  printf 'backlog item %s is not dispatchable in state %s' "$id" "$FM_BACKLOG_ROW_STATE"
+  case "$FM_BACKLOG_ROW_STATE" in
+    *' yes') printf ': dependency-stale%s' "${FM_BACKLOG_ROW_BLOCKED_BY:+ (blocked by $FM_BACKLOG_ROW_BLOCKED_BY)}" ;;
+    *' yes no') printf '; keep the existing hold, do not open a new approval request' ;;
+  esac
+}
+
 fm_backlog_dispatch_transition() {
   local meta=$1 data=$2 id=$3 state=$4 row row_status
   fm_backlog_record_present "$meta" "task record" "$state" || return 1
@@ -1104,7 +1117,7 @@ fm_backlog_dispatch_transition() {
   fi
   row=$FM_BACKLOG_ROW_STATE
   if ! fm_backlog_row_dispatchable "$row"; then
-    FM_BACKLOG_TRANSITION_ERROR="backlog item $id is not dispatchable in state $row"
+    FM_BACKLOG_TRANSITION_ERROR=$(fm_backlog_row_dispatch_refusal "$id")
     return 1
   fi
   case "$row" in
