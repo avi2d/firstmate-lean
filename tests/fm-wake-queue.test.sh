@@ -2255,7 +2255,8 @@ test_wait_and_wedge_observations_keep_the_ordinary_ack_path() {
     out="$dir/drain.out"
     err="$dir/drain.err"
     FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR="$actor" "$DRAIN" > "$out" 2> "$err" || fail "$actor drain failed"
-    grep -Fq 'stale: test:waiter' "$out" && grep -Fq 'possible wedge, escalation 1' "$out" || fail "$actor lost an observation"
+    grep -Fq 'stale: test:waiter' "$out" || fail "$actor did not present the wait observation"
+    grep -Fq 'possible wedge, escalation 1' "$out" || fail "$actor did not present the wedge observation"
     if [ "$actor" = branch ]; then
       [ -z "$(FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" --pending-action)" ] \
         || fail "branch kept its grant open for an observation"

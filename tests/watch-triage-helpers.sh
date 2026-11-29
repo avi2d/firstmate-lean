@@ -25,7 +25,7 @@ WATCH="$ROOT/bin/fm-watch.sh"
 DRAIN="$ROOT/bin/fm-wake-drain.sh"
 
 ack_stopped_cycle() {
-  local state=$1 endpoint_proof=${2:-} err out sequence generation token lock_pid endpoint_row
+  local state=$1 endpoint_proof=${2:-} err out sequence generation token lock_pid
   err="$state/.test-cycle-drain.err"
   out="$state/.test-cycle-drain.out"
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" || return 1
@@ -65,10 +65,7 @@ ack_stopped_cycle() {
       [ -n "$sequence" ] && [ -n "$generation" ] || return 1
   fi
   if [ -n "$endpoint_proof" ]; then
-    endpoint_row=$(sed -n 's/^  row \([0-9][0-9]*\) endpoint .*$/\1/p' "$out")
-    case "$endpoint_row" in ''|*[!0-9]*) return 1 ;; esac
-    FM_STATE_OVERRIDE="$state" "$DRAIN" --disposition "$endpoint_row" \
-      --recovery-generation "$generation" endpoint-reconciled "$endpoint_proof" || return 1
+    record_fixture_endpoint_receipt "$state" "$generation" "$out" "$endpoint_proof" || return 1
   fi
   FM_STATE_OVERRIDE="$state" "$DRAIN" --ack-through "$sequence" \
     --recovery-generation "$generation"

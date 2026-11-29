@@ -364,7 +364,7 @@ prepare_actions_locked() {
         printf '  row %s %s %s: %s\n    %s\n' "$seq" "$ACTION_KIND" "$ACTION_TASK" "$FM_LINE_CAP_LINE" "$(action_hint "$ACTION_KIND" "$ACTION_TASK")"
         shown=$((shown + 1))
         ;;
-      done|observation) ACTION_DONE="$ACTION_DONE$seq"$'\n' ;;
+      done) ACTION_DONE="$ACTION_DONE$seq"$'\n' ;;
     esac
   done <<< "$rows"
   if [ "$shown" -gt 0 ]; then
@@ -1077,10 +1077,12 @@ if [ -n "$ACK_THROUGH" ]; then
   consume_actor_rows_locked "$ACTOR_ROWS_FILE" "$ACK_THROUGH" "$ACTION_PENDING" || exit 1
   while IFS= read -r seq; do
     [ -n "$seq" ] || continue
-    if ! awk -F '\t' -v seq="$seq" '"s" $2 == "s" seq { found=1 } END { exit !found }' "$FM_WAKE_QUEUE"; then
-      rm -f -- "$(fm_wake_action_path "$seq")"
+    action_file=$(fm_wake_action_path "$seq")
+    if [ -f "$action_file" ] &&
+      ! awk -F '\t' -v seq="$seq" '"s" $2 == "s" seq { found=1 } END { exit !found }' "$FM_WAKE_QUEUE"; then
+      rm -f -- "$action_file"
     fi
-  done <<< "$ACTION_DONE"
+  done <<< "$ack_sequences"
   fm_lock_release "$FM_WAKE_QUEUE_LOCK"
   DRAIN_LOCK_HELD=false
   if [ -n "$ACTION_PENDING" ]; then

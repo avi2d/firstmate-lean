@@ -220,6 +220,14 @@ recovery_marker_generation() {  # <marker-file>
 }
 
 # Acknowledge a drain from its captured stderr (the WAKE_ACK_REQUIRED line).
+record_fixture_endpoint_receipt() {
+  local state=$1 generation=$2 out=$3 proof=$4 row
+  row=$(sed -n 's/^  row \([0-9][0-9]*\) endpoint .*$/\1/p' "$out")
+  case "$row" in ''|*[!0-9]*) return 1 ;; esac
+  FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-wake-drain.sh" --disposition "$row" \
+    --recovery-generation "$generation" endpoint-reconciled "$proof"
+}
+
 ack_drain_err() {  # <state> <stderr-file>
   local state=$1 err=$2 sequence generation
   sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")
