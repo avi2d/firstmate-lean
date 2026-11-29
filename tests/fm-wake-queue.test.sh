@@ -2236,6 +2236,24 @@ test_drain_rotates_orphaned_scratch() {
   pass "drain rotates scratch files an interrupted drain left under the queue lock"
 }
 
+test_ack_does_not_drop_a_vanished_endpoint_without_reconciliation() {
+  local dir state
+  dir=$(make_case vanished-endpoint-receipt)
+  state="$dir/state"
+  printf 'kind=ship\nwindow=missing:worker\n' > "$state/vanished.meta"
+  append_wake "$state" stale missing:worker 'stale: missing:worker (endpoint disappeared)' \
+    || fail "could not queue the vanished endpoint"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/first.out" 2> "$dir/first.err" \
+    || fail "could not present the vanished endpoint"
+  ack_drain_err "$state" "$dir/first.err" > "$dir/ack.out" 2>&1 || true
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/replay.out" 2> "$dir/replay.err" \
+    || fail "could not replay the drain"
+  grep -Fq 'stale: missing:worker (endpoint disappeared)' "$dir/replay.out" \
+    || fail "bare acknowledgement discarded the unreconciled endpoint"
+  pass "a vanished endpoint survives acknowledgement without a disposition"
+}
+
+test_ack_does_not_drop_a_vanished_endpoint_without_reconciliation
 test_branch_grant_requires_lock_acquisition
 test_self_held_lock_reclaims_instead_of_deadlocking
 test_lock_wait_returns_when_its_directory_is_removed
