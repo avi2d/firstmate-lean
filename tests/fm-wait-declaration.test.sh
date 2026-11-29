@@ -562,6 +562,30 @@ EOF
   pass "a wait on no-mistakes whose run is parked at a gate reaches firstmate and the worker at the bound"
 }
 
+test_watcher_does_not_raise_a_held_choice_before_an_independent_blocker() {
+  local dir state out pid
+  dir=$(make_case wait-matching-captain); state="$dir/state"; out="$dir/watch.out"
+  mkdir -p "$dir/data" "$dir/config"
+  fm_test_tasks_toml "$dir/.tasks.toml"
+  printf '## In flight\n\n## Queued\n\n## Done\n' > "$dir/data/backlog.md"
+  {
+    printf 'blocked [key=review] [at=1793000000]: approve the review exception | owner=firstmate | recheck=2000-01-01T00:00Z\n'
+    printf 'blocked [key=credentials] [at=1793000001]: missing credentials | owner=firstmate | recheck=2000-01-01T00:00Z\n'
+  } > "$state/review.status"
+  FM_HOME="$dir" "$ROOT/bin/fm-captain-hold.sh" hold review --title Review \
+    --reason 'Approve the review exception?' >/dev/null || fail "could not record the captain call"
+  prime_status_seen "$state" "$state/review.status" || fail "could not mark the earlier status presented"
+  PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$state" \
+    FM_STALLED_QA_ESCALATE_SECS=999999999 FM_POLL=1 FM_CHECK_INTERVAL=1 \
+    FM_SIGNAL_GRACE=1 FM_HEARTBEAT=999999 "$WATCH" > "$out" 2>&1 &
+  pid=$!
+  wait_for_exit "$pid" 200 || { kill "$pid" 2>/dev/null || true; fail "watcher did not raise the independent blocker: $(cat "$out")"; }
+  assert_grep 'check: wait-declaration:.*missing credentials' "$out" \
+    "the old timer preempted the independent blocker: $(cat "$out")"
+  pass "the held review timer cannot preempt the independent blocker"
+}
+
+test_watcher_does_not_raise_a_held_choice_before_an_independent_blocker
 test_bare_date_does_not_raise_before_utc_day_ends
 
 test_accepted_shape_quiet_before_recheck
