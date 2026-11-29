@@ -2361,6 +2361,37 @@ test_ack_cannot_bury_an_open_display_blocker_under_working_status() {
   pass "an open display blocker survives a newer working status and a bare acknowledgement"
 }
 
+test_multi_row_ack_does_not_send_newlines_in_awk_assignments() {
+  local dir state real_awk
+  dir=$(make_case portable-multi-ack)
+  state="$dir/state"
+  real_awk=$(command -v awk)
+  cat > "$dir/fakebin/awk" <<'SH'
+#!/usr/bin/env bash
+previous=
+for arg in "$@"; do
+  if [ "$previous" = -v ]; then
+    case "$arg" in
+      *$'\n'*) printf 'awk: newline in -v assignment\n' >&2; exit 1 ;;
+    esac
+  fi
+  previous=$arg
+done
+exec "$REAL_AWK" "$@"
+SH
+  chmod +x "$dir/fakebin/awk"
+  append_wake "$state" signal one.status first || fail "could not queue first wake"
+  append_wake "$state" signal two.status second || fail "could not queue second wake"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/drain.out" 2> "$dir/drain.err" \
+    || fail "could not present two wakes"
+  [ "$(wc -l < "$state/.wake-queue" | tr -d ' ')" = 2 ] || fail "expected two queued wakes"
+  REAL_AWK="$real_awk" PATH="$dir/fakebin:$PATH" ack_drain_err "$state" "$dir/drain.err" \
+    || fail "multi-row acknowledgement rejected by portable awk"
+  [ ! -s "$state/.wake-queue" ] || fail "multi-row acknowledgement left wakes queued"
+  pass "multi-row acknowledgement works when awk rejects newline assignments"
+}
+
+test_multi_row_ack_does_not_send_newlines_in_awk_assignments
 test_wait_and_wedge_observations_keep_the_ordinary_ack_path
 test_ack_does_not_drop_a_vanished_endpoint_without_reconciliation
 test_partial_ack_keeps_a_refused_steer_and_does_not_repeat_a_reported_merge
