@@ -24,10 +24,11 @@ FM_WATCH_TRIAGE_HELPERS_SOURCED=1
 WATCH="$ROOT/bin/fm-watch.sh"
 DRAIN="$ROOT/bin/fm-wake-drain.sh"
 
-ack_stopped_cycle() {  # <state>
-  local state=$1 err sequence generation token lock_pid
+ack_stopped_cycle() {
+  local state=$1 endpoint_proof=${2:-} err out sequence generation token lock_pid
   err="$state/.test-cycle-drain.err"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2> "$err" || return 1
+  out="$state/.test-cycle-drain.out"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" || return 1
   sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")
   generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
   rm -f "$err"
@@ -62,6 +63,9 @@ ack_stopped_cycle() {  # <state>
       generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
       rm -f "$err"
       [ -n "$sequence" ] && [ -n "$generation" ] || return 1
+  fi
+  if [ -n "$endpoint_proof" ]; then
+    record_fixture_endpoint_receipt "$state" "$generation" "$out" "$endpoint_proof" || return 1
   fi
   FM_STATE_OVERRIDE="$state" "$DRAIN" --ack-through "$sequence" \
     --recovery-generation "$generation"

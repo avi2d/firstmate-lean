@@ -18,14 +18,18 @@ DRAIN="$ROOT/bin/fm-wake-drain.sh"
 # shellcheck disable=SC2034
 TMP_ROOT=$(fm_test_tmproot fm-watch-wedge-cap-tests)
 
-ack_stopped_cycle() {  # <state>
-  local state=$1 err sequence generation
+ack_stopped_cycle() {
+  local state=$1 endpoint_proof=${2:-} err out sequence generation
   err="$state/.test-cycle-drain.err"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2> "$err" || return 1
+  out="$state/.test-cycle-drain.out"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" || return 1
   sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")
   generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
   rm -f "$err"
   [ -n "$sequence" ] && [ -n "$generation" ] || return 1
+  if [ -n "$endpoint_proof" ]; then
+    record_fixture_endpoint_receipt "$state" "$generation" "$out" "$endpoint_proof" || return 1
+  fi
   FM_STATE_OVERRIDE="$state" "$DRAIN" --ack-through "$sequence" \
     --recovery-generation "$generation"
 }
@@ -1678,7 +1682,12 @@ drive_first_sight_release() {  # <route>
       || { reap "$pid"; fail "the $route first-sight poll did not survive its cycle: $(cat "$out")"; }
   fi
   reap "$pid"
-  ack_stopped_cycle "$state" || true
+  if [ "$mode" = exit ]; then
+    ack_stopped_cycle "$state" "Inspected the fresh render and checked the completed implementation status; no validation run is active." \
+      || fail "the $route first-sight wake could not be acknowledged"
+  else
+    ack_stopped_cycle "$state" || fail "the $route first-sight stop could not be acknowledged"
+  fi
   [ ! -e "$state/.wedge-permanent-$key" ] \
     || fail "the $route first-sight route left the cap marker standing, so the next genuine wedge would answer with silence until the horizon"
   [ ! -e "$state/.wedge-terminal-queued-$key" ] \
@@ -1770,10 +1779,10 @@ test_wedge_cap_releases_after_nonterminal_stale_episode() {
   pid=$!
   wait_for_exit "$pid" 200 || fail "non-terminal reset poll did not settle: $(cat "$out")"
   reap "$pid"
-  ack_stopped_cycle "$state" || fail "non-terminal reset ack failed"
-
   [ ! -e "$state/.wedge-permanent-$key" ] \
     || fail "a non-terminal stale poll ended the wedge episode but left the cap marker standing; a genuine new wedge would stay silent for the whole horizon"
+  ack_stopped_cycle "$state" "Inspected the new idle render with no active run and checked that the prior cap had ended." \
+    || fail "non-terminal reset ack failed"
 
   # And the fresh wedge must escalate immediately rather than sit silenced.
   export FM_FAKE_CREW_STATE='state: working · source: run-step · validating (running)'
@@ -1864,7 +1873,7 @@ test_wedge_cap_reports_gone_endpoint_on_terminal_override_route() {
     FM_STATE_OVERRIDE="$state" FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh" \
     FM_WATCH_HANDLING_SUCCESSOR=1 \
     FM_STALE_ESCALATE_SECS=1 FM_POLL=1 FM_SIGNAL_GRACE=1 \
-    FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 FM_WEDGE_MAX_ESCALATIONS=$max \
+    FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 FM_WEDGE_MAX_ESCALATIONS="$max" \
     PATH="$fakebin:$PATH" \
     "$WATCH" > "$out" &
   pid=$!
@@ -1885,7 +1894,7 @@ test_wedge_cap_reports_gone_endpoint_on_terminal_override_route() {
     FM_STATE_OVERRIDE="$state" FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh" \
     FM_WATCH_HANDLING_SUCCESSOR=1 \
     FM_STALE_ESCALATE_SECS=1 FM_POLL=1 FM_SIGNAL_GRACE=1 \
-    FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 FM_WEDGE_MAX_ESCALATIONS=$max \
+    FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 FM_WEDGE_MAX_ESCALATIONS="$max" \
     PATH="$fakebin:$PATH" \
     "$WATCH" > "$out" &
   pid=$!

@@ -995,7 +995,12 @@ unknown_alive_stale_case() {  # <evidence: status|worktree|none>
   else
     [ -s "$state/.paused-resurfaced-$key" ] || fail "[$evidence] the first alarm with progress evidence did not record its bound"
   fi
-  ack_stopped_cycle "$state" || fail "[$evidence] could not acknowledge the first unknown-but-alive alarm"
+  if [ "$evidence" = none ]; then
+    ack_stopped_cycle "$state" "Confirmed Codex is alive and found no recent status or worktree progress." \
+      || fail "[none] could not acknowledge the inspected alarm"
+  else
+    ack_stopped_cycle "$state" || fail "[$evidence] could not acknowledge the first unknown-but-alive alarm"
+  fi
 
   # A successor sees a different rendered hash, exactly as a long Codex turn
   # updates its viewport, but the same known-live, unclassifiable endpoint.
@@ -2208,7 +2213,8 @@ test_gone_endpoint_reports_once_instead_of_escalating_forever() {
       || fail "a $verdict endpoint queued $(wedge_stale_wakes "$state" "$window") wakes instead of one"
     [ ! -e "$state/.wedge-escalations-$key" ] \
       || fail "a $verdict endpoint advanced the wedge escalation count"
-    ack_stopped_cycle "$state" || fail "could not acknowledge the $verdict report"
+    ack_stopped_cycle "$state" "Confirmed the endpoint verdict is $verdict and left the worktree intact." \
+      || fail "could not acknowledge the $verdict report"
 
     # The defect itself: every later threshold repeated the alarm, 226 times over.
     # Each of these rounds is several thresholds, and every one must stay quiet.
@@ -2445,7 +2451,8 @@ test_wedge_guard_never_defers_a_gone_endpoint() {
   gone_endpoint_env missing; export FM_TEST_PANE_COMMAND FM_TEST_PANE_WINDOWS
   wedge_threshold_round "$state" "$fakebin" "$out" "$capture" "$window" "$failed" exit \
     || fail "a CRITICAL guard hid a gone endpoint: $(cat "$out")"
-  ack_stopped_cycle "$state" || fail "could not acknowledge the gone report"
+  ack_stopped_cycle "$state" "Confirmed the guarded endpoint is missing from the pane inventory." \
+    || fail "could not acknowledge the gone report"
   unset FM_TEST_PANE_COMMAND FM_TEST_PANE_WINDOWS
   grep -F 'agent missing' "$out" >/dev/null || fail "the gone endpoint was not reported as gone: $(cat "$out")"
   [ "$(wedge_guard_calls "$dir")" -eq 0 ] || fail "a guard was asked about a gone endpoint"
@@ -2467,7 +2474,8 @@ test_gone_report_rearms_when_the_endpoint_comes_back() {
   wedge_threshold_round "$state" "$fakebin" "$out" "$capture" "$window" "$failed" exit \
     || fail "the gone endpoint was never reported: $(cat "$out")"
   [ -s "$state/.dead-reported-$key" ] || fail "the once-only report left no record of itself"
-  ack_stopped_cycle "$state" || fail "could not acknowledge the first gone report"
+  ack_stopped_cycle "$state" "Confirmed the original endpoint is missing from the pane inventory." \
+    || fail "could not acknowledge the first gone report"
 
   # A replacement is launched into the same window and then wedges for real.
   FM_TEST_PANE_COMMAND=grok FM_TEST_PANE_WINDOWS=fm-wedge
@@ -2487,7 +2495,8 @@ test_gone_report_rearms_when_the_endpoint_comes_back() {
     || fail "a second death in the same window was never reported: $(cat "$out")"
   grep -F 'agent dead' "$out" >/dev/null \
     || fail "a second death was not reported as a gone endpoint: $(cat "$out")"
-  ack_stopped_cycle "$state" || fail "could not acknowledge the second gone report"
+  ack_stopped_cycle "$state" "Confirmed the replacement pane is running a shell, not the agent." \
+    || fail "could not acknowledge the second gone report"
   unset FM_TEST_PANE_COMMAND FM_TEST_PANE_WINDOWS
   pass "the once-only gone report re-arms when the endpoint comes back, and reports a later death again"
 }
@@ -2517,7 +2526,8 @@ test_second_death_after_a_same_window_relaunch_reports_in_full() {
   grep -F 'agent missing' "$out" >/dev/null \
     || fail "the first death report did not name the endpoint verdict: $(cat "$out")"
   [ -s "$state/.dead-reported-$key" ] || fail "the first death left no once-record"
-  ack_stopped_cycle "$state" || fail "could not acknowledge the first death report"
+  ack_stopped_cycle "$state" "Confirmed the original agent is missing before the relaunch." \
+    || fail "could not acknowledge the first death report"
 
   # A replacement launches: the pane churns and the bookkeeping resets, but the
   # round ends before the fresh timer could reach a threshold, so no probe runs
@@ -2549,7 +2559,8 @@ test_second_death_after_a_same_window_relaunch_reports_in_full() {
     || fail "the second death queued $(wedge_stale_wakes "$state" "$window") wakes instead of one"
   [ ! -e "$state/.wedge-escalations-$key" ] \
     || fail "the second death advanced the wedge escalation count"
-  ack_stopped_cycle "$state" || fail "could not acknowledge the second death report"
+  ack_stopped_cycle "$state" "Confirmed the replacement endpoint is missing after the pane changed." \
+    || fail "could not acknowledge the second death report"
 
   # And later thresholds on the same unchanged dead pane stay silent: the
   # bound still holds once the replacement's own death is the reported one.
@@ -2595,7 +2606,8 @@ test_identical_dead_display_of_a_successor_still_reports() {
   [ -s "$state/.dead-reported-$key" ] || fail "the first death left no once-record"
   [ "$(wedge_stale_wakes "$state" "$window")" -eq 1 ] \
     || fail "the first death queued $(wedge_stale_wakes "$state" "$window") wakes instead of one"
-  ack_stopped_cycle "$state" || fail "could not acknowledge the first death report"
+  ack_stopped_cycle "$state" "Confirmed the original incarnation is missing from the pane inventory." \
+    || fail "could not acknowledge the first death report"
 
   # A successor occupies the lane: the relaunch re-arms the busy incarnation
   # through the real writer, and the successor stays quiet under the threshold
@@ -2620,7 +2632,8 @@ test_identical_dead_display_of_a_successor_still_reports() {
     || fail "the successor's death queued $(wedge_stale_wakes "$state" "$window") wakes instead of one"
   [ ! -e "$state/.wedge-escalations-$key" ] \
     || fail "the successor's death advanced the wedge escalation count"
-  ack_stopped_cycle "$state" || fail "could not acknowledge the successor's death report"
+  ack_stopped_cycle "$state" "Confirmed the new incarnation is missing despite the unchanged render." \
+    || fail "could not acknowledge the successor's death report"
 
   # Later thresholds on the same unchanged dead pane under the SAME incarnation
   # stay silent: the once-only bound still holds within one incarnation.
@@ -4780,7 +4793,8 @@ test_exit_picker_wedge_keeps_climbing() {
   grep -F 'blocked-on-prompt: Claude background-task exit picker' "$out" >/dev/null \
     || fail "the first picker wedge dropped the dialog name: $(cat "$out")"
   grep -F 'demand-deep-inspection' "$out" >/dev/null && fail "escalation 1 demanded inspection: $(cat "$out")"
-  ack_stopped_cycle "$state" || fail "could not acknowledge picker escalation 1"
+  ack_stopped_cycle "$state" "Inspected the rendered Claude background-task exit picker and identified the blocking prompt." \
+    || fail "could not acknowledge picker escalation 1"
   echo $(( $(date +%s) - 500 )) > "$state/.stale-since-$key"
   printf '2\n' > "$state/.wedge-escalations-$key"
   : > "$out"
@@ -4861,6 +4875,7 @@ SH
     [ "$(wedge_stale_wakes "$state" "$endpoint")" -eq 1 ] \
       || fail "$endpoint did not queue exactly one independent stale wake"
     FM_HOME="$dir" FM_CONFIG_OVERRIDE="$dir/config" ack_stopped_cycle "$state" \
+      "The fixture confirmed exactly one quiet-pane wake for $endpoint." \
       || fail "could not acknowledge round $round"
   done
   first_key=$(watch_window_key s:a.b); second_key=$(watch_window_key s:a_b)
@@ -4927,6 +4942,7 @@ test_long_endpoint_keeps_stale_history() (
   [ "$(cat "$state/.stale-$key")" = "$(cat "$state/.hash-$key")" ] \
     || fail "long endpoint lost its stale suppressor"
   FM_HOME="$dir" FM_CONFIG_OVERRIDE="$dir/config" ack_stopped_cycle "$state" \
+    "The fixture matched the long endpoint's wake and capture markers." \
     || fail "could not acknowledge long endpoint stale"
   pass "a 180-byte session and 64-byte task retain bounded markers and produce a stale wake"
 )

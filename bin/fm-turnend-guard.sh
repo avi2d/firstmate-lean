@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: bin/fm-turnend-guard.sh
-# Exits 0 to let the turn end, or 2 with the repair banner on stderr to block it.
+# Exits 0 to let the turn end, or 2 with a watcher repair or actionable wake reminder on stderr.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,8 +26,13 @@ fm_primary_scope_matches "$FM_ROOT" "$STATE" || exit 0
 . "$SCRIPT_DIR/fm-wake-lib.sh"
 
 fm_supervision_status "$STATE" "$GRACE"
-[ "$FM_SUP_NEEDED" = false ] && exit 0
-fm_watcher_healthy "$STATE" "$WATCH" "$GRACE" "$FM_HOME" && exit 0
+if [ "$FM_SUP_NEEDED" = false ] || fm_watcher_healthy "$STATE" "$WATCH" "$GRACE" "$FM_HOME"; then
+  [ -s "$FM_WAKE_QUEUE" ] || exit 0
+  outstanding=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-wake-drain.sh" --remind)
+  [ -n "$outstanding" ] || exit 0
+  printf '%s\n' "$outstanding" >&2
+  exit 2
+fi
 
 reason=$("$SCRIPT_DIR/fm-supervision-instructions.sh" --repair-line 2>/dev/null \
   || printf '%s\n' 'tasks in flight, no live watcher - repair missing watcher supervision according to the session-start operating block before ending the turn')

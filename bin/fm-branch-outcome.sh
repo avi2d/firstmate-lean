@@ -163,7 +163,7 @@ RECORDED_AGO_JQ='def recorded_ago: ([$now - .epoch, 0] | max) as $s
     else "\($s / 86400 | floor)d" end;'
 
 usage() {
-  echo "usage: fm-branch-outcome.sh append --task <id> --verdict routine|captain --summary <text> [--wake <text>] [--silent true|false] | unread | mark-read --through <seq> | unprocessed | mark-processed --through <seq> | present | processed-init [--held-lock] | list [--recent <n>] | lookup --seqs <n,...> | startup-replay | seed-tail" >&2
+  echo "usage: fm-branch-outcome.sh append --task <id> --verdict routine|captain --summary <text> [--wake <text>] [--silent true|false] [--terminal] | unread | mark-read --through <seq> | unprocessed | mark-processed --through <seq> [--handoffs JSON] | present | processed-init [--held-lock] | list [--recent <n>] | lookup --seqs <n,...> | startup-replay | seed-tail" >&2
   exit 2
 }
 
@@ -240,7 +240,8 @@ last_seq() { # [<file> [<first expected seq, or null for a bounded suffix>]]
         keys == ["epoch", "seq", "summary", "task", "verdict", "wake"]
         or (keys == ["epoch", "seq", "silent", "summary", "task", "verdict", "wake"] and (.silent | type) == "boolean")
         or (
-          keys == ["epoch", "seq", "silent", "statusEndpoint", "statusIdent", "summary", "task", "verdict", "wake"]
+          (del(.terminal) | keys) == ["epoch", "seq", "silent", "statusEndpoint", "statusIdent", "summary", "task", "verdict", "wake"]
+          and ((has("terminal") | not) or (.terminal == true and .verdict == "captain"))
           and (.silent | type) == "boolean"
           and ((.statusEndpoint | type) == "number" and .statusEndpoint >= 0 and .statusEndpoint <= 9007199254740991 and .statusEndpoint == (.statusEndpoint | floor))
           and ((.statusIdent | type) == "string" and (.statusIdent | test("[\\t\\n]") | not))
@@ -549,6 +550,7 @@ case "$CMD" in
     SUMMARY=''
     WAKE=''
     SILENT=false
+    TERMINAL=false
     while [ "$#" -gt 0 ]; do
       case "$1" in
         --task) TASK=${2:-}; shift 2 || usage ;;
@@ -556,6 +558,7 @@ case "$CMD" in
         --summary) SUMMARY=${2:-}; shift 2 || usage ;;
         --wake) WAKE=${2:-}; shift 2 || usage ;;
         --silent) SILENT=${2:-}; shift 2 || usage ;;
+        --terminal) TERMINAL=true; shift ;;
         *) usage ;;
       esac
     done
@@ -564,6 +567,7 @@ case "$CMD" in
     [ -n "$SUMMARY" ] || usage
     case "$VERDICT" in routine|captain) ;; *) usage ;; esac
     case "$SILENT" in true|false) ;; *) usage ;; esac
+    [ "$TERMINAL" = false ] || [ "$VERDICT" = captain ] || usage
     if [ "$SILENT" = true ] && [ "$VERDICT" != routine ]; then
       echo "error: silent outcomes must have the routine verdict" >&2
       exit 2
@@ -585,11 +589,17 @@ case "$CMD" in
     fi
     SEQ=$(( LAST_SEQ + 1 ))
     capture_status_position "$TASK"
+    if [ "$VERDICT" = captain ] && [ "$CAPTURED_STATUS_ENDPOINT" -gt 0 ] &&
+      status_snapshot_latest_event "$STATE/$TASK.status" "$CAPTURED_STATUS_ENDPOINT" "$CAPTURED_STATUS_IDENT"; then
+      case "$(status_line_verb "$FM_STATUS_SNAPSHOT_EVENT_LINE")" in done|failed) TERMINAL=true ;; esac
+    fi
+    TERMINAL_FIELD=
+    [ "$TERMINAL" = false ] || TERMINAL_FIELD=',"terminal":true'
     rm -f -- "$OUTCOME_INDEX_READY" || { fm_lock_release "$LOCK"; exit 1; }
-    printf '{"seq":%s,"epoch":%s,"task":"%s","wake":"%s","verdict":"%s","summary":"%s","silent":%s,"statusEndpoint":%s,"statusIdent":"%s"}\n' \
+    printf '{"seq":%s,"epoch":%s,"task":"%s","wake":"%s","verdict":"%s","summary":"%s","silent":%s,"statusEndpoint":%s,"statusIdent":"%s"%s}\n' \
       "$SEQ" "$(date +%s)" "$(json_escape "$TASK")" "$(json_escape "$WAKE")" \
       "$VERDICT" "$(json_escape "$SUMMARY")" "$SILENT" "$CAPTURED_STATUS_ENDPOINT" \
-      "$(json_escape "$CAPTURED_STATUS_IDENT")" >> "$STORE"
+      "$(json_escape "$CAPTURED_STATUS_IDENT")" "$TERMINAL_FIELD" >> "$STORE"
     write_outcome_tail || echo "warning: outcome $SEQ was stored but its display tail copy could not be refreshed" >&2
     # A task with neither a live meta nor a status log is retired: the branch
     # reports the teardown it just performed, and writing the index here would
@@ -685,7 +695,11 @@ case "$CMD" in
     [ "${1:-}" = --through ] || usage
     THROUGH=${2:-}
     bounded_uint "$THROUGH" || usage
-    [ "$#" -eq 2 ] || usage
+    HANDOFFS='[]'
+    if [ "$#" -ne 2 ]; then
+      [ "$#" -eq 4 ] && [ "$3" = --handoffs ] || usage
+      HANDOFFS=$4
+    fi
     fm_lock_acquire_wait "$LOCK"
     if ! CURSOR_SEQ=$(read_cursor) || ! PROCESSED_SEQ=$(read_processed); then
       fm_lock_release "$LOCK"
@@ -720,6 +734,18 @@ case "$CMD" in
     if [ "$VERDICT" != captain ]; then
       fm_lock_release "$LOCK"
       echo "error: refusing processed advancement because seq $THROUGH is not an unprocessed captain outcome" >&2
+      exit 1
+    fi
+    if ! jq -es --argjson through "$THROUGH" --argjson processed "$PROCESSED_SEQ" --argjson handoffs "$HANDOFFS" '
+      ($handoffs | type == "array")
+      and (($handoffs | map(.seq) | sort) ==
+        [ .[] | select(.terminal == true and .seq > $processed and .seq <= $through) | .seq ])
+      and all($handoffs[];
+        (.disposition == "reported" or .disposition == "already-reported" or .disposition == "blocker-routed")
+        and (.proof | type == "string" and length >= 24 and length <= 512))
+    ' "$STORE" >/dev/null; then
+      fm_lock_release "$LOCK"
+      echo "error: terminal outcomes require a typed handoff with proof for each terminal sequence; backlog done is not a handoff" >&2
       exit 1
     fi
     write_processed "$THROUGH"

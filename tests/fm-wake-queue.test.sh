@@ -2236,6 +2236,135 @@ test_drain_rotates_orphaned_scratch() {
   pass "drain rotates scratch files an interrupted drain left under the queue lock"
 }
 
+test_wait_and_wedge_observations_keep_the_ordinary_ack_path() {
+  local actor dir state out err
+  for actor in main branch; do
+    dir=$(make_case "ordinary-stale-$actor")
+    state="$dir/state"
+    printf 'kind=ship\nwindow=test:waiter\n' > "$state/waiter.meta"
+    printf 'kind=ship\nwindow=test:worker\n' > "$state/worker.meta"
+    FM_STATE_OVERRIDE="$state" bash -c '
+      . "$1"; fm_wake_append_observation test:waiter "stale: test:waiter"
+    ' _ "$ROOT/bin/fm-wake-lib.sh" || fail "could not queue wait"
+    [ "$(cut -f5 "$state/.wake-queue")" = 'stale: test:waiter' ] || fail "classifying a wait changed its wake payload"
+    append_wake "$state" stale test:worker 'stale: test:worker (idle 500s, possible wedge, escalation 1)' || fail "could not queue wedge"
+    if [ "$actor" = branch ]; then
+      FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" ordinary-stale || fail "branch owner activation failed"
+      FM_STATE_OVERRIDE="$state" "$GRANT" publish ordinary-stale 1 2 || fail "branch grant publication failed"
+    fi
+    out="$dir/drain.out"
+    err="$dir/drain.err"
+    FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR="$actor" "$DRAIN" > "$out" 2> "$err" || fail "$actor drain failed"
+    grep -Fq 'stale: test:waiter' "$out" || fail "$actor did not present the wait observation"
+    grep -Fq 'possible wedge, escalation 1' "$out" || fail "$actor did not present the wedge observation"
+    if [ "$actor" = branch ]; then
+      [ -z "$(FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" --pending-action)" ] \
+        || fail "branch kept its grant open for an observation"
+    fi
+    FM_SUPERVISION_ACTOR="$actor" ack_drain_err "$state" "$err" \
+      || fail "$actor mistook an observation for endpoint recovery"
+    [ ! -s "$state/.wake-queue" ] || fail "$actor left an observation queued"
+  done
+  pass "main and branch acknowledge observations without claiming to recover an endpoint"
+}
+
+test_ack_does_not_drop_a_vanished_endpoint_without_reconciliation() {
+  local dir state
+  dir=$(make_case vanished-endpoint-receipt)
+  state="$dir/state"
+  printf 'kind=ship\nwindow=missing:worker\n' > "$state/vanished.meta"
+  append_wake "$state" stale missing:worker 'stale: missing:worker (endpoint disappeared)' \
+    || fail "could not queue the vanished endpoint"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/first.out" 2> "$dir/first.err" \
+    || fail "could not present the vanished endpoint"
+  ack_drain_err "$state" "$dir/first.err" > "$dir/ack.out" 2>&1 || true
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/replay.out" 2> "$dir/replay.err" \
+    || fail "could not replay the drain"
+  grep -Fq 'stale: missing:worker (endpoint disappeared)' "$dir/replay.out" \
+    || fail "bare acknowledgement discarded the unreconciled endpoint"
+  pass "a vanished endpoint survives acknowledgement without a disposition"
+}
+
+test_partial_ack_keeps_a_refused_steer_and_does_not_repeat_a_reported_merge() {
+  local dir state first replay generation newer old_seq heartbeat_seq merged_seq url
+  dir=$(make_case mixed-action-receipts)
+  state="$dir/state"
+  url=https://example.test/owner/repo/pull/12
+  printf 'kind=ship\nbackend=herdr\nwindow=missing:worker\n' > "$state/vanished.meta"
+  printf 'kind=ship\nbackend=herdr\nwindow=test:runner\n' > "$state/runner.meta"
+  append_wake "$state" stale missing:worker 'stale: missing:worker (endpoint disappeared)' || fail "could not queue stale"
+  append_wake "$state" heartbeat fleet heartbeat || fail "could not queue heartbeat"
+  append_wake "$state" check "merged-landed-$url" "check: merge landed: landed $url" || fail "could not queue merge"
+  export FM_STATE_OVERRIDE="$state"
+  first=$("$DRAIN" 2> "$dir/first.err") || fail "initial drain failed"
+  printf '%s\n' "$first" | grep -Fq 'row 1 endpoint vanished' || fail "the stale action did not name the vanished endpoint"
+  printf '%s\n' "$first" | grep -Fq 'row 3 terminal landed' || fail "the terminal action did not name the merged task"
+  old_seq=1 heartbeat_seq=2 merged_seq=3
+  generation=$(recovery_marker_generation "$state/.watcher-down")
+  if "$DRAIN" --deliver "$heartbeat_seq" --recovery-generation "$generation" runner --resolve-key nonexistent 'Check your changes.' > "$dir/refused" 2>&1; then
+    fail "nonexistent decision key did not refuse the steer"
+  fi
+  grep -Fq 'nothing was sent' "$dir/refused" || fail "steer failed before reaching its decision guard: $(cat "$dir/refused")"
+  "$DRAIN" --disposition "$old_seq" --recovery-generation "$generation" endpoint-reconciled 'The recorded endpoint is gone. Preserve the work and route recovery.' \
+    || fail "endpoint disposition refused"
+  FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-branch-outcome.sh" append --task landed --verdict routine \
+    --silent true --summary 'Nothing changed.' >/dev/null || fail "could not record the no-op branch result"
+  if "$DRAIN" --disposition "$merged_seq" --recovery-generation "$generation" already-handled branch:1; then
+    fail "a no-op branch result counted as a terminal handoff"
+  fi
+  "$DRAIN" --disposition "$merged_seq" --recovery-generation "$generation" already-handled "report:The fix landed in $url" \
+    || fail "verified prior report was refused"
+  FM_STATE_OVERRIDE="$state" bash -c '. "$1"; fm_recovery_marker_publish "$STATE/.watcher-down" handling' _ "$ROOT/bin/fm-wake-lib.sh" \
+    || fail "could not publish the replacement generation"
+  newer=$(recovery_marker_generation "$state/.watcher-down")
+  [ "$newer" != "$generation" ] || fail "the replacement did not change the generation"
+  if "$DRAIN" --disposition "$heartbeat_seq" --recovery-generation "$generation" blocker-routed 'Recovery could not reach the runner.'; then
+    fail "an obsolete generation accepted a disposition"
+  fi
+  if ack_drain_err "$state" "$dir/first.err" > "$dir/ack.out" 2>&1; then
+    fail "partial acknowledgement hid the refused steer"
+  fi
+  replay=$("$DRAIN" 2> "$dir/replay.err") || fail "replay drain failed"
+  printf '%s\n' "$replay" | grep -Fq 'row 2 delivery runner' || fail "the refused steer did not survive replay"
+  if printf '%s\n' "$replay" | grep -Fq -e "$url" -e 'endpoint disappeared'; then
+    fail "a completed wake reappeared"
+  fi
+  "$DRAIN" --remind | grep -Fq 'Outstanding wake row 2' || fail "turn-end did not name the unresolved action"
+  [ -z "$("$DRAIN" --remind)" ] || fail "turn-end repeated the same unresolved action"
+  newer=$(recovery_marker_generation "$state/.watcher-down")
+  "$DRAIN" --disposition "$heartbeat_seq" --recovery-generation "$newer" blocker-routed 'Routed the refused steer to the supervisor.' \
+    || fail "explicit blocker disposition refused"
+  ack_drain_err "$state" "$dir/replay.err" || fail "could not acknowledge the final row"
+  [ -z "$("$DRAIN")" ] || fail "completed rows reappeared"
+  unset FM_STATE_OVERRIDE
+  pass "partial ack keeps the refused steer across generation changes without repeating completed work"
+}
+
+test_ack_cannot_bury_an_open_display_blocker_under_working_status() {
+  local dir state out generation
+  dir=$(make_case display-blocker)
+  state="$dir/state"
+  printf 'kind=ship\nwindow=test:display\n' > "$state/display.meta"
+  printf 'blocked [key=real-display]: inspect the real display\nworking: preserving local proof\n' > "$state/display.status"
+  append_wake "$state" signal display.status 'signal: display' || fail "could not queue blocker"
+  out=$(FM_STATE_OVERRIDE="$state" "$DRAIN" 2> "$dir/drain.err") || fail "blocker drain failed"
+  printf '%s\n' "$out" | grep -Fq 'row 1 blocker display: blocked [key=real-display]: inspect the real display' \
+    || fail "the latest working status hid the open blocker: $out"
+  if ack_drain_err "$state" "$dir/drain.err"; then
+    fail "bare acknowledgement hid the unresolved blocker"
+  fi
+  generation=$(recovery_marker_generation "$state/.watcher-down")
+  FM_STATE_OVERRIDE="$state" "$DRAIN" --disposition 1 --recovery-generation "$generation" \
+    blocker-routed 'Asked Firstmate to arrange the real-display inspection.' || fail "routed blocker was refused"
+  ack_drain_err "$state" "$dir/drain.err" || fail "could not acknowledge the routed blocker"
+  [ ! -s "$state/.wake-queue" ] || fail "routed blocker remained queued"
+  pass "an open display blocker survives a newer working status and a bare acknowledgement"
+}
+
+test_wait_and_wedge_observations_keep_the_ordinary_ack_path
+test_ack_does_not_drop_a_vanished_endpoint_without_reconciliation
+test_partial_ack_keeps_a_refused_steer_and_does_not_repeat_a_reported_merge
+test_ack_cannot_bury_an_open_display_blocker_under_working_status
 test_branch_grant_requires_lock_acquisition
 test_self_held_lock_reclaims_instead_of_deadlocking
 test_lock_wait_returns_when_its_directory_is_removed

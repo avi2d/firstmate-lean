@@ -1536,6 +1536,31 @@ test_before_agent_start_legacy_shape_keeps_the_prompt_path() {
   pass "a 1.1.0 before_agent_start shape without messageType keeps the prompt path"
 }
 
+test_terminal_handoff_cannot_be_consumed_by_backlog_closure_or_a_noop() {
+  local home outcome unprocessed
+  home="$TMP_ROOT/store-terminal-handoff"
+  mkdir -p "$home/state"
+  outcome="$ROOT/bin/fm-branch-outcome.sh"
+  printf 'done: gallery checks finished but live rendering was not verified\n' > "$home/state/gallery.status"
+  FM_HOME="$home" "$outcome" append --task gallery --verdict captain \
+    --summary 'The artifact matched the baseline. Live rendering was not verified.' >/dev/null || fail "terminal append failed"
+  FM_HOME="$home" "$outcome" append --task gallery --verdict routine --silent true \
+    --summary 'Nothing changed.' >/dev/null || fail "no-op append failed"
+  FM_HOME="$home" "$outcome" mark-read --through 2 || fail "could not mark both outcomes read"
+  if FM_HOME="$home" "$outcome" mark-processed --through 1; then
+    fail "bare processed marker swallowed the unreported terminal result"
+  fi
+  unprocessed=$(FM_HOME="$home" "$outcome" unprocessed) || fail "could not replay the terminal result"
+  printf '%s\n' "$unprocessed" | jq -e '.seq == 1 and .terminal == true' >/dev/null \
+    || fail "the terminal result was not carried forward exactly: $unprocessed"
+  FM_HOME="$home" "$outcome" mark-processed --through 1 --handoffs \
+    '[{"seq":1,"disposition":"already-reported","proof":"The artifact matched the baseline. Live rendering was not verified."}]' \
+    || fail "prior report receipt was refused"
+  [ -z "$(FM_HOME="$home" "$outcome" unprocessed)" ] || fail "a prior report was requested again"
+  pass "terminal handoff survives a bare acknowledgement and stops replaying after a receipt"
+}
+
+test_terminal_handoff_cannot_be_consumed_by_backlog_closure_or_a_noop
 test_branch_prompt_is_byte_stable_and_above_cache_floor
 test_branch_prompt_home_include_is_appended_last
 test_branch_prompt_routes_completed_scouts_through_guarded_cleanup

@@ -42,6 +42,10 @@ RECOVERY_MARKER_TOKEN=
 RECOVERY_ACK_REQUIRED=false
 RECOVERY_ACK_MOVED=false
 ACK_THROUGH=
+ACTION_MODE=
+ACTION_PENDING=
+ACTION_DONE=
+ACTION_DELIVERY_LOCK=
 ACK_GENERATION=
 ACK_REMOVED=0
 PRESENTED_MAX=0
@@ -83,7 +87,8 @@ rows_file_valid() { fm_wake_grant_rows_valid "$1"; }
 rotate_scratch_locked() {
   local scratch
   for scratch in "$STATE"/.main-eligible-rows.tmp.* "$STATE"/.wake-rows.consume.* \
-    "$STATE"/.wake-queue.retire.* "$STATE"/.wake-queue.ack.* "$STATE"/.wake-queue.actor-view.*; do
+    "$STATE"/.wake-queue.retire.* "$STATE"/.wake-queue.ack.* "$STATE"/.wake-queue.actor-view.* \
+    "$STATE"/.wake-action.tmp.*; do
     [ -e "$scratch" ] || [ -L "$scratch" ] || continue
     rm -f -- "$scratch"
   done
@@ -179,12 +184,15 @@ claim_main_rows_locked() {
 }
 
 consume_actor_rows_locked() { # <rows-file> <cutoff>
-  local rows=$1 cutoff=$2
+  local rows=$1 cutoff=$2 pending=${3:-}
   if [ ! -e "$rows" ] && [ ! -L "$rows" ]; then
     return 0
   fi
   DRAIN_TMP=$(mktemp "$STATE/.wake-rows.consume.XXXXXX") || return 1
-  awk -v cutoff="$cutoff" '$1 ~ /^[0-9]+$/ && $1 > cutoff { print $1 }' "$rows" > "$DRAIN_TMP" || return 1
+  awk -v cutoff="$cutoff" -v pending="$pending" '
+    BEGIN { n=split(pending, list, "\n"); for(i=1;i<=n;i++) keep["s" list[i]]=1 }
+    $1 ~ /^[0-9]+$/ && ($1 > cutoff || ("s" $1 in keep))
+  ' "$rows" > "$DRAIN_TMP" || return 1
   write_rows_file_locked "$rows" "$DRAIN_TMP" || return 1
   DRAIN_TMP=
 }
@@ -220,6 +228,242 @@ presented_max_row() { # <rows-file>
   fi
 }
 
+
+read_action_locked() {
+  local row=$1 path recorded
+  path=$(fm_wake_action_path "$2")
+  ACTION_STATE=
+  ACTION_KIND=
+  ACTION_TASK=
+  ACTION_DETAIL=
+  if [ -e "$path" ] || [ -L "$path" ]; then
+    [ -f "$path" ] && [ ! -L "$path" ] || return 1
+    {
+      IFS=$'\t' read -r ACTION_STATE ACTION_KIND ACTION_TASK ACTION_DETAIL && IFS= read -r recorded
+    } < "$path" || return 1
+    case "$ACTION_STATE" in observation|pending|reminded|done) ;; *) return 1 ;; esac
+    if [ "$recorded" != "$row" ]; then
+      [ "$ACTION_STATE" = observation ] || return 1
+      rm -f -- "$path" || return 1
+      ACTION_STATE=
+      ACTION_KIND=
+      ACTION_TASK=
+      ACTION_DETAIL=
+    fi
+  fi
+}
+
+stale_observation_only() {
+  local detail=${2#"stale: $1 ("}
+  [ "$detail" != "$2" ] || return 1
+  case "$detail" in
+    *blocked-on-prompt:*) return 1 ;;
+    'paused '*', awaiting external - '*'; confirm the wait '*|\
+    'captain-held '*', awaiting the captain - verified hold transfer, rechecked on a long cadence not a wedge; '*|\
+    'idle '*', possible wedge, escalation '[0-9]*|\
+    'idle '*', rechecked on a long cadence not a wedge; '*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+classify_action_locked() {
+  local kind=$1 key=$2 payload=$3 task line fingerprint file
+  ACTION_KIND=
+  ACTION_TASK=
+  case "$kind:$key" in
+    stale:*)
+      if stale_observation_only "$key" "$payload"; then return 0; fi
+      case "$key" in
+        remote:*) task=${key#remote:} ;;
+        *:*) task=$(window_to_task "$key" "$STATE") ;;
+        *) task=$key ;;
+      esac
+      ACTION_KIND=endpoint
+      ;;
+    check:merged-*-https://*)
+      task=${key#merged-}
+      task=${task%-https://*}
+      ACTION_KIND=terminal
+      fm_lease_valid_id "$task" || return 1
+      ACTION_TASK=$task
+      return 0
+      ;;
+    check:inactive-outcome:*)
+      fingerprint=${key#inactive-outcome:}
+      case "$fingerprint" in ''|*[!A-Fa-f0-9]*) return 0 ;; esac
+      task=-
+      for file in "$STATE/terminal-outcomes/$fingerprint.pending" "$STATE/terminal-outcomes/$fingerprint.presented"; do
+        [ -f "$file" ] && [ ! -L "$file" ] || continue
+        task=$(sed -n 's/^task_id=//p' "$file")
+        fm_lease_valid_id "$task" || return 1
+        break
+      done
+      ACTION_KIND=terminal
+      ACTION_TASK=$task
+      return 0
+      ;;
+    signal:*.status)
+      fm_wake_status_key_map "$key" || return 0
+      task=${FM_WAKE_STATUS_KEY%.status}
+      fm_lease_valid_id "$task" && [ -f "$STATE/$task.meta" ] || return 0
+      line=$(status_current_line "$STATE/$task.status" "")
+      case "$(status_line_verb "$line")" in
+        done|failed) ACTION_KIND=terminal ;;
+        blocked) ACTION_KIND=blocker ;;
+        *) return 0 ;;
+      esac
+      fm_cap_line_var "$line" 160
+      ACTION_DETAIL=$FM_LINE_CAP_LINE
+      ;;
+    *) return 0 ;;
+  esac
+  fm_lease_valid_id "$task" && [ -f "$STATE/$task.meta" ] || { ACTION_KIND=; return 0; }
+  ACTION_TASK=$task
+}
+
+action_hint() {
+  case "$1" in
+    endpoint) printf 'Read bin/fm-crew-state.sh %s and inspect the recorded endpoint before recovering it.' "$2" ;;
+    terminal) printf 'Verify the current result or forge state and the captain handoff. Backlog done is not proof of a report.' ;;
+    blocker) printf 'Check the open decision and route the blocker before acknowledging.' ;;
+    delivery) printf 'Check the steer result. Retry only if delivery is confirmed absent, or route the blocker.' ;;
+  esac
+}
+
+actor_rows_through_locked() {
+  [ -f "$FM_WAKE_QUEUE" ] || return 0
+  awk -F '\t' -v claims="$1" -v cutoff="${2:-}" '
+    BEGIN { while ((getline line < claims) > 0) owned["s" line]=1 }
+    NF >= 5 && ("s" $2 in owned) &&
+      (cutoff == "" || length($2) < length(cutoff) || (length($2) == length(cutoff) && "s" $2 <= "s" cutoff))
+  ' "$FM_WAKE_QUEUE"
+}
+
+prepare_actions_locked() {
+  local rows=$1 canonical=$2 row epoch seq kind key payload shown=0 total=0
+  ACTION_PENDING=
+  ACTION_DONE=
+  while IFS= read -r row; do
+    [ -n "$row" ] || continue
+    IFS=$'\t' read -r epoch seq kind key payload <<< "$row"
+    read_action_locked "$row" "$seq" || return 1
+    if [ -z "$ACTION_STATE" ] && [[ $'\n'$canonical$'\n' == *$'\n'"$row"$'\n'* ]]; then
+      classify_action_locked "$kind" "$key" "$payload" || return 1
+      if [ -n "$ACTION_KIND" ]; then
+        fm_wake_action_write_locked "$seq" pending "$ACTION_KIND" "$ACTION_TASK" "$row" "${ACTION_DETAIL:-$payload}" || return 1
+        ACTION_STATE=pending
+      fi
+    fi
+    case "$ACTION_STATE" in
+      pending|reminded)
+        ACTION_PENDING="$ACTION_PENDING$seq"$'\n'
+        total=$((total + 1))
+        if [ -n "$ACK_THROUGH" ] || [ "$shown" -ge 8 ]; then continue; fi
+        if [ "$shown" -eq 0 ]; then printf 'ACTIONABLE WAKES (a receipt is required before acknowledgement):\n'; fi
+        fm_cap_line_var "${ACTION_DETAIL:-$payload}" 160
+        printf '  row %s %s %s: %s\n    %s\n' "$seq" "$ACTION_KIND" "$ACTION_TASK" "$FM_LINE_CAP_LINE" "$(action_hint "$ACTION_KIND" "$ACTION_TASK")"
+        shown=$((shown + 1))
+        ;;
+      done) ACTION_DONE="$ACTION_DONE$seq"$'\n' ;;
+    esac
+  done <<< "$rows"
+  if [ "$shown" -gt 0 ]; then
+    [ "$total" -le "$shown" ] || printf '  %s more remain queued.\n' "$((total - shown))"
+    printf 'Record proof with bin/fm-wake-drain.sh --disposition ROW --recovery-generation %s TYPE PROOF.\n' "${RECOVERY_MARKER_TOKEN##*:}"
+    printf 'Use endpoint-reconciled, already-handled, or blocker-routed. A terminal receipt needs report:<what the captain was told> or branch:<captain outcome sequence>.\n'
+    printf 'For a steer, use --deliver ROW --recovery-generation %s TASK [--resolve-key KEY] TEXT instead of calling fm-send.sh directly.\n' "${RECOVERY_MARKER_TOKEN##*:}"
+  fi
+}
+
+verify_terminal_disposition_locked() {
+  local row=$1 key payload seq outcome url
+  IFS=$'\t' read -r _ _ _ key payload <<< "$row"
+  case "$key" in merged-*-https://*) url="https://${key#*-https://}" ;; *) url= ;; esac
+  case "$ACTION_PROOF" in
+    branch:*)
+      seq=${ACTION_PROOF#branch:}
+      case "$seq" in ''|*[!0-9]*) return 1 ;; esac
+      outcome=$("$SCRIPT_DIR/fm-branch-outcome.sh" lookup --seqs "$seq") || return 1
+      printf '%s\n' "$outcome" | jq -e --arg task "$ACTION_TASK" --arg url "$url" --arg wake "$payload" '
+        .task == $task and .wake == $wake and .verdict == "captain" and .terminal == true and .silent != true
+        and (.summary | contains($url))
+      ' >/dev/null
+      ;;
+    report:*)
+      [ "$ACTOR" = main ] && [ "${#ACTION_PROOF}" -ge 31 ] && [[ $ACTION_PROOF == *"$url"* ]]
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+record_disposition_locked() {
+  local row rows lock
+  rows=$(actor_rows_through_locked "$ACTOR_ROWS_FILE" "$ACTION_SEQ") || return 1
+  row=$(printf '%s\n' "$rows" | awk -F '\t' -v seq="$ACTION_SEQ" '"s" $2 == "s" seq') || return 1
+  [ -n "$row" ] && [[ $row != *$'\n'* ]] || return 1
+  fm_recovery_marker_snapshot "$RECOVERY_MARKER" || return 1
+  [ "${FM_RECOVERY_MARKER_TOKEN##*:}" = "$ACK_GENERATION" ] || return 1
+  read_action_locked "$row" "$ACTION_SEQ" || return 1
+  [ "$ACTION_STATE" != observation ] || return 1
+  if [ "$ACTION_STATE" = 'done' ]; then
+    printf 'wake drain: row %s already has a receipt; no action repeated\n' "$ACTION_SEQ"
+    return 0
+  fi
+  if [ "$ACTION_MODE" = deliver ]; then
+    if [ -z "$ACTION_STATE" ]; then
+      [ "$(printf '%s\n' "$row" | cut -f3)" = heartbeat ] || return 1
+      fm_wake_action_write_locked "$ACTION_SEQ" pending delivery "$ACTION_TARGET" "$row" 'The heartbeat steer has not been confirmed.' || return 1
+      ACTION_TASK=$ACTION_TARGET
+      ACTION_KIND=delivery
+    fi
+    [ "$ACTION_TASK" = "$ACTION_TARGET" ] && [ "$ACTION_KIND" != terminal ] || return 1
+    lock="$STATE/.wake-deliver.$ACTION_SEQ.lock"
+    fm_lock_try_acquire "$lock" || return 1
+    ACTION_DELIVERY_LOCK=$lock
+    fm_lock_release "$FM_WAKE_QUEUE_LOCK"
+    DRAIN_LOCK_HELD=false
+    FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-send.sh" "$ACTION_TARGET" "${ACTION_ARGS[@]}" || return "$?"
+    fm_lock_acquire_wait "$FM_WAKE_QUEUE_LOCK" || return 1
+    DRAIN_LOCK_HELD=true
+    read_action_locked "$row" "$ACTION_SEQ" || return 1
+    [ -n "$ACTION_STATE" ] || return 1
+    ACTION_TYPE='action-delivered'
+    ACTION_PROOF="fm-send confirmed delivery to $ACTION_TARGET"
+  else
+    [ -n "$ACTION_STATE" ] || return 1
+    if [ "$ACTION_TYPE" = endpoint-reconciled ]; then
+      [ "$ACTION_KIND" = endpoint ] || return 1
+    elif [ "$ACTION_KIND" = terminal ]; then
+      verify_terminal_disposition_locked "$row" || return 1
+    fi
+  fi
+  fm_wake_action_write_locked "$ACTION_SEQ" 'done' "$ACTION_KIND" "$ACTION_TASK" "$row" "$ACTION_TYPE $ACTION_PROOF"
+}
+
+remind_action_locked() {
+  local rows row epoch seq kind key payload
+  rows=$(actor_rows_through_locked "$ACTOR_ROWS_FILE") || return 0
+  while IFS= read -r row; do
+    [ -n "$row" ] || continue
+    IFS=$'\t' read -r epoch seq kind key payload <<< "$row"
+    read_action_locked "$row" "$seq" || return 1
+    if [ "$ACTION_MODE" = pending-action ] && [ -z "$ACTION_STATE" ]; then
+      classify_action_locked "$kind" "$key" "$payload" || return 1
+      if [ -n "$ACTION_KIND" ]; then printf '%s\n' "$seq"; return 0; fi
+    fi
+    case "$ACTION_STATE:$ACTION_MODE" in
+      pending:pending-action|reminded:pending-action) printf '%s\n' "$seq"; return 0 ;;
+      pending:remind) ;;
+      *) continue ;;
+    esac
+    fm_cap_line_var "${ACTION_DETAIL:-$payload}" 160
+    fm_wake_action_write_locked "$seq" reminded "$ACTION_KIND" "$ACTION_TASK" "$row" "$FM_LINE_CAP_LINE" || return 0
+    printf 'Outstanding wake row %s (%s %s): %s\n%s\nRun bin/fm-wake-drain.sh for its receipt command.\n' \
+      "$seq" "$ACTION_KIND" "$ACTION_TASK" "$FM_LINE_CAP_LINE" "$(action_hint "$ACTION_KIND" "$ACTION_TASK")"
+    return 0
+  done <<< "$rows"
+}
+
 case "${1:-}" in
   '') ;;
   --ack-through)
@@ -231,10 +475,38 @@ case "${1:-}" in
     case "$ACK_GENERATION" in ''|*[!A-Za-z0-9._-]*) echo "wake drain: invalid recovery generation" >&2; exit 2 ;; esac
     [ "$#" -eq 4 ] || { echo "wake drain: unexpected acknowledgement arguments" >&2; exit 2; }
     ;;
-  *) echo "usage: fm-wake-drain.sh [--ack-through SEQUENCE --recovery-generation GENERATION]" >&2; exit 2 ;;
+  --disposition|--deliver)
+    ACTION_MODE=${1#--}
+    ACTION_SEQ=${2:-}
+    ACK_GENERATION=${4:-}
+    case "$ACTION_SEQ:$ACK_GENERATION" in *[!A-Za-z0-9._:-]*) exit 2 ;; esac
+    case "$ACTION_SEQ" in ''|*[!0-9]*) exit 2 ;; esac
+    [ "${3:-}" = --recovery-generation ] && [ -n "$ACK_GENERATION" ] || exit 2
+    if [ "$ACTION_MODE" = deliver ]; then
+      [ "$#" -ge 6 ] || exit 2
+      ACTION_TARGET=$5
+      fm_lease_valid_id "$ACTION_TARGET" && [ -f "$STATE/$ACTION_TARGET.meta" ] || exit 2
+      ACTION_ARGS=("${@:6}")
+    else
+      [ "$#" -eq 6 ] || exit 2
+      ACTION_TYPE=$5
+      ACTION_PROOF=$6
+      case "$ACTION_TYPE" in endpoint-reconciled|already-handled|blocker-routed) ;; *) exit 2 ;; esac
+      case "$ACTION_PROOF" in *$'\n'*|*$'\t'*|*$'\r'*) exit 2 ;; esac
+      [[ $ACTION_PROOF == *[![:space:]]* ]] && [ "${#ACTION_PROOF}" -le 512 ] || exit 2
+    fi
+    ;;
+  --remind|--pending-action)
+    [ "$#" -eq 1 ] || exit 2
+    case "$1:$ACTOR" in --remind:main|--pending-action:branch) ;; *) exit 2 ;; esac
+    ACTION_MODE=${1#--}
+    ;;
+  *) echo "usage: fm-wake-drain.sh [--ack-through SEQ --recovery-generation GEN | --disposition SEQ --recovery-generation GEN TYPE PROOF | --deliver SEQ --recovery-generation GEN TASK [--resolve-key KEY] TEXT]" >&2; exit 2 ;;
 esac
 
-[ "$ACTOR" != branch ] || require_branch_eligible_rows || exit 1
+if [ "$ACTION_MODE" != pending-action ]; then
+  [ "$ACTOR" != branch ] || require_branch_eligible_rows || exit 1
+fi
 
 # Defense in depth for the supervision chain: this script runs at the top of
 # every wake-handling and recovery turn, so assert supervision health here too. A
@@ -689,6 +961,7 @@ cleanup() {
   local status=$?
   [ -z "$DRAIN_TMP" ] || rm -f -- "$DRAIN_TMP" 2>/dev/null || true
   [ -z "$DRAIN_VIEW_TMP" ] || rm -f -- "$DRAIN_VIEW_TMP" 2>/dev/null || true
+  [ -z "$ACTION_DELIVERY_LOCK" ] || fm_lock_release "$ACTION_DELIVERY_LOCK"
   if [ "$DRAIN_LOCK_HELD" = true ]; then
     fm_lock_release "$FM_WAKE_QUEUE_LOCK"
   fi
@@ -699,8 +972,19 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-if [ -n "$ACK_THROUGH" ]; then
-  fm_lock_acquire_wait "$FM_WAKE_QUEUE_LOCK"
+if [ "$ACTION_MODE" = remind ] || [ "$ACTION_MODE" = pending-action ]; then
+  if [ "$ACTOR" = main ]; then
+    fm_lock_try_acquire "$FM_WAKE_QUEUE_LOCK" || exit 0
+    ACTOR_ROWS_FILE=$MAIN_ROWS_FILE
+  else
+    fm_lock_acquire_wait_bounded "$FM_WAKE_QUEUE_LOCK" "$PRESENTATION_LOCK_TIMEOUT" || exit 1
+    ACTOR_ROWS_FILE=$ELIGIBLE_ROWS_FILE
+  fi
+  DRAIN_LOCK_HELD=true
+  remind_action_locked
+  exit "$?"
+elif [ -n "$ACK_THROUGH" ] || [ -n "$ACTION_MODE" ]; then
+  fm_lock_acquire_wait "$FM_WAKE_QUEUE_LOCK" || exit 1
 elif fm_lock_acquire_wait_bounded "$FM_WAKE_QUEUE_LOCK" "$PRESENTATION_LOCK_TIMEOUT"; then
   :
 else
@@ -719,6 +1003,17 @@ reclaim_stale_branch_grant_locked || exit 1
 [ "$ACTOR" != main ] || retire_unconsumable_rows_locked
 [ "$ACTOR" != branch ] || require_branch_eligible_rows || exit 1
 
+if [ "$ACTOR" = branch ]; then
+  ACTOR_ROWS_FILE=$ELIGIBLE_ROWS_FILE
+else
+  ACTOR_ROWS_FILE=$MAIN_ROWS_FILE
+fi
+if [ -n "$ACTION_MODE" ]; then
+  record_disposition_locked && exit 0
+  echo "wake drain: no receipt recorded for row $ACTION_SEQ; use the current drain and resolve any delivery error before retrying" >&2
+  exit 1
+fi
+
 if [ -n "$ACK_THROUGH" ]; then
   if [ "$ACTOR" = branch ]; then
     PRESENTED_MAX=$(presented_max_row "$ELIGIBLE_ROWS_FILE") || exit 1
@@ -736,21 +1031,15 @@ if [ -n "$ACK_THROUGH" ]; then
     # grant remains excluded by claim_main_rows_locked.
     claim_main_rows_locked "$ACK_THROUGH" || exit 1
   fi
-  if [ "$ACTOR" = branch ]; then
-    # A branch ack retires the inactive-outcome and notice receipts carried by
-    # the exact granted sequences it consumes; otherwise a pending receipt is
-    # re-queued by every later reconcile scan.
-    ACK_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-outcome:' "$ELIGIBLE_ROWS_FILE") || exit 1
-    ACK_NOTICE_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-reconcile:' "$ELIGIBLE_ROWS_FILE") || exit 1
-  else
-    if { [ -e "$MAIN_ROWS_FILE" ] || [ -L "$MAIN_ROWS_FILE" ]; } \
-      && ! rows_file_valid "$MAIN_ROWS_FILE"; then
-      echo "wake drain: main acknowledgement has an invalid presented-row claim" >&2
-      exit 1
-    fi
-    ACK_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-outcome:' "$MAIN_ROWS_FILE") || exit 1
-    ACK_NOTICE_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-reconcile:' "$MAIN_ROWS_FILE") || exit 1
-  fi
+  ack_rows=$(actor_rows_through_locked "$ACTOR_ROWS_FILE" "$ACK_THROUGH") || exit 1
+  canonical=$(fm_wake_print_deduped <(printf '%s\n' "$ack_rows")) || exit 1
+  prepare_actions_locked "$ack_rows" "$canonical" || exit 1
+  ack_sequences=$(printf '%s\n' "$ack_rows" | awk -F '\t' -v pending="$ACTION_PENDING" '
+    BEGIN { n=split(pending, open, "\n"); for (i=1; i<=n; i++) keep["s" open[i]]=1 }
+    NF >= 5 && !("s" $2 in keep) { print $2 }
+  ') || exit 1
+  ACK_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-outcome:' <(printf '%s\n' "$ack_sequences")) || exit 1
+  ACK_NOTICE_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-reconcile:' <(printf '%s\n' "$ack_sequences")) || exit 1
   fm_lock_release "$FM_WAKE_QUEUE_LOCK"
   DRAIN_LOCK_HELD=false
   if ! acknowledge_inactive_outcomes acknowledge "$ACK_FINGERPRINTS" \
@@ -758,25 +1047,18 @@ if [ -n "$ACK_THROUGH" ]; then
     echo "wake drain: inactive outcome receipt could not be recorded safely" >&2
     exit 1
   fi
-  fm_lock_acquire_wait "$FM_WAKE_QUEUE_LOCK"
+  fm_lock_acquire_wait "$FM_WAKE_QUEUE_LOCK" || exit 1
   DRAIN_LOCK_HELD=true
+  [ "$ACTOR" != branch ] || require_branch_eligible_rows || exit 1
   DRAIN_TMP=$(mktemp "$STATE/.wake-queue.ack.XXXXXX") || exit 1
   chmod 0600 "$DRAIN_TMP" || exit 1
-  if [ "$ACTOR" = branch ]; then
-    require_branch_eligible_rows || exit 1
-    # Delete a row only when its sequence is <= cutoff AND it is named in the
-    # extension's eligible snapshot; every other row - including one whose
-    # sequence is below cutoff but not in the snapshot - is kept untouched.
-    awk -F '\t' -v cutoff="$ACK_THROUGH" -v seqs="$ELIGIBLE_ROWS_FILE" '
-      BEGIN { while ((getline line < seqs) > 0) if (line ~ /^[0-9]+$/) keep[line] = 1 }
-      NF < 5 || $2 !~ /^[0-9]+$/ || $2 > cutoff || !($2 in keep) { print }
-    ' "$FM_WAKE_QUEUE" > "$DRAIN_TMP" || exit 1
-  else
-    awk -F '\t' -v cutoff="$ACK_THROUGH" -v seqs="$MAIN_ROWS_FILE" '
-      BEGIN { while ((getline line < seqs) > 0) owned[line]=1 }
-      NF < 5 || $2 !~ /^[0-9]+$/ || $2 > cutoff || !($2 in owned) { print }
-    ' "$FM_WAKE_QUEUE" > "$DRAIN_TMP" || exit 1
-  fi
+  awk -F '\t' -v seqs="$ACTOR_ROWS_FILE" -v accepted="$ack_sequences" '
+    BEGIN {
+      while ((getline line < seqs) > 0) owned["s" line]=1
+      n=split(accepted, list, "\n"); for (i=1; i<=n; i++) ack["s" list[i]]=1
+    }
+    NF < 5 || $2 !~ /^[0-9]+$/ || !("s" $2 in owned) || !("s" $2 in ack)
+  ' "$FM_WAKE_QUEUE" > "$DRAIN_TMP" || exit 1
   HANDOFF_ACK=
   if [ "$ACTOR" = main ] && [ -f "$STATE/.supervision-handoff-pending" ]; then
     HANDOFF_TOKEN=$(cat "$STATE/.supervision-handoff-pending") || exit 1
@@ -812,13 +1094,22 @@ if [ -n "$ACK_THROUGH" ]; then
   if [ -n "$HANDOFF_ACK" ] && [ "$(cat "$STATE/.supervision-handoff-pending" 2>/dev/null)" = "$HANDOFF_ACK" ]; then
     rm -f "$STATE/.supervision-handoff-pending" || exit 1
   fi
-  if [ "$ACTOR" = branch ]; then
-    consume_actor_rows_locked "$ELIGIBLE_ROWS_FILE" "$ACK_THROUGH" || exit 1
-  else
-    consume_actor_rows_locked "$MAIN_ROWS_FILE" "$ACK_THROUGH" || exit 1
-  fi
+  consume_actor_rows_locked "$ACTOR_ROWS_FILE" "$ACK_THROUGH" "$ACTION_PENDING" || exit 1
+  while IFS= read -r seq; do
+    [ -n "$seq" ] || continue
+    action_file=$(fm_wake_action_path "$seq")
+    if [ -f "$action_file" ] &&
+      ! awk -F '\t' -v seq="$seq" '"s" $2 == "s" seq { found=1 } END { exit !found }' "$FM_WAKE_QUEUE"; then
+      rm -f -- "$action_file"
+    fi
+  done <<< "$ack_sequences"
   fm_lock_release "$FM_WAKE_QUEUE_LOCK"
   DRAIN_LOCK_HELD=false
+  if [ -n "$ACTION_PENDING" ]; then
+    printf 'wake drain: acknowledged %s wake row(s); outstanding rows still need receipts: %s\n' \
+      "$ACK_REMOVED" "${ACTION_PENDING//$'\n'/ }" >&2
+    exit 1
+  fi
   if [ "$ACK_REMOVED" -eq 0 ] && [ "$PRESENTED_MAX" -gt "$ACK_THROUGH" ]; then
     # Nothing at or below the cutoff was this actor's to consume, while a
     # presented row above it is still waiting: the caller acknowledged an
@@ -912,19 +1203,20 @@ fm_recovery_marker_begin_handling "$RECOVERY_MARKER" || {
 RECOVERY_MARKER_TOKEN=$FM_RECOVERY_MARKER_TOKEN
 
 DRAIN_VIEW_TMP=$(mktemp "$STATE/.wake-queue.actor-view.XXXXXX") || exit 1
-if [ "$ACTOR" = branch ]; then
-  ACTOR_ROWS_FILE=$ELIGIBLE_ROWS_FILE
-else
-  ACTOR_ROWS_FILE=$MAIN_ROWS_FILE
-fi
-awk -F '\t' -v seqs="$ACTOR_ROWS_FILE" '
-  BEGIN { while ((getline line < seqs) > 0) keep[line]=1 }
-  NF >= 5 && ($2 in keep)
-' "$FM_WAKE_QUEUE" > "$DRAIN_VIEW_TMP" || exit 1
+actor_rows_through_locked "$ACTOR_ROWS_FILE" > "$DRAIN_VIEW_TMP" || exit 1
 RAW_ROWS=$(fm_wake_print_deduped "$DRAIN_VIEW_TMP") || exit "$?"
+presented_rows=$(command cat "$DRAIN_VIEW_TMP") || exit 1
 rm -f -- "$DRAIN_VIEW_TMP" || exit 1
 DRAIN_VIEW_TMP=
-ACK_THROUGH=$(printf '%s\n' "$RAW_ROWS" | awk -F '\t' '$2 ~ /^[0-9]+$/ && $2 > max { max=$2 } END { print (max == "" ? 0 : max) }') || exit 1
+presented_through=$(printf '%s\n' "$RAW_ROWS" | awk -F '\t' '$2 ~ /^[0-9]+$/ && $2 > max { max=$2 } END { print (max == "" ? 0 : max) }') || exit 1
+prepare_actions_locked "$presented_rows" "$RAW_ROWS" || {
+  echo "wake drain: actionable wake receipts could not be read or written safely" >&2
+  exit 1
+}
+RAW_ROWS=$(printf '%s\n' "$RAW_ROWS" | awk -F '\t' -v done="$ACTION_DONE" '
+  BEGIN { n=split(done, list, "\n"); for(i=1;i<=n;i++) settled["s" list[i]]=1 }
+  !("s" $2 in settled)
+') || exit 1
 case "${FM_WAKE_DRAIN_TEST_DELAY_BEFORE_COMMIT:-0}" in
   0) ;;
   ''|*[!0-9]*) ;;
@@ -942,7 +1234,7 @@ esac
 fm_lock_release "$FM_WAKE_QUEUE_LOCK"
 DRAIN_LOCK_HELD=false
 printf 'WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through %s --recovery-generation %s\n' \
-  "$ACK_THROUGH" "${RECOVERY_MARKER_TOKEN##*:}" >&2
+  "$presented_through" "${RECOVERY_MARKER_TOKEN##*:}" >&2
 
 if [ "${FM_WAKE_DRAIN_SKIP_PROMISE_REVIEW:-0}" != 1 ] &&
   printf '%s\n' "$RAW_ROWS" | awk -F '\t' '$3 == "heartbeat" { found = 1 } END { exit !found }'; then

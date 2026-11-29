@@ -2627,7 +2627,7 @@ captain_call_stale_bound() {  # <window-key> <task> [dialog]
 # above): the status line the worker declared, and the backlog hold firstmate
 # recorded once the captain took the work in hand.
 surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
-  local win=$1 h=$2 dialog=${3-} key task last declared=1 bounded=1 throttled=1 until now reason=''
+  local win=$1 h=$2 dialog=${3-} key task last declared=1 bounded=1 throttled=1 until now reason
   key=$(window_key "$win")
   task=$(window_to_task "$win" "$STATE")
   last=$(status_declared_wait_line "$STATE/$task.status")
@@ -2669,7 +2669,11 @@ surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
   fi
   if [ "$throttled" -ne 0 ]; then
     reason=$(stale_reason_naming_dialog "stale: $win" "$dialog")
-    fm_wake_append stale "$win" "$reason" || exit 1
+    if [ -z "$dialog" ] && { [ "$declared" -eq 0 ] || [[ $STALE_WAIT_DECLARATION == unknown-alive:* ]]; }; then
+      fm_wake_append_observation "$win" "$reason" || exit 1
+    else
+      fm_wake_append stale "$win" "$reason" || exit 1
+    fi
     stale_wait_record "$key"
   fi
   printf '%s' "$h" > "$STATE/.stale-$key"

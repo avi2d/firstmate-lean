@@ -2,7 +2,10 @@ Mode: Pi extension background wake.
 
 When this session owns supervision, in either posture:
 1. Drain first with `bin/fm-wake-drain.sh`.
-   After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`; until then the work remains durable for idempotent re-handling after interruption.
+   Read ACTIONABLE WAKES before acknowledging and record each listed disposition with proof.
+   To steer as part of an actionable wake or heartbeat, use `bin/fm-wake-drain.sh --deliver ROW --recovery-generation GENERATION TASK TEXT` with the row and generation from the drain.
+   After handling the wakes and reconciling open decisions and unread status, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`.
+   Rows without their required receipt stay queued.
 2. Confirm the Pi primary auto-loaded both project extensions (plain `pi` or `pi-signed`, after approving project trust once per clone); if not, restart the selected executable with `-e __FM_PI_TURNEND_EXT__ -e __FM_PI_EXT__` as a trust-free fallback.
 3. Initial process cycle only: make the one required `fm_watch_arm_pi` call; if startup already owned the fleet lock, this is an ownership-based no-op.
    Use `/fm-watch-arm-pi` only as a human-entered fallback.
@@ -24,7 +27,13 @@ Decision-owned signal and stale routing, including whole-batch precedence and th
 A task-level routine outcome that says the worker is still busy, nothing new has happened since the last outcome, and no action was taken may use `silent=true`; an unchanged heartbeat may do the same with `task=fleet`.
 Every routine outcome settles in the branch store with no message to this conversation, and user outcomes are never silent.
 A captain-facing outcome instead appears as one exact, sequence-keyed visible transcript entry, and while attended then arrives in this conversation as one hidden supervision processing request listing each `[seq N, recorded <age> ago] task: summary` it covers; outcomes recorded while away wait for that request until the record is archived.
-That request is the one turn in which MAIN processes the outcome, starting from the task's current state because the outcome is what was true when it was recorded: give the user a visible response where one is due, answer or escalate a decision, act on a blocker or failure, or record that no further action is needed; the reply covers only the still-open outcomes, as if the settled ones, such as a decision since answered or a PR since merged, had never been listed, with no captain-facing mention even in a recap; then call the `fm_branch_processed` tool with the highest sequence the request listed, exactly once.
+MAIN processes the outcome in that turn.
+Check the task's current state first, because the outcome records what was true when the branch wrote it.
+Give the captain a visible response where one is due, answer or escalate a decision, act on a blocker or failure, or record that no action remains.
+Only mention outcomes that still need a response.
+Then call `fm_branch_processed` with the highest sequence in the request, exactly once.
+For each terminal outcome, give the tool a typed handoff with an exact excerpt of main's captain-facing report.
+If the result was already reported, quote that earlier report in the tool call without repeating it to the captain.
 Only that call closes the outcome; an unrelated, empty, or paraphrased answer leaves it open, and the current unprocessed sequence set is presented again at the next run boundary and at session start until it is acknowledged.
 Where that persisted entry is in this transcript it is already the captain-visible record, so MAIN must not re-emit it verbatim merely because it appeared (an outcome carried over from before a restart or a switch of primary may have no entry here); this prevents repetition but does not replace any captain-facing outcome response required by `AGENTS.md` section 9.
 Regression example - keep verbatim and never condense away: `[seq 41] claude-mod: implementation complete, ready for review` requires relaying a captain-facing outcome response, not just `Nothing to report.`.
