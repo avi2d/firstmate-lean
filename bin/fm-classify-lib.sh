@@ -1184,6 +1184,101 @@ EOF
 # bound, and a recorded answer its worker never acknowledged. Window-free, so
 # every home runs it identically.
 
+status_captain_wait_decision() {
+  local rows row
+  rows=$(status_open_decisions_incremental "$1" '' timed) || return 1
+  while IFS= read -r row; do
+    case "$row" in "$2"$'\t'needs-decision$'\t'*|"$2"$'\t'blocked$'\t'*)
+      printf '%s\n' "$row"
+      return 0 ;;
+    esac
+  done <<EOF
+$rows
+EOF
+  return 1
+}
+
+status_captain_wait_retirable() {
+  local note=$1 what owner recheck
+  _fm_wait_declaration_fields "$note" what owner recheck
+  case "$owner" in
+    firstmate|captain) ! status_paused_until "paused: $note" >/dev/null ;;
+    *) return 1 ;;
+  esac
+}
+
+status_captain_wait_load() {
+  local state=$1 task=$2 answering=${3:-0} identity_out=${4:-}
+  local receipt wanted_ident wanted_hold effective_hold file count
+  FM_CAPTAIN_WAIT_KIND='' FM_CAPTAIN_WAIT_KEY='' FM_CAPTAIN_WAIT_DECISION='' FM_CAPTAIN_WAIT_PAUSE=''
+  case "$task" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  receipt="$state/$task.captain-wait"
+  [ -f "$receipt" ] && [ ! -L "$receipt" ] || return 1
+  {
+    IFS= read -r FM_CAPTAIN_WAIT_KIND &&
+    IFS= read -r wanted_ident &&
+    IFS= read -r wanted_hold &&
+    IFS= read -r FM_CAPTAIN_WAIT_KEY &&
+    IFS= read -r FM_CAPTAIN_WAIT_DECISION &&
+    IFS= read -r FM_CAPTAIN_WAIT_PAUSE
+  } < "$receipt" || return 1
+  case "$FM_CAPTAIN_WAIT_KIND" in bound|unmatched) ;; *) return 1 ;; esac
+  file="$state/$task.status"
+  [ -f "$file" ] && [ ! -L "$file" ] || return 1
+  [ "$(_fm_open_decisions_file_ident "$file")" = "$wanted_ident" ] || return 1
+  effective_hold=$(FM_STATE_OVERRIDE="$state" "$_FM_CLASSIFY_LIB_DIR/fm-captain-hold.sh" open "$task" --identity 2>/dev/null) || return 1
+  if [ -n "$identity_out" ]; then
+    printf -v "$identity_out" '%s:%s' "$wanted_ident" "$wanted_hold"
+  fi
+  [ "$effective_hold" = "$wanted_hold" ] && return 0
+  [ "$answering" = 1 ] || return 1
+  count=${wanted_hold##*#}
+  case "$count" in ''|*[!0-9]*) return 1 ;; esac
+  [ "${#count}" -le 9 ] || return 1
+  [ "$effective_hold" = "${wanted_hold%#*}#$((10#$count + 1))" ]
+}
+
+status_captain_wait_records_decision() {
+  local state=$1 task=$2 key=$3
+  [ -n "$key" ] && [ "$FM_CAPTAIN_WAIT_KEY" = "$key" ] \
+    && [ -n "$FM_CAPTAIN_WAIT_DECISION" ] \
+    && [ "$(status_captain_wait_decision "$state/$task.status" "$key")" = "$FM_CAPTAIN_WAIT_DECISION" ]
+}
+
+status_captain_wait_matches() {
+  status_captain_wait_load "$1" "$2" && [ "$FM_CAPTAIN_WAIT_KIND" = bound ] \
+    && status_captain_wait_records_decision "$1" "$2" "$3"
+}
+
+status_captain_wait_internal_decision() {
+  status_captain_wait_load "$1" "$2" && status_captain_wait_records_decision "$1" "$2" "$3"
+}
+
+status_captain_wait_matches_pause() {
+  local state=$1 task=$2 line=$3
+  status_captain_wait_load "$state" "$task" || return 1
+  [ "$FM_CAPTAIN_WAIT_PAUSE" = "$line" ]
+}
+
+status_captain_wait_records_keyed_pause() {
+  local state=$1 task=$2 key=$3
+  [ "$FM_CAPTAIN_WAIT_KIND" = bound ] && [ "$FM_CAPTAIN_WAIT_KEY" = "$key" ] \
+    && [ -n "$FM_CAPTAIN_WAIT_PAUSE" ] \
+    && [ "$(status_declared_wait_line "$state/$task.status")" = "$FM_CAPTAIN_WAIT_PAUSE" ]
+}
+
+status_captain_wait_matches_latest() {
+  local state=$1 task=$2 f="$1/$2.status" line key
+  line=$(last_status_line "$f")
+  case "$(status_line_verb "$line")" in
+    blocked|needs-decision)
+      key=$(_fm_decision_key "$line") || return 1
+      status_captain_wait_internal_decision "$state" "$task" "$key"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 STALLED_QA_ESCALATE_SECS_DEFAULT=3600
 
 stalled_qa_escalate_secs() {  # bound past which a stall is raised
@@ -1288,6 +1383,7 @@ scan_stalled_qa() {  # <state> [now] -> one TAB-separated line per stall due for
       [ "$age" -ge "$bound" ] || continue
       marker=$(stalled_qa_marker "$state" "$task" q "$key")
       [ "$(cat "$marker" 2>/dev/null)" = "$epoch" ] && continue
+      status_captain_wait_internal_decision "$state" "$task" "$key" && continue
       [ "${#note}" -le 200 ] || note="${note:0:200}..."
       printf 'question\t%s\t%s\t%s\t%s\t%s\t%s\n' "$task" "$key" "$verb" "$epoch" "$age" "$note"
     done <<EOF
@@ -1509,7 +1605,7 @@ scan_wait_declarations() {  # <state> [now] -> one TAB-separated line per wait t
     task=$(basename "$f"); task=${task%.status}
     latest=$(last_status_line "$f")
     line=$(status_declared_wait_line "$f" "$latest")
-    if status_is_paused "$line"; then
+    if status_is_paused "$line" && ! status_captain_wait_matches_pause "$state" "$task" "$line"; then
       marker=$(wait_declaration_marker "$state" "$task" "$paused")
       seen=$(wait_first_seen "$state" "$task" "$line" "$now")
       marker_seen=$(wait_declaration_marker "$state" "$task" seen)
@@ -1528,6 +1624,7 @@ scan_wait_declarations() {  # <state> [now] -> one TAB-separated line per wait t
     esac
     while IFS=$'\t' read -r key verb note; do
       [ "$verb" = blocked ] || continue
+      status_captain_wait_internal_decision "$state" "$task" "$key" && continue
       opened=$(status_decision_opened_epoch "$f" "$key") || opened=
       marker=$(wait_declaration_marker "$state" "$task" "blocked-$key")
       live="$live${marker##*/}"$'\n'
@@ -2335,7 +2432,8 @@ status_retire_presentation_task() {  # <state> <task-id> [<archive-file>]
   home_appends="$state/.$task.home-appends"
   home_appends_lock="$home_appends.lock"
   local -a task_records=("$state/.$task.open-decisions-cursor" "$state/.$task.open-decisions-cursor.timed"
-    "$home_appends" "$signal_marker" "$heartbeat_marker")
+    "$home_appends" "$signal_marker" "$heartbeat_marker"
+    "$state/$task.captain-wait" "$state/$task.captain-wait.reported")
 
   # A remote-home teardown can legitimately retire an endpoint ID that has no
   # status log in that home. Do not contend with that home's unrelated status
@@ -3039,6 +3137,10 @@ _fm_status_open_decision_origins() {  # <status-file> [<kind>]
 
 status_span_first_actionable_record() {  # <status-file> <start-offset> [record-var] [needs-decision-var]
   local f=$1 start=${2:-0} output_var=${3-} needs_var=${4-} size ident cur_ident scratch chunk_file result
+  local span_state span_task
+  span_state=${f%/*}
+  span_task=${f##*/}
+  span_task=${span_task%.status}
   local line verb key origins='' folded=0 rc=1 failed=0 line_number=0 live_line='' events='' _line _key _fm_span_needs_decision=0
   [ -e "$f" ] || { [ -L "$f" ] && return 2; return 1; }
   [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || return 2
@@ -3106,6 +3208,7 @@ $origins
 EOF
 )
         [ -n "$live_line" ] && [ "$line_number" -eq "$live_line" ] || continue
+        status_captain_wait_internal_decision "$span_state" "$span_task" "$key" && continue
         [ -n "$events" ] && events="${events} ; "
         events="${events}${line}"
         if [ "$verb" = needs-decision ]; then

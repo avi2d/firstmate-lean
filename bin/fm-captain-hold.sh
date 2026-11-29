@@ -62,7 +62,8 @@ directory the way bin/fm-backlog-transition-lib.sh does.
 
 Usage:
   fm-captain-hold.sh hold <task-id> --reason <reason> \
-    [--title <title>] [--repo <repo>] [--origin <origin-id>] [--until YYYY-MM-DD]
+    [--title <title>] [--repo <repo>] [--origin <origin-id>] \
+    [--until YYYY-MM-DD] [--decision-key <worker-status-key>]
   fm-captain-hold.sh answer <task-id> --decision-file <path> [--release]
   fm-captain-hold.sh answers [<legacy-origin> | --any-origin] --source <provenance>   (keyed answers on stdin)
   fm-captain-hold.sh reconcile-requests --source-id <source-id> --source <provenance>   (task ids on stdin)
@@ -1152,9 +1153,81 @@ verify_entry_durable() {  # <origin-or-empty> <entry>; prints "<id> <how> <origi
   printf '%s %s %s\n' "$id" "$how" "$origin_state"
 }
 
+keyless_worker_decision() {
+  local file=$1 line latest='' kind
+  while IFS= read -r line || [ -n "$line" ]; do
+    kind=$(status_line_verb "$line")
+    case "$kind" in blocked|needs-decision) ;; *) continue ;; esac
+    [ "$(_fm_decision_key "$line")" = default ] || continue
+    latest=$line
+  done < "$file"
+  [ -n "$latest" ] && [ -z "$(_fm_decision_key "$latest" '')" ] \
+    && status_captain_wait_retirable "$(status_line_note "$latest")"
+}
+
+prepare_worker_wait() {
+  local id=$1 explicit_key=$2 file="$STATE/$1.status" key line row rest note
+  WAIT_KIND='' WAIT_KEY='' WAIT_DECISION='' WAIT_PAUSE='' WAIT_IDENT=''
+  if [ ! -f "$file" ] || [ -L "$file" ]; then
+    [ -z "$explicit_key" ] || fail "task $id has no worker status to bind"
+    return 0
+  fi
+  WAIT_IDENT=$(_fm_open_decisions_file_ident "$file") || fail "could not identify the worker status for $id"
+  key=${explicit_key:-$id}
+  row=$(status_captain_wait_decision "$file" "$key") || row=
+  if [ -n "$row" ]; then
+    rest=${row#*$'\t'}
+    note=${rest#*$'\t'}
+    note=${note#*$'\t'}
+    case "$rest" in
+      blocked$'\t'*) status_captain_wait_retirable "$note" || row='' ;;
+    esac
+  fi
+  line=$(status_declared_wait_line "$file")
+  if status_is_paused "$line" && [ "$(_fm_decision_key "$line" '')" = "$key" ] \
+    && status_captain_wait_retirable "$(status_line_note "$line")"; then
+    WAIT_PAUSE=$line
+  fi
+  if [ -n "$row$WAIT_PAUSE" ]; then
+    WAIT_KIND=bound WAIT_KEY=$key WAIT_DECISION=$row
+    return 0
+  fi
+  [ -z "$explicit_key" ] || fail "task $id has no matching open worker decision or captain wait with key $explicit_key"
+  if status_is_paused "$line" && status_captain_wait_retirable "$(status_line_note "$line")"; then
+    WAIT_KIND=unmatched
+    if [ -z "$(_fm_decision_key "$line" '')" ]; then
+      WAIT_PAUSE=$line
+    fi
+  fi
+  if [ -n "$(status_own_open_decisions_incremental "$file")" ]; then
+    WAIT_KIND=unmatched
+    row=$(status_captain_wait_decision "$file" default) || row=''
+    if [ -n "$row" ] && keyless_worker_decision "$file"; then
+      WAIT_KEY=default WAIT_DECISION="$row"
+    fi
+  fi
+}
+
+publish_worker_wait() {
+  local id=$1 show=$2 hold tmp receipt="$STATE/$1.captain-wait"
+  if [ -z "$WAIT_KIND" ]; then
+    rm -f -- "$receipt" "$receipt.reported"
+    return
+  fi
+  hold="$(body_hold_set_timestamp "$(show_field_value "$show" body)")#$(resolution_record_count "$(show_field "$show" body)")"
+  tmp=$(umask 077; mktemp "$STATE/.captain-wait.XXXXXX") || return 1
+  if ! printf '%s\n' "$WAIT_KIND" "$WAIT_IDENT" "$hold" "$WAIT_KEY" "$WAIT_DECISION" "$WAIT_PAUSE" > "$tmp" \
+    || ! mv -f -- "$tmp" "$receipt"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  rm -f -- "$receipt.reported"
+}
+
 command_hold() {
   local id=${1:-} title='' reason='' repo='' origin='' until='' show state existing_title body='' hold_kind hold_set
   local existing_hold_kind='' existing_held='' preserve_hold_set=0 stored_reason original_body='' hold_status=0
+  local decision_key='' preserve_wait=0 WAIT_KIND WAIT_KEY WAIT_DECISION WAIT_PAUSE WAIT_IDENT
   [ "$#" -ge 1 ] || { usage >&2; exit 2; }
   shift
   while [ "$#" -gt 0 ]; do
@@ -1164,6 +1237,11 @@ command_hold() {
       --repo) shift; repo=${1:-} ;;
       --origin) shift; origin=${1:-} ;;
       --until) shift; until=${1:-} ;;
+      --decision-key)
+        shift
+        decision_key=${1:-}
+        validate_slug decision-key "$decision_key"
+        ;;
       *) usage >&2; exit 2 ;;
     esac
     shift
@@ -1188,6 +1266,11 @@ command_hold() {
   esac
   acquire_task_control_lock "$id"
   require_tasks_axi
+  if [ -z "$decision_key" ] && status_captain_wait_load "$STATE" "$id"; then
+    preserve_wait=1
+  else
+    prepare_worker_wait "$id" "$decision_key"
+  fi
   if task_show "$id"; then
     show=$TASK_SHOW_OUTPUT
     state=$(show_field "$show" state)
@@ -1260,6 +1343,9 @@ command_hold() {
   if [ -n "$origin" ]; then
     write_hold_origin "$id" "$(show_field "$show" body)" "$origin" || exit $?
   fi
+  if [ "$preserve_wait" = 0 ]; then
+    publish_worker_wait "$id" "$show" || fail "captain hold recorded, but could not record the worker wait for $id"
+  fi
   printf '%s\n' "$id"
 }
 
@@ -1324,13 +1410,29 @@ apply_pending_retained_artifact() {  # <task-id>
   esac
 }
 
+resume_worker_wait() {
+  local id=$1 key
+  [ -f "$STATE/$id.meta" ] && [ ! -L "$STATE/$id.meta" ] || return 0
+  status_captain_wait_load "$STATE" "$id" 1 || return 0
+  [ "$FM_CAPTAIN_WAIT_KIND" = bound ] || return 0
+  key=$FM_CAPTAIN_WAIT_KEY
+  if ! status_captain_wait_records_decision "$STATE" "$id" "$key" \
+    && ! status_captain_wait_records_keyed_pause "$STATE" "$id" "$key"; then
+    return 0
+  fi
+  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_SEND_CAPTAIN_WAIT_RESUME=1 \
+    "$SCRIPT_DIR/fm-send.sh" "$id" --resolve-key "$key" -- "$DECISION_TEXT" >/dev/null
+}
+
 close_answered() {  # <task-id> <release-0-or-1>
   if [ "$2" = 1 ]; then
-    tasks_axi unhold "$1" >/dev/null
+    resume_worker_wait "$1" || return 1
+    tasks_axi unhold "$1" >/dev/null || return 1
   else
     apply_pending_retained_artifact "$1" || return 1
-    tasks_axi "done" "$1" "${RETAINED_CLOSE_ARGS[@]+"${RETAINED_CLOSE_ARGS[@]}"}" >/dev/null
+    tasks_axi "done" "$1" "${RETAINED_CLOSE_ARGS[@]+"${RETAINED_CLOSE_ARGS[@]}"}" >/dev/null || return 1
   fi
+  rm -f -- "$STATE/$1.captain-wait" "$STATE/$1.captain-wait.reported"
 }
 
 remove_interrupted_answer_stamp() {  # <task-id>
