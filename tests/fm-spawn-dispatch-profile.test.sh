@@ -631,6 +631,51 @@ test_recorded_dispatch_selection_refuses_conflicting_flags() {
   pass "a recorded dispatch selection refuses conflicting explicit launch flags"
 }
 
+test_ready_handoff_uses_one_slot_without_starting_the_next_task() {
+  local rec out status first=ready-first-z1 next=ready-next-z2
+  rec=$(make_spawn_case ready-one-slot pi "$first" "$next")
+  read_case_record "$rec"
+  fm_test_tasks_toml "$HOME_DIR/.tasks.toml"
+  printf 'project 1\n' > "$HOME_DIR/config/project-capacity"
+  tasks-axi add "$first" "First authorized task" --repo project --priority 1 --file "$HOME_DIR/data/backlog.md" >/dev/null || fail "could not queue first"
+  tasks-axi add "$next" "Next authorized task" --repo project --priority 2 --file "$HOME_DIR/data/backlog.md" >/dev/null || fail "could not queue next"
+  printf '1\t1\theartbeat\tprimary\theartbeat: review fleet\n' > "$HOME_DIR/state/.wake-queue"
+  out=$(FM_HOME="$HOME_DIR" FM_MAC_LOAD_MOCK_5MIN=1 "$ROOT/bin/fm-wake-drain.sh" 2>"$CASE_DIR/drain.err") || fail "$(cat "$CASE_DIR/drain.err")"
+  assert_contains "$out" "READY QUEUE: $first: queued-with-capacity" "the first authorized task did not get the slot"
+
+  out=$(FM_MAC_LOAD_MOCK_5MIN=1 run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$first" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
+  status=$?
+  expect_code 0 "$status" "guarded spawn must admit the first task: $out"
+  assert_contains "$out" "spawned $first" "guarded spawn did not launch the offered task"
+  assert_contains "$(tasks-axi show "$first" --file "$HOME_DIR/data/backlog.md")" "state: in_flight" "spawn did not consume the ready row"
+  assert_absent "$HOME_DIR/state/$next.meta" "dispatch created a second worker for one slot"
+
+  out=$(FM_HOME="$HOME_DIR" FM_MAC_LOAD_MOCK_5MIN=1 "$ROOT/bin/fm-wake-drain.sh" 2>"$CASE_DIR/drain.err") || fail "$(cat "$CASE_DIR/drain.err")"
+  assert_not_contains "$out" "READY QUEUE: $first:" "heartbeat offered a duplicate launch on replay"
+  assert_contains "$out" "READY QUEUE: $next: capacity-full" "the next item did not stay queued at capacity"
+  pass "the first ready task consumes one slot and leaves the next queued"
+}
+
+test_ready_handoff_does_not_launch_after_a_dependency_reopens() {
+  local rec out status id=ready-stale-z1 blocker=ready-blocker-z2
+  rec=$(make_spawn_case ready-dependency pi "$id")
+  read_case_record "$rec"
+  fm_test_tasks_toml "$HOME_DIR/.tasks.toml"
+  tasks-axi add "$id" "Authorized task" --repo project --priority 1 --file "$HOME_DIR/data/backlog.md" >/dev/null || fail "could not queue task"
+  tasks-axi add "$blocker" "Reopened prerequisite" --repo project --priority 2 --file "$HOME_DIR/data/backlog.md" >/dev/null || fail "could not queue prerequisite"
+  out=$(FM_HOME="$HOME_DIR" FM_MAC_LOAD_MOCK_5MIN=1 "$ROOT/bin/fm-ready-capacity.sh" --disposition) || fail "$out"
+  assert_contains "$out" "READY QUEUE: $id: queued-with-capacity" "the stale case was never offered"
+  tasks-axi block "$id" --by "$blocker" --file "$HOME_DIR/data/backlog.md" >/dev/null || fail "could not reopen dependency"
+
+  out=$(FM_MAC_LOAD_MOCK_5MIN=1 run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
+  status=$?
+  expect_code 1 "$status" "a stale ready offer must not outlive a dependency"
+  assert_contains "$out" "dependency-stale (blocked by $blocker)" "spawn failed without naming the prerequisite"
+  assert_absent "$HOME_DIR/state/$id.meta" "a stale offer published a worker"
+  [ ! -s "$LAUNCH_LOG" ] || fail "a stale offer started a worker"
+  pass "spawn refuses a ready handoff when the live dependency has changed"
+}
+
 test_recorded_dispatch_selection_allows_matching_flags() {
   local rec id out status
   id=profile-selected-match-z13
@@ -1697,6 +1742,8 @@ test_active_dispatch_profile_requires_explicit_harness_for_ship
 test_active_dispatch_profile_requires_explicit_harness_for_scout
 test_active_dispatch_profile_allows_explicit_harness
 test_recorded_dispatch_selection_refuses_conflicting_flags
+test_ready_handoff_uses_one_slot_without_starting_the_next_task
+test_ready_handoff_does_not_launch_after_a_dependency_reopens
 test_recorded_dispatch_selection_allows_matching_flags
 test_recorded_dispatch_selection_allows_recorded_override
 test_recorded_dispatch_selection_leaves_unset_effort_unbound

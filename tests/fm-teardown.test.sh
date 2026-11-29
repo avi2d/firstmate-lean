@@ -810,18 +810,18 @@ test_teardown_closes_the_backlog_item_itself() {
   printf '%s\n' 'pr=https://github.com/example/repo/pull/7' >> "$case_dir/state/task-x1.meta"
   add_gh_pr_merged_for_head "$case_dir" "$(git -C "$case_dir/wt" rev-parse HEAD)"
   seed_backlog_in_flight "$case_dir"
+  tasks-axi add task-x2 "Follow up after task-x1" --repo project --priority 1 --file "$case_dir/data/backlog.md" >/dev/null || fail "could not queue follow-up"
+  tasks-axi block task-x2 --by task-x1 --file "$case_dir/data/backlog.md" >/dev/null || fail "could not set follow-up dependency"
 
-  out=$(run_teardown "$case_dir") || fail "teardown failed with a real backlog"
+  out=$(FM_MAC_LOAD_MOCK_5MIN=1 run_teardown "$case_dir") || fail "teardown failed with a real backlog"
   [ "$(backlog_row_state "$case_dir")" = "done" ] \
     || fail "teardown returned success while its backlog item was still open: $(backlog_row_state "$case_dir")"
   assert_grep 'https://github.com/example/repo/pull/7' "$case_dir/data/backlog.md" \
     "closed backlog item did not record the task's PR"
   assert_absent "$case_dir/state/task-x1.backlog-close" \
     "a landed close left its pending-close record behind"
-  printf '%s\n' "$out" | grep -F 'bin/fm-tasks-axi.sh ready' >/dev/null \
-    || fail "teardown dropped the dependency-cleared follow-up: $out"
-  printf '%s\n' "$out" | grep -F 'check date gates' >/dev/null \
-    || fail "teardown did not preserve date-gate check: $out"
+  assert_contains "$out" 'READY QUEUE: task-x2: queued-with-capacity' "teardown omitted the follow-up its close just unblocked"
+  assert_contains "$out" 'date gates' "teardown did not preserve the date-gate check"
   printf '%s\n' "$out" | grep -F 'Run tasks-axi done' >/dev/null \
     && fail "teardown still asked a later turn to close the item it already closed: $out"
   pass "teardown closes its own backlog item before reporting success"

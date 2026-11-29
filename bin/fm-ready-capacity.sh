@@ -1,27 +1,5 @@
 #!/usr/bin/env bash
-# fm-ready-capacity.sh - print the ready backlog items this machine can start now.
-#
-# Read-only: lists waiting work with room to run, reusing the spawn gate's own
-# admission code, so a quiet fleet with a non-empty ready queue wakes its
-# supervisor once instead of sitting idle until the next teardown. The watcher
-# calls this on its absorbed-heartbeat path; the supervisor still decides and
-# dispatches, and bin/fm-spawn.sh re-validates every gate at dispatch.
-#
-# Output: one task id per line, in ready order, for every ready item the spawn
-# gates admit: the machine-wide load gates pass, and the item's project is
-# under its declared per-project capacity, declares none, or is a secondmate,
-# which never holds a worker place. A project the ready row names but no
-# resolvable clone or holder record pins down counts no holders: no record
-# names that project's path, so nothing provable holds a place.
-# An empty report with status 0 means nothing dispatchable right now (no ready
-# items, or the gates refuse them all, exactly as a dispatch attempt would).
-# Status 2 with no report means the ready list itself could not be read, so
-# the caller keeps its fired-set marker rather than mistaking an unreadable
-# backlog for an empty one.
-#
-# Requires bin/fm-wake-lib.sh (root home, local homes, project lock path) and
-# bin/fm-backend.sh (fm_meta_get) to be sourced first - the same owners
-# bin/fm-project-capacity-lib.sh names. No side effects on source.
+# Usage: fm-ready-capacity.sh [--disposition]
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,6 +7,7 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
+DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 PROJECTS="${FM_PROJECTS_OVERRIDE:-$FM_HOME/projects}"
 
 # shellcheck source=bin/fm-wake-lib.sh
@@ -42,113 +21,182 @@ PROJECTS="${FM_PROJECTS_OVERRIDE:-$FM_HOME/projects}"
 # shellcheck source=bin/fm-mac-load-lib.sh
 . "$SCRIPT_DIR/fm-mac-load-lib.sh"
 
-no_room() { exit 0; }
+disposition=false
+case "${1:-}" in
+  '') ;;
+  --disposition) disposition=true ;;
+  -h|--help)
+    printf '%s\n' 'Usage: fm-ready-capacity.sh [--disposition]' \
+      'Default: list ready IDs admitted by local capacity or routed to execution-host checks.' \
+      '--disposition: show one handoff or blocker for the ready queue without starting work.' \
+      'Exit 2 means the ready queue could not be read.'
+    exit 0 ;;
+  *) printf 'Usage: fm-ready-capacity.sh [--disposition]\n' >&2; exit 2 ;;
+esac
 
 unreadable() {
   printf 'fm-ready-capacity: %s\n' "$*" >&2
   exit 2
 }
 
-ready_out=$("$SCRIPT_DIR/fm-tasks-axi.sh" ready 2>/dev/null) \
-  || unreadable "the ready queue could not be read"
-
-# Parse the ready[N]{columns}: rows beneath it, one id per row. Column order
-# comes from the header, so a reordered listing still resolves; only fields
-# past the last needed one may hold commas (the trailing title).
-ready_ids=$(printf '%s\n' "$ready_out" | LC_ALL=C awk '
-  /^ready\[[0-9]+\]\{/ {
-    header = $0
-    sub(/^ready\[[0-9]+\]\{/, "", header)
-    sub(/\}:[[:space:]]*$/, "", header)
-    n = split(header, cols, ",")
-    for (i = 1; i <= n; i++) {
-      if (cols[i] == "id") id_col = i
-      else if (cols[i] == "kind") kind_col = i
-      else if (cols[i] == "repo") repo_col = i
+read_ready() {
+  local ready_out
+  ready_out=$("$SCRIPT_DIR/fm-tasks-axi.sh" ready "$@" 2>/dev/null) || return 2
+  printf '%s\n' "$ready_out" | LC_ALL=C awk '
+    /^ready\[[0-9]+\]\{/ {
+      header = $0
+      sub(/^ready\[[0-9]+\]\{/, "", header)
+      sub(/\}:[[:space:]]*$/, "", header)
+      n = split(header, cols, ",")
+      for (i = 1; i <= n; i++) {
+        if (cols[i] == "id") id_col = i
+        else if (cols[i] == "repo") repo_col = i
+      }
+      if (id_col == "" || repo_col == "") exit 1
+      rows = 1
+      next
     }
-    if (id_col == "" || repo_col == "") exit 1
-    rows = 1
-    next
-  }
-  rows && /^[[:space:]]/ {
-    sub(/^[[:space:]]+/, "")
-    # The row fields before the trailing title hold no commas.
-    m = split($0, f, ",")
-    if (m < repo_col) next
-    kind = (kind_col == "" ? "task" : f[kind_col])
-    print f[id_col] "\t" kind "\t" f[repo_col]
-    next
-  }
-  { rows = 0 }
-') || unreadable "the ready listing could not be parsed"
-[ -n "$ready_ids" ] || no_room
+    rows && /^[[:space:]]/ {
+      sub(/^[[:space:]]+/, "")
+      m = split($0, fields, ",")
+      if (m >= id_col && m >= repo_col) print fields[id_col] "\t" fields[repo_col]
+      next
+    }
+    { rows = 0 }
+  '
+}
 
-# The spawn gate's own machine-wide admission, in its order: an unreadable
-# declaration, an unreadable load average, or unreadable task records refuse
-# a fresh start rather than guessing, so each refuses here too.
-CAPACITY_CONFIG=$(fm_project_capacity_config_dir "$FM_HOME" "$CONFIG") \
-  || no_room
-if fm_mac_load_gate_active; then
-  fm_mac_load_config "$CAPACITY_CONFIG" || no_room
-  LOADAVG=$(fm_mac_loadavg_5min) || no_room
-  fm_mac_load_high "$LOADAVG" && no_room
-  fm_mac_heavy_count "$STATE" "" || no_room
-  [ "$FM_MAC_HEAVY_COUNT" -lt "$FM_MAC_HEAVY_LIMIT" ] || no_room
-fi
-if fm_linux_load_gate_active "$CAPACITY_CONFIG"; then
-  fm_linux_load_config "$CAPACITY_CONFIG" || no_room
-  LOADAVG=$(fm_mac_loadavg_5min) || no_room
-  fm_linux_load_high "$LOADAVG" && no_room
-  fm_linux_heavy_count "$STATE" "" "$CAPACITY_CONFIG" || no_room
-  [ "$FM_LINUX_HEAVY_COUNT" -lt "$FM_LINUX_HEAVY_LIMIT" ] || no_room
-fi
+capacity_detail=
+local_capacity_checked=false
+local_capacity_blocker=
 
-# One admission verdict per distinct project, mirroring bin/fm-spawn.sh: the
-# declaration is matched by directory name, holders by shared project lock.
-# Secondmates never hold a worker place and skip this gate as they do there.
-repo_admits() {  # <repo>; 0 when a fresh worker for it fits
-  local repo=$1 name dir lock candidate holder project base
-  case "$repo" in
-    */*) name=${repo##*/} ;;
-    *) name=$repo ;;
-  esac
+machine_admits() {
+  CAPACITY_CONFIG=$(fm_project_capacity_config_dir "$FM_HOME" "$CONFIG") || return 1
+  if fm_mac_load_gate_active; then
+    fm_mac_load_config "$CAPACITY_CONFIG" || return 1
+    LOADAVG=$(fm_mac_loadavg_5min) || return 1
+    if fm_mac_load_high "$LOADAVG"; then
+      capacity_detail="host load gate is full (load $LOADAVG)"
+      return 1
+    fi
+    fm_mac_heavy_count "$STATE" "" || return 1
+    if [ "$FM_MAC_HEAVY_COUNT" -ge "$FM_MAC_HEAVY_LIMIT" ]; then
+      capacity_detail="host worker limit is full ($FM_MAC_HEAVY_COUNT/$FM_MAC_HEAVY_LIMIT)"
+      return 1
+    fi
+  fi
+  if fm_linux_load_gate_active "$CAPACITY_CONFIG"; then
+    fm_linux_load_config "$CAPACITY_CONFIG" || return 1
+    LOADAVG=$(fm_mac_loadavg_5min) || return 1
+    if fm_linux_load_high "$LOADAVG"; then
+      capacity_detail="host load gate is full (load $LOADAVG)"
+      return 1
+    fi
+    fm_linux_heavy_count "$STATE" "" "$CAPACITY_CONFIG" || return 1
+    if [ "$FM_LINUX_HEAVY_COUNT" -ge "$FM_LINUX_HEAVY_LIMIT" ]; then
+      capacity_detail="host worker limit is full ($FM_LINUX_HEAVY_COUNT/$FM_LINUX_HEAVY_LIMIT)"
+      return 1
+    fi
+  fi
+}
+
+local_host_admits() {
+  if [ "$local_capacity_checked" = false ]; then
+    local_capacity_checked=true
+    if ! machine_admits; then
+      local_capacity_blocker=${capacity_detail:-cannot verify local host capacity}
+    fi
+  fi
+  capacity_detail=$local_capacity_blocker
+  [ -z "$capacity_detail" ]
+}
+
+repo_admits() {
+  local name=$1 dir='' lock candidate holder project
   fm_project_capacity_lookup "$CAPACITY_CONFIG" "$name" || return 1
   [ -n "$FM_PROJECT_CAPACITY" ] || return 0
-  dir=
   candidate="$PROJECTS/$name"
-  [ -d "$candidate" ] && dir=$candidate
+  [ ! -d "$candidate" ] || dir=$candidate
   if [ -z "$dir" ]; then
     for holder in "$STATE"/*.meta; do
       [ -f "$holder" ] && [ ! -L "$holder" ] || continue
       project=$(fm_meta_get "$holder" project)
-      [ -n "$project" ] || continue
-      base=${project##*/}
-      [ "$base" = "$name" ] && [ -d "$project" ] && { dir=$project; break; }
+      [ -n "$project" ] && [ "${project##*/}" = "$name" ] && [ -d "$project" ] || continue
+      dir=$project
+      break
     done
   fi
   [ -n "$dir" ] || return 0
   lock=$(fm_treehouse_project_lock_path "$dir") || return 1
   fm_project_capacity_occupants "$lock" "$dir" "$STATE" "" || return 1
-  [ "$FM_PROJECT_CAPACITY_OCCUPANTS" -lt "$FM_PROJECT_CAPACITY" ]
+  if [ "$FM_PROJECT_CAPACITY_OCCUPANTS" -ge "$FM_PROJECT_CAPACITY" ]; then
+    capacity_detail="project $name is full ($FM_PROJECT_CAPACITY_OCCUPANTS/$FM_PROJECT_CAPACITY)"
+    return 1
+  fi
 }
 
+dispatch_handoff() {
+  if [ "${FM_SUPERVISION_ACTOR:-main}" = branch ]; then
+    printf 'READY QUEUE: %s: %s. Main owns guarded dispatch on the existing ready-capacity wake.\n' "$1" "$2"
+    return
+  fi
+  printf 'READY QUEUE: %s: %s. Check authorization, date gates, and any existing run before normal guarded dispatch. If it cannot start, record the exact reason. On auth refusal, report the required login without switching backends. Do not open a new approval request for an existing wait.\n' "$1" "$2"
+}
+
+[ "$disposition" = false ] || [ -d "$DATA" ] || exit 0
+ready_ids=$(read_ready) || unreadable "the ready queue could not be read"
+if [ -z "$ready_ids" ]; then
+  if [ "$disposition" = true ]; then
+    unprioritized=$(read_ready --missing-priority) || unreadable "queued work without priority could not be read"
+    IFS=$'\t' read -r id _ <<< "$unprioritized"
+    if [ -n "$id" ]; then
+      printf 'READY QUEUE: %s: no-priority. Leave it queued until it has a priority (0-4).\n' "$id"
+    fi
+  fi
+  exit 0
+fi
+
 admitted_repos=
-while IFS="$(printf '\t')" read -r id kind repo; do
-  [ -n "$id" ] || continue
-  case "$admitted_repos" in
-    *"|$repo=1|"*) admit=1 ;;
-    *"|$repo=0|"*) admit=0 ;;
-    *)
-      if repo_admits "$repo"; then
-        admit=1
-      else
-        admit=0
-      fi
-      admitted_repos="$admitted_repos|$repo=$admit|"
-      ;;
-  esac
-  [ "$admit" = 1 ] && printf '%s\n' "$id"
-done <<EOF
-$ready_ids
-EOF
+refused_repos=
+while IFS=$'\t' read -r id repo; do
+  case "$id" in ''|.*|*[!A-Za-z0-9._-]*) unreadable "invalid ready task id" ;; esac
+  if [ -e "$STATE/$id.meta" ] || [ -L "$STATE/$id.meta" ] ||
+    [ -e "$STATE/$id.backlog-close" ] || [ -L "$STATE/$id.backlog-close" ]; then
+    if [ "$disposition" = true ]; then
+      printf 'READY QUEUE: %s: existing-task-record. Check the recorded task or pending close. Do not start another worker or open a new approval request.\n' "$id"
+      exit 0
+    fi
+    continue
+  fi
+  case "$admitted_repos" in *"|$repo|"*) printf '%s\n' "$id"; continue ;; esac
+  case "$refused_repos" in *"|$repo|"*) continue ;; esac
+  project=${repo##*/}
+  [ -n "$project" ] && [ "$project" != '"'"-"'"' ] && [ "$project" != - ] || project=${id%-*}
+  if ! route=$("$SCRIPT_DIR/fm-project-mode.sh" --placement "$project" 2>/dev/null); then
+    if [ "$disposition" = true ]; then
+      printf 'READY QUEUE: %s: route-unavailable. Check the registered execution host for %s.\n' "$id" "$project"
+      exit 0
+    fi
+  elif [ -n "$route" ]; then
+    if [ "$disposition" = true ]; then
+      dispatch_handoff "$id" "route-preflight ($route)"
+      exit 0
+    fi
+    admitted_repos="$admitted_repos|$repo|"
+    printf '%s\n' "$id"
+    continue
+  elif local_host_admits && repo_admits "$project"; then
+    if [ "$disposition" = true ]; then
+      dispatch_handoff "$id" queued-with-capacity
+      exit 0
+    fi
+    admitted_repos="$admitted_repos|$repo|"
+    printf '%s\n' "$id"
+    continue
+  elif [ "$disposition" = true ]; then
+    printf 'READY QUEUE: %s: %s. Leave it queued.\n' "$id" "${capacity_detail:+capacity-full: }${capacity_detail:-cannot verify capacity for $project}"
+    exit 0
+  fi
+  refused_repos="$refused_repos|$repo|"
+done <<< "$ready_ids"
 exit 0
