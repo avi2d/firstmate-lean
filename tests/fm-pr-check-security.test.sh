@@ -30,14 +30,22 @@ REAL_CHMOD=$(command -v chmod)
 # depending on the host keeping jq in one of those four directories.
 REAL_JQ=$(command -v jq) || fail "these tests read glab's JSON with the real jq, which was not found"
 
-ack_watcher_cycle() {  # <state>
-  local state=$1 err sequence generation
+ack_watcher_cycle() {
+  local state=$1 task=${2-} merged_url=${3-} err sequence generation merged_seq
   err="$state/.test-wake-drain.err"
   FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-wake-drain.sh" >/dev/null 2> "$err" || return 1
   sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")
   generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
   rm -f "$err"
   [ -n "$sequence" ] && [ -n "$generation" ] || return 1
+  if [ -n "$merged_url" ]; then
+    merged_seq=$(awk -F '\t' -v key="merged-$task-$merged_url" '
+      $3 == "check" && $4 == key { seq = $2; count++ }
+      END { if (count != 1) exit 1; print seq }
+    ' "$state/.wake-queue") || return 1
+    FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-wake-drain.sh" --disposition "$merged_seq" \
+      --recovery-generation "$generation" already-handled "report:The pull request merged: $merged_url" || return 1
+  fi
   FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-wake-drain.sh" --ack-through "$sequence" \
     --recovery-generation "$generation"
 }
@@ -1116,7 +1124,8 @@ test_valid_recording_and_merge_derivation() {
   # record before the watcher cycle below, which is what still retires the poll.
   assert_grep 'https://github.com/my-org/repo_name.with-dots/pull/37' "$dir/home/state/.wake-queue" \
     "a merge this home performed left no durable outcome"
-  ack_watcher_cycle "$dir/home/state" || fail "merge outcome acknowledgement failed"
+  ack_watcher_cycle "$dir/home/state" task-a https://github.com/my-org/repo_name.with-dots/pull/37 \
+    || fail "merge outcome acknowledgement failed"
   # With the merge already reported, the poll's own detection is a duplicate the
   # watcher absorbs, so this cycle needs its own reason to end.
   add_stop_custom_check "$dir"
@@ -2841,7 +2850,8 @@ test_merged_poll_retires_once() {
   [ "$rc" -eq 0 ] || fail "merged retirement watcher failed: $(cat "$dir/watch-1.err")"
   first=$(cat "$dir/watch-1.out")
   case "$first" in check:*task-a.check.sh:*merged) ;; *) fail "first merged notification was not preserved: $first" ;; esac
-  ack_watcher_cycle "$state" || fail "first merged notification handling acknowledgement failed"
+  ack_watcher_cycle "$state" task-a https://github.com/o/r/pull/1 \
+    || fail "first merged notification handling acknowledgement failed"
   assert_poll_absent "$state" task-a
   [ "$(cat "$state/task-a.meta")" = "$meta_before" ] || fail "merged retirement changed canonical metadata"
 
@@ -2882,7 +2892,8 @@ test_merged_poll_reregistration_after_notification_is_absorbed() {
   [ "$rc" -eq 0 ] || fail "first merged watcher cycle failed: $(cat "$dir/watch-1.err")"
   first=$(cat "$dir/watch-1.out")
   case "$first" in check:*task-a.check.sh:*merged) ;; *) fail "first merge confirmation was not delivered: $first" ;; esac
-  ack_watcher_cycle "$state" || fail "first merge confirmation acknowledgement failed"
+  ack_watcher_cycle "$state" task-a https://github.com/o/r/pull/1 \
+    || fail "first merge confirmation acknowledgement failed"
   assert_poll_absent "$state" task-a
   [ -f "$state/task-a.pr-poll-merge-notified" ] || fail "the merge-notified marker was not recorded"
 
@@ -2925,7 +2936,8 @@ test_different_merged_pr_for_same_task_is_not_absorbed() {
     check:*task-a.check.sh:*merged) ;;
     *) fail "first PR merge confirmation was not delivered: $(cat "$dir/watch-1.out")" ;;
   esac
-  ack_watcher_cycle "$state" || fail "first PR merge confirmation acknowledgement failed"
+  ack_watcher_cycle "$state" task-a https://github.com/o/r/pull/1 \
+    || fail "first PR merge confirmation acknowledgement failed"
   assert_poll_absent "$state" task-a
 
   write_poll_meta "$state" task-a https://github.com/o/r/pull/2
@@ -3444,7 +3456,7 @@ SH
     || fail "replacement: original poll retirement deleted the replacement authority"
   grep -qxF "pr=$url_b" "$state/task-a.meta" \
     || fail "replacement: replacement poll was not armed"
-  ack_watcher_cycle "$state" || fail "replacement: could not acknowledge the original wake"
+  ack_watcher_cycle "$state" task-a "$url_a" || fail "replacement: could not acknowledge the original wake"
   rm -f "$dir/fakebin/mv" "$state/.last-check"
   run_merged_poll_cycle "$dir"
   awk -F'\t' -v expected="check: merge landed: task-a $url_b" \
