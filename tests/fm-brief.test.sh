@@ -1267,6 +1267,33 @@ test_no_local_tests_skips_test_step_instead_of_running_suites() {
   pass "fm-brief: config/no-local-tests forbids the repository's tests, keeps throwaway checks, and skips the pipeline test step"
 }
 
+test_brief_does_not_repeat_local_tests_or_ci_proof() {
+  local home="$TMP_ROOT/deduplicate-tests" brief
+  mkdir -p "$home/config"
+  : > "$home/config/no-local-tests"
+  cat > "$home/config/brief-include.md" <<'EOF'
+# Local tests
+Build, lint, and typecheck commands may still run.
+Keep the proof visible.
+
+```markdown
+# Local tests
+Build, lint, and typecheck commands may still run.
+```
+EOF
+  scaffold_local_tests_variants "$home"
+  for brief in "$home/data/"*/brief.md; do
+    [ "$(grep -cFx '# Local tests' "$brief")" -eq 2 ] \
+      || fail "$brief did not keep one Local tests heading and its fenced example"
+    [ "$(grep -cFx 'Build, lint, and typecheck commands may still run.' "$brief")" -eq 2 ] \
+      || fail "$brief repeated the local tests rule outside its fenced example"
+    [ "$(grep -cF 'CI on the branch or pull request is proof in the real place.' "$brief")" -eq 1 ] \
+      || fail "$brief repeated the CI proof paragraph"
+    assert_grep 'Keep the proof visible.' "$brief" "deduplication dropped a distinct home rule"
+  done
+  pass "fm-brief: a stale include cannot repeat the Local tests section or CI proof"
+}
+
 test_no_local_tests_rejects_a_brief_that_drops_the_throwaway_check_allowance() {
   local home id brief
   home="$TMP_ROOT/no-local-tests-throwaway"
@@ -1862,6 +1889,7 @@ test_inbox_listing_command_is_safe_on_empty_inbox
 test_workers_wait_without_spending_turns
 test_wait_no_turns_absent_keeps_the_previous_brief
 test_no_local_tests_skips_test_step_instead_of_running_suites
+test_brief_does_not_repeat_local_tests_or_ci_proof
 test_no_local_tests_rejects_a_brief_that_drops_the_throwaway_check_allowance
 test_no_local_tests_rejects_a_brief_that_allows_a_package_json_test_script
 test_absent_no_local_tests_keeps_the_test_step_running

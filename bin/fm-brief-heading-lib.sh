@@ -12,14 +12,15 @@
 # the next unfenced heading at the same or a higher level; present mode reports
 # whether the heading exists.
 fm_brief_heading_parse() {  # <file|-> <heading> <body|present>
-  local file=$1 heading=$2 mode=$3 input=$1
+  local file=$1 heading=$2 mode=$3 input=$1 lines=${4:-}
   if [ "$file" = - ]; then
     input=/dev/stdin
   else
     [ -f "$file" ] || { [ "$mode" = body ]; return; }
   fi
-  awk -v heading="$heading" -v mode="$mode" '
+  FM_BRIEF_OMIT_LINES="$lines" awk -v heading="$heading" -v mode="$mode" '
     BEGIN {
+      if (mode == "omit-lines") split(ENVIRON["FM_BRIEF_OMIT_LINES"], omit_lines, "\n")
       target_level = 0
       while (substr(heading, target_level + 1, 1) == "#") target_level++
     }
@@ -50,6 +51,15 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present>
         }
       }
 
+      if (mode == "omit-lines") {
+        keep = 1
+        if (!is_fence && !was_fenced && line != "")
+          for (n in omit_lines)
+            if (line == omit_lines[n]) { keep = 0; break }
+        if (keep) print line
+        next
+      }
+
       if (!found && !was_fenced && line == heading) {
         found = 1
         if (mode == "present") next
@@ -71,6 +81,10 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present>
       if (mode == "present" && !found) exit 1
     }
   ' "$input"
+}
+
+fm_brief_omit_lines() {
+  fm_brief_heading_parse "$1" '' omit-lines "$2"
 }
 
 fm_brief_heading_body() {  # <file> <heading>

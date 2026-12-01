@@ -144,17 +144,6 @@
 # Scaffolds carry no role scope: fm-spawn.sh supplies fm_brief_worker_role from
 # fm-dod-lib.sh to every ship/scout launch brief, so this file never becomes a
 # second owner of a contract that must stay current across relaunches.
-# A home may carry standing worker instructions without editing this tracked
-# script: when config/brief-include.md exists under the active home, ship and
-# scout scaffolds append its text verbatim as their last section, "# Home brief
-# additions", which defers to every other section of the brief. It goes last
-# because the machine-read `# Task` heading resolves to its first match, so
-# appended text can never shadow it; a later scout promotion appends its ship
-# contract below it, which that position-free deference already covers. An
-# absent or blank file changes nothing; a present path that is not a readable
-# regular file, or text carrying its own "Delivery contract: mode=" line (which
-# a later scout promotion could not outrank), stops the scaffold before
-# anything is written. Secondmate charters never take it.
 # Refuses to overwrite an existing brief.
 set -eu
 
@@ -445,16 +434,17 @@ BRIEF_INCLUDE_BODY=
     echo "error: $BRIEF_INCLUDE_FILE must not carry a 'Delivery contract: mode=' line; the delivery mode is a per-task --mode decision" >&2
     exit 1
   fi
-  [ -n "$(printf '%s' "$BRIEF_INCLUDE_BODY" | tr -d '[:space:]')" ] || BRIEF_INCLUDE_BODY=
 fi
 
-# Append the include as the last section of a ship or scout scaffold.
 append_brief_include() {
+  local body
   [ -n "$BRIEF_INCLUDE_BODY" ] || return 0
+  body=$(fm_brief_omit_lines - "$LOCAL_TESTS_BLOCK"$'\n'"$CI_PROOF"$'\n- '"$CI_PROOF" <<< "$BRIEF_INCLUDE_BODY") || return 1
+  [ -n "${body//[[:space:]]/}" ] || return 0
   printf '\n%s\n%s\n%s\n' \
     '# Home brief additions' \
     "These are this home's standing additions; every other section of this brief takes precedence over anything here that conflicts." \
-    "$BRIEF_INCLUDE_BODY" >> "$BRIEF"
+    "$body" >> "$BRIEF"
 }
 
 REMOTE_MARKER=
@@ -640,12 +630,16 @@ if [ "$REMOTE" -eq 1 ]; then
 else
   MACHINE_LINE='the local machine of the firstmate home that launched you.'
 fi
-IFS= read -r -d '' MACHINE_PROOF_RULES <<'EOF' || true
+IFS= read -r -d '' CI_PROOF <<'EOF' || true
+CI on the branch or pull request is proof in the real place. If the project's CI does not start on pull requests, dispatch it on the branch and name the run id, unless its instructions restrict CI to main. For a main-only project, run lint and typecheck locally, report the PR without waiting for CI, and identify the main run that will test it after merge.
+EOF
+CI_PROOF=${CI_PROOF%$'\n'}
+IFS= read -r -d '' MACHINE_PROOF_RULES <<EOF || true
 - Live behavior is proven on the machine it runs on: a change to a machine's own behavior (a test runner, a shell, an OS-specific path) is proven on that machine before merge, because a run elsewhere does not count.
 - To preview a site, serve it on a local port and inspect it there; never depend on a login-gated deployment.
 - You may run a throwaway script or command under your task's scratch directory to exercise the change; do not run the repository's own tests on this machine (see Local tests).
-- CI on the branch or pull request is proof in the real place. If the project's CI does not start on pull requests, dispatch it on the branch and name the run id, unless its instructions restrict CI to main. For a main-only project, run lint and typecheck locally, report the PR without waiting for CI, and identify the main run that will test it after merge.
-- Never start CI by hand on a head that a pull-request run already tests: no `gh workflow run` and no `gh run rerun` for it. When a run fails on something your change did not touch, such as a flaky test or a runner fault, append `blocked:` with the run URL and the failing check instead of rerunning it.
+- $CI_PROOF
+- Never start CI by hand on a head that a pull-request run already tests: no \`gh workflow run\` and no \`gh run rerun\` for it. When a run fails on something your change did not touch, such as a flaky test or a runner fault, append \`blocked:\` with the run URL and the failing check instead of rerunning it.
 - Unfinished work is not a blocker: report what is left and keep working the rest.
 EOF
 MACHINE_PROOF_BLOCK="# Machine and proof
