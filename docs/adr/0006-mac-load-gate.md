@@ -20,4 +20,4 @@ Declare the limits in config/project-capacity as `@heavy-limit` and `@load-limit
 
 A relaunch obeys the same gate as a fresh spawn, and an unreadable state refuses rather than undercounts.
 The simulator helper works under the nono sandbox profile because it only shells to sysctl, xcrun, and a cache directory.
-Every ship and scout brief on this machine carries the helper path through config/brief-include.md.
+The ship and scout scaffold names the helper in the macOS `# Simulator` section when the home does not supply that section.

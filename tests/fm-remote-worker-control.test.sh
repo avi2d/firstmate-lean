@@ -133,14 +133,28 @@ assert_contains "$out" "lacks the Herdr isolation contract" "remote launch did n
 assert_absent "$HOME_DIR/data/scout-fenced/brief.md" "remote refusal wrote a host-local brief"
 pass "remote launch refuses a fenced lab heading rather than granting lab authority"
 mkdir -p "$TMP_ROOT/main/data"
-FM_HOME="$TMP_ROOT/main" "$ROOT/bin/fm-brief.sh" scout-e alpha --scout --herdr-lab >/dev/null
+cat > "$TMP_ROOT/fake-bin/uname" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "${BRIEF_TEST_OS:-Linux}"
+SH
+chmod +x "$TMP_ROOT/fake-bin/uname"
+PATH="$TMP_ROOT/fake-bin:$PATH" BRIEF_TEST_OS=Darwin FM_ROOT_OVERRIDE=/Users/example/firstmate FM_HOME="$TMP_ROOT/main" \
+  "$ROOT/bin/fm-brief.sh" scout-e alpha --scout --herdr-lab >/dev/null
 awk '$0 == "{TASK}" {print "Inspect the session."; next} $0 == "{FIRSTMATE_SPEC}" {print "Use the lab."; next} {print}' "$TMP_ROOT/main/data/scout-e/brief.md" > "$TMP_ROOT/lab-brief"
-FM_ROOT_OVERRIDE="$TMP_ROOT/main" FM_HOME="$HOME_DIR" bash "$FAKE_ROOT/bin/fm-remote-worker-control.sh" launch scout-e alpha scout - - fm/ - pi - - herdr < "$TMP_ROOT/lab-brief" >/dev/null || fail "lab brief launch failed"
+assert_grep '/Users/example/firstmate' "$TMP_ROOT/lab-brief" "source brief did not contain a parent path"
+assert_grep '# Simulator' "$TMP_ROOT/lab-brief" "source brief did not contain a Simulator section"
+PATH="$TMP_ROOT/fake-bin:$PATH" FM_ROOT_OVERRIDE=/Users/example/firstmate FM_HOME="$HOME_DIR" \
+  bash "$FAKE_ROOT/bin/fm-remote-worker-control.sh" launch scout-e alpha scout - - fm/ - pi - - herdr < "$TMP_ROOT/lab-brief" >/dev/null || fail "lab brief launch failed"
 assert_grep "This brief was explicitly scaffolded with \`--herdr-lab\`" "$HOME_DIR/data/scout-e/brief.md" "host scaffold dropped Herdr isolation"
 assert_grep "HERDR_LAB_HELPER='$FAKE_ROOT/bin/fm-herdr-lab.sh'" "$HOME_DIR/data/scout-e/brief.md" "host scaffold retained the parent Herdr helper path"
 assert_grep "LAB_HOME_HELPER='$FAKE_ROOT/bin/fm-lab-home.sh'" "$HOME_DIR/data/scout-e/brief.md" "host scaffold retained the parent lab home helper path"
 [ -x "$FAKE_ROOT/bin/fm-herdr-lab.sh" ] && [ -x "$FAKE_ROOT/bin/fm-lab-home.sh" ] || fail "execution host helpers are missing"
-pass "remote lab scaffold rejects parent helper paths in favor of execution host paths"
+assert_grep "$FAKE_ROOT/bin/fm-fleet-ledger.sh" "$HOME_DIR/data/scout-e/brief.md" "worker status used the parent code root"
+assert_grep "$HOME_DIR/projects/alpha" "$HOME_DIR/data/scout-e/brief.md" "brief did not name the execution host clone"
+assert_no_grep '/Users/' "$HOME_DIR/data/scout-e/brief.md" "Linux worker brief retained a Mac path"
+assert_no_grep '# Simulator' "$HOME_DIR/data/scout-e/brief.md" "Linux worker brief retained the Simulator section"
+rm "$TMP_ROOT/fake-bin/uname"
+pass "remote lab scaffold uses the execution host clone and paths instead of the parent Mac paths"
 FM_HOME="$TMP_ROOT/main" "$ROOT/bin/fm-brief.sh" ship-one alpha --mode direct-PR --forge forgejo >/dev/null
 awk '$0 == "{TASK}" {print "Implement the request."; next} $0 == "{FIRSTMATE_SPEC}" {print "Use the selected forge."; next} {print}' "$TMP_ROOT/main/data/ship-one/brief.md" > "$TMP_ROOT/ship-brief"
 FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" bash "$FAKE_ROOT/bin/fm-remote-worker-control.sh" launch ship-one alpha ship direct-PR off fm/ - pi - - herdr < "$TMP_ROOT/ship-brief" >/dev/null || fail "remote ship launch failed"

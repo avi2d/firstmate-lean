@@ -12,14 +12,15 @@
 # the next unfenced heading at the same or a higher level; present mode reports
 # whether the heading exists.
 fm_brief_heading_parse() {  # <file|-> <heading> <body|present>
-  local file=$1 heading=$2 mode=$3 input=$1
+  local file=$1 heading=$2 mode=$3 input=$1 lines=${4:-}
   if [ "$file" = - ]; then
     input=/dev/stdin
   else
     [ -f "$file" ] || { [ "$mode" = body ]; return; }
   fi
-  awk -v heading="$heading" -v mode="$mode" '
+  FM_BRIEF_OMIT_LINES="$lines" awk -v heading="$heading" -v mode="$mode" '
     BEGIN {
+      if (mode == "omit-lines") split(ENVIRON["FM_BRIEF_OMIT_LINES"], omit_lines, "\n")
       target_level = 0
       while (substr(heading, target_level + 1, 1) == "#") target_level++
     }
@@ -50,27 +51,49 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present>
         }
       }
 
-      if (!found && !was_fenced && line == heading) {
+      if (mode == "omit-lines") {
+        keep = 1
+        if (!is_fence && !was_fenced && line != "")
+          for (n in omit_lines)
+            if (line == omit_lines[n]) { keep = 0; break }
+        if (keep) print line
+        next
+      }
+
+      if (mode != "omit-section" && !found && !was_fenced && line == heading) {
         found = 1
         if (mode == "present") next
         grab = 1
         next
       }
-      if (mode == "present" || !grab) next
-      if (is_fence || was_fenced) {
-        print line
-        next
+      boundary = 0
+      if (!is_fence && !was_fenced) {
+        level = 0
+        while (substr(scan, level + 1, 1) == "#") level++
+        boundary = level > 0 && level <= target_level && substr(scan, level + 1, 1) ~ /^[[:space:]]?$/
       }
 
-      level = 0
-      while (substr(scan, level + 1, 1) == "#") level++
-      if (level > 0 && level <= target_level && substr(scan, level + 1, 1) ~ /^[[:space:]]?$/) exit
+      if (mode == "omit-section") {
+        if (boundary) omit_section = (line == heading)
+        if (!omit_section) print line
+        next
+      }
+      if (mode == "present" || !grab) next
+      if (boundary) exit
       print line
     }
     END {
       if (mode == "present" && !found) exit 1
     }
   ' "$input"
+}
+
+fm_brief_omit_section() {
+  fm_brief_heading_parse "$1" "$2" omit-section
+}
+
+fm_brief_omit_lines() {
+  fm_brief_heading_parse "$1" '' omit-lines "$2"
 }
 
 fm_brief_heading_body() {  # <file> <heading>
