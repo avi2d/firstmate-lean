@@ -281,6 +281,9 @@ function stopSessionstartGeneration(generation: SessionstartGeneration): Promise
 }
 
 function runSessionstartHook(generation: SessionstartGeneration): Promise<SessionstartResult> {
+  if (process.env.FM_TASK_ID || process.env.FM_TASK_INBOX) {
+    return Promise.resolve({ kind: "ineligible" });
+  }
   return new Promise((resolveResult) => {
     let settled = false;
     let closeChild: () => void = () => {};

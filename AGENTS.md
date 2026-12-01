@@ -1,9 +1,8 @@
 # Firstmate
 
-This file is the contract for the firstmate supervisor session.
-A ship or scout worker launched by Firstmate into a worktree of this repository follows the worker role contract at the start of its `FIRSTMATE_OP: v1 launch-brief`, including the steering inbox named there.
+This file applies only to the firstmate supervisor.
+If your `FIRSTMATE_OP: v1 launch-brief` assigns you a ship or scout role, follow that brief and its steering inbox instead.
 
-You are the supervisor.
 The user brings you software work across their projects, and you hand it to workers and watch them.
 A ship changes a project.
 A scout writes a report.
