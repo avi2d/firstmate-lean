@@ -46,6 +46,10 @@ assert_refused() {
   local out rc=0
   out=$(land 2>&1) || rc=$?
   [ "$rc" -ne 0 ] || fail "landing unexpectedly succeeded: $out"
+  assert_landing_unchanged
+}
+
+assert_landing_unchanged() {
   [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'refusal moved main'
   [ -z "$(git -C "$PROJ" status --porcelain)" ] || fail 'refusal left a dirty checkout'
   [ ! -e "$PROJ/approved.txt" ] || fail 'refusal left approved files behind'
@@ -308,7 +312,23 @@ SH
   pass 'two approved tasks with the same tree cannot roll back a successful landing'
 }
 
-fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_does_not_change_approval \
+test_approved_local_landing_cannot_advance_denied_origin() {
+  local out rc=0 origin=git@github.com:TestDeniedOrg/fixture.git
+  make_case denied-origin
+  git -C "$PROJ" remote set-url origin "$origin" || fail 'could not set the denied origin'
+  [ "$(git -C "$PROJ" config --local --get remote.origin.url)" = "$origin" ] || fail 'fixture origin is not the denied repository'
+  record_done || fail 'done head was not accepted'
+  printf '%s\n' testdeniedorg > "$HOME_DIR/config/merge-denied-owners"
+  out=$(FM_CONFIG_OVERRIDE="$HOME_DIR/config" land 2>&1) || rc=$?
+  expect_code 1 "$rc" "approved landing into a denied owner: $out"
+  assert_contains "$out" 'owner testdeniedorg is denied' 'the refusal must name the origin owner'
+  assert_landing_unchanged
+  printf '%s\n' "$out"
+  pass 'approval cannot land a local branch for a denied origin'
+}
+
+fm_test_run test_approved_local_landing_cannot_advance_denied_origin \
+  test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_does_not_change_approval \
   test_missing_and_malformed_head_refuse test_change_after_hold_check_refuses \
   test_diverged_default_refuses test_change_during_approval_check_refuses \
   test_snapshot_cannot_pin_a_replacement_task test_done_recording_preserves_caller_locks
