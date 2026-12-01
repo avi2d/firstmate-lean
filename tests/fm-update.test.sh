@@ -123,6 +123,39 @@ test_dirty_firstmate_skipped() {
   pass "T4 dirty firstmate skipped, local edit preserved"
 }
 
+test_seeded_marker_does_not_block_fast_forward() {
+  local w out
+  w=$(new_world marker)
+  printf 'execution-route\n' > "$w/main/.fm-exec-home"
+  bump_origin "$w" instr
+
+  out=$(run_update "$w")
+
+  assert_contains "$out" "firstmate: updated " "the seeded marker must not block the update"
+  assert_equals "$(git -C "$w/main" rev-parse HEAD)" "$(git -C "$w/seed" rev-parse HEAD)" \
+    "the execution checkout did not reach the published commit"
+  assert_equals "$(cat "$w/main/.fm-exec-home")" execution-route "the update changed the marker"
+  pass "a seeded execution marker does not block a fast-forward"
+}
+
+test_marker_does_not_hide_other_untracked_work() {
+  local w out before
+  w=$(new_world marker-with-work)
+  printf 'execution-route\n' > "$w/main/.fm-exec-home"
+  mkdir "$w/main/aside-scratch"
+  printf 'uncommitted work\n' > "$w/main/aside-scratch/notes"
+  git -C "$w/main" config status.showUntrackedFiles no
+  before=$(git -C "$w/main" rev-parse HEAD)
+  bump_origin "$w" instr
+
+  out=$(run_update "$w")
+
+  assert_contains "$out" "firstmate: skipped: dirty working tree" "untracked work must block the update"
+  assert_equals "$(git -C "$w/main" rev-parse HEAD)" "$before" "the dirty execution checkout moved"
+  assert_equals "$(cat "$w/main/aside-scratch/notes")" "uncommitted work" "the update changed the scratch file"
+  pass "an execution marker cannot hide other untracked work"
+}
+
 test_diverged_firstmate_skipped() {
   local w out before
   w=$(new_world t5)
@@ -412,6 +445,8 @@ test_updates_main_by_single_parent_fast_forward
 test_reread_gate_is_instruction_only
 test_bin_only_advance_rereads
 test_dirty_firstmate_skipped
+test_seeded_marker_does_not_block_fast_forward
+test_marker_does_not_hide_other_untracked_work
 test_diverged_firstmate_skipped
 test_missing_write_tree_refuses
 test_code_root_redundant_divergence

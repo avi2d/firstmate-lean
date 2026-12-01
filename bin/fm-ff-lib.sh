@@ -119,7 +119,16 @@ ff_target() {
     return 0
   fi
 
-  if [ -n "$(git -C "$dir" status --porcelain)" ]; then
+  local status
+  if ! status=$(git -C "$dir" status --porcelain --untracked-files=normal); then
+    echo "$label: skipped: cannot read working tree status"
+    return 0
+  fi
+  if [ "$status" = '?? .fm-exec-home' ] \
+    && [ -f "$dir/.fm-exec-home" ] && [ ! -L "$dir/.fm-exec-home" ]; then
+    status=
+  fi
+  if [ -n "$status" ]; then
     echo "$label: skipped: dirty working tree"
     return 0
   fi
