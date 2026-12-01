@@ -1892,6 +1892,22 @@ test_remote_brief_marks_task_for_host_scaffold() {
   pass "remote scout brief identifies host-local scaffolding"
 }
 
+test_demo_handoff_does_not_leave_ship_or_scout_to_publish_tunnels() {
+  local brief task
+  FM_HOME="$BRIEF_HOME" "$ROOT/bin/fm-brief.sh" demo-ship project --mode direct-PR >/dev/null \
+    || fail "ship scaffold refused"
+  FM_HOME="$BRIEF_HOME" "$ROOT/bin/fm-brief.sh" demo-scout project --scout --remote >/dev/null \
+    || fail "remote scout scaffold refused"
+  for task in demo-ship demo-scout; do
+    brief="$BRIEF_HOME/data/$task/brief.md"
+    grep -Fq 'working [at=<epoch>]: demo name=<name> port=<port> pid=<pid> path=<path>' "$brief" \
+      || fail "$task lacks the demo handoff form"
+    grep -Fq 'never put SSH tunnel commands in reports' "$brief" || fail "$task did not forbid tunnel commands"
+  done
+  pass "ship and remote scout briefs use a supervisor demo handoff instead of tunnels"
+}
+
+test_demo_handoff_does_not_leave_ship_or_scout_to_publish_tunnels
 test_remote_brief_marks_task_for_host_scaffold
 test_simulator_guidance_does_not_leak_to_linux_or_drop_from_mac
 test_script_parses

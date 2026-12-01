@@ -645,6 +645,9 @@ CI_PROOF=${CI_PROOF%$'\n'}
 IFS= read -r -d '' MACHINE_PROOF_RULES <<EOF || true
 - Live behavior is proven on the machine it runs on: a change to a machine's own behavior (a test runner, a shell, an OS-specific path) is proven on that machine before merge, because a run elsewhere does not count.
 - To preview a site, serve it on a local port and inspect it there; never depend on a login-gated deployment.
+- For a demo, keep the server running and append this line to the task status so firstmate can register it with local-apps: \`working [at=<epoch>]: demo name=<name> port=<port> pid=<pid> path=<path>\`.
+- Use a unique name of up to 40 lowercase letters, digits, or hyphens starting with a letter, the server's port and PID, and an absolute URL path such as \`/\` or \`/preview/\`.
+- Let firstmate register and share the demo link, and never put SSH tunnel commands in reports.
 - You may run a throwaway script or command under your task's scratch directory to exercise the change; do not run the repository's own tests on this machine (see Local tests).
 - $CI_PROOF
 - Never start CI by hand on a head that a pull-request run already tests: no \`gh workflow run\` and no \`gh run rerun\` for it. When a run fails on something your change did not touch, such as a flaky test or a runner fault, append \`blocked:\` with the run URL and the failing check instead of rerunning it.
