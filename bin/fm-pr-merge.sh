@@ -46,7 +46,14 @@ if [ "$#" -lt 2 ]; then
 fi
 ID=$1
 RAW_URL=$2
-if ! fm_pr_task_id_valid "$ID" || ! fm_pr_url_parse "$RAW_URL"; then
+if ! fm_pr_url_parse "$RAW_URL"; then
+  echo "error: invalid PR merge request" >&2
+  exit 2
+fi
+# shellcheck source=bin/fm-merge-denied-owners-lib.sh
+. "$SCRIPT_DIR/fm-merge-denied-owners-lib.sh"
+fm_merge_owner_allowed "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" "${FM_PR_PATH%%/*}" || exit 1
+if ! fm_pr_task_id_valid "$ID"; then
   echo "error: invalid PR merge request" >&2
   exit 2
 fi

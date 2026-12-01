@@ -5967,6 +5967,23 @@ test_workflow_edit_beside_another_security_path_still_needs_the_captain() {
   pass "a clean workflow edit beside another security-sensitive path is still refused"
 }
 
+test_release_and_attended_flags_cannot_override_denied_owner() {
+  local home="$TMP_ROOT/denied-owner" out rc first
+  local url=https://github.com/TestDeniedOrg/fixture/pull/7
+  mkdir -p "$home/config"
+  printf '%s\n' testdeniedorg > "$home/config/merge-denied-owners"
+  for first in task-x1 --release; do
+    rc=0
+    out=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$home/config" FM_STATE_OVERRIDE="$home/no-state" \
+      PATH="$BASE_PATH" bash "$PR_MERGE" "$first" "$url" --attended-override --allow-red check \
+      --expected-head invalid 2>&1) || rc=$?
+    expect_code 1 "$rc" "denied owner must refuse before expected-head validation: $out"
+    assert_contains "$out" 'owner TestDeniedOrg is denied' 'the refusal must name the owner from the PR'
+  done
+  pass 'release and attended flags cannot override a denied owner'
+}
+
+test_release_and_attended_flags_cannot_override_denied_owner
 test_yolo_merge_refuses_a_security_path_diff
 test_yolo_merge_proceeds_when_no_path_is_security_sensitive
 test_attended_override_merges_a_security_path_diff

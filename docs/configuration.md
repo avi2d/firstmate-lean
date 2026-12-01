@@ -12,6 +12,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Worker accounts, excluded tools, or launch environment | [Pi account pin](#worker-account-pin-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [Calm preference](#calm-preference-configcalm), and [Pi tool-time cap](#pi-tool-time-cap) |
+| Refusing merges by repository owner | [Merge-denied owners](#merge-denied-owners) |
 | Merging green yolo pull requests without a turn | [Merge on green](#merge-on-green) |
 | Which home on this machine owns each project | [Project ownership](#project-ownership) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
@@ -575,6 +576,27 @@ The optional local, gitignored `config/trace-context` presence flag enables defa
 Each locked home session resolves those inputs once, and all spawns from that home use the frozen decision until a new session starts.
 
 See [`fleet-ledger.md`](fleet-ledger.md) for the opt-in setup, record contract, and limits.
+
+## Merge-denied owners
+
+To stop Firstmate from merging into every repository under an owner, put that owner on its own line in `config/merge-denied-owners`.
+For example, add `qutraDev` to protect every repository under that owner.
+Owner names are case-insensitive, and blank lines and lines starting with `#` are ignored.
+A missing or empty file adds no refusals.
+
+Set the same owner list in the supervisor home and each execution home that runs affected workers.
+Restart existing workers after a change because each worker loads its home's list at launch.
+The supervisor reads its list when it checks an operation.
+
+The list blocks Firstmate's PR merges and local landings, even with approval, yolo, or merge override flags.
+The Pi Bash guard also blocks `gh pr merge`, `gh-axi pr merge`, and `gh api` requests to the pull request merge endpoint.
+It blocks HTTP PUT to that endpoint from curl, Wget, and HTTPie-compatible clients.
+It blocks Git pushes to `main`, the locally recorded default branch, or a base branch recorded for the task.
+Pushes to task branches and actions for other owners keep their normal rules.
+
+The Bash guard checks command text and local Git metadata.
+It does not isolate arbitrary programs or change GitHub permissions.
+Enforce who can merge or update branches on GitHub if the restriction must also hold outside Firstmate.
 
 ## Merge on green
 
