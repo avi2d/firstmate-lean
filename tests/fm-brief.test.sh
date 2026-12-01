@@ -1843,6 +1843,44 @@ test_scout_brief_requires_references_section() {
   pass "fm-brief.sh: scout brief ends the report with the teardown-accepted References heading"
 }
 
+test_simulator_guidance_does_not_leak_to_linux_or_drop_from_mac() {
+  local home="$TMP_ROOT/simulator-home" fake="$TMP_ROOT/simulator-tools" os brief
+  mkdir -p "$home/config" "$fake"
+  cat > "$fake/uname" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${BRIEF_TEST_OS:?}"
+EOF
+  chmod +x "$fake/uname"
+  cat > "$home/config/brief-include.md" <<'EOF'
+# Simulator
+Boot through `/Users/example/bin/fm-sim-boot.sh`.
+## Additional simulator notes
+Keep the simulator warm.
+
+# Other guidance
+Keep this after the simulator notes.
+EOF
+  for os in Linux Darwin; do
+    PATH="$fake:$PATH" BRIEF_TEST_OS="$os" FM_HOME="$home" \
+      "$ROOT/bin/fm-brief.sh" "sim-$os" alpha --mode local-only >/dev/null
+  done
+  brief="$home/data/sim-Linux/brief.md"
+  assert_no_grep '# Simulator' "$brief" "Linux kept the Simulator section"
+  assert_no_grep '/Users/' "$brief" "Linux kept the Mac simulator path"
+  assert_no_grep 'Keep the simulator warm.' "$brief" "Linux kept a Simulator subsection"
+  assert_grep 'Keep this after the simulator notes.' "$brief" "Linux dropped the next home section"
+  brief="$home/data/sim-Darwin/brief.md"
+  [ "$(grep -cFx '# Simulator' "$brief")" -eq 1 ] || fail "Mac did not keep exactly one Simulator section"
+  assert_grep 'Keep the simulator warm.' "$brief" "Mac dropped the home simulator rule"
+  rm "$home/config/brief-include.md"
+  PATH="$fake:$PATH" BRIEF_TEST_OS=Darwin FM_HOME="$home" \
+    "$ROOT/bin/fm-brief.sh" sim-default alpha --scout >/dev/null
+  brief="$home/data/sim-default/brief.md"
+  assert_grep '# Simulator' "$brief" "Mac without home additions did not get Simulator guidance"
+  assert_grep "$ROOT/bin/fm-sim-boot.sh" "$brief" "Mac did not get the local simulator helper"
+  pass "fm-brief: Linux omits Simulator guidance and Mac gets one section"
+}
+
 test_remote_brief_marks_task_for_host_scaffold() {
   local home="$TMP_ROOT/remote-home" brief
   mkdir -p "$home/data"
@@ -1854,6 +1892,7 @@ test_remote_brief_marks_task_for_host_scaffold() {
 }
 
 test_remote_brief_marks_task_for_host_scaffold
+test_simulator_guidance_does_not_leak_to_linux_or_drop_from_mac
 test_script_parses
 test_no_heredoc_in_command_substitution
 test_help_includes_entire_header

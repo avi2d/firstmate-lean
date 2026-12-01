@@ -1272,6 +1272,7 @@ The optional local, gitignored `config/brief-include.md` adds standing worker in
 This keeps private brief content out of tracked files.
 When the file exists, `bin/fm-brief.sh` appends its text as the scaffold's last section, `# Home brief additions`.
 The scaffold leaves out lines it already emits for local tests and CI proof.
+Only macOS workers receive the `# Simulator` section.
 Home additions defer to every other section, including a ship contract added when a scout is promoted.
 
 An absent or blank file changes nothing, while a present path that is not a readable regular file, or text carrying its own `Delivery contract: mode=` line, stops the scaffold before anything is written.

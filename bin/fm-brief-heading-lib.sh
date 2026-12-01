@@ -60,27 +60,36 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present>
         next
       }
 
-      if (!found && !was_fenced && line == heading) {
+      if (mode != "omit-section" && !found && !was_fenced && line == heading) {
         found = 1
         if (mode == "present") next
         grab = 1
         next
       }
-      if (mode == "present" || !grab) next
-      if (is_fence || was_fenced) {
-        print line
-        next
+      boundary = 0
+      if (!is_fence && !was_fenced) {
+        level = 0
+        while (substr(scan, level + 1, 1) == "#") level++
+        boundary = level > 0 && level <= target_level && substr(scan, level + 1, 1) ~ /^[[:space:]]?$/
       }
 
-      level = 0
-      while (substr(scan, level + 1, 1) == "#") level++
-      if (level > 0 && level <= target_level && substr(scan, level + 1, 1) ~ /^[[:space:]]?$/) exit
+      if (mode == "omit-section") {
+        if (boundary) omit_section = (line == heading)
+        if (!omit_section) print line
+        next
+      }
+      if (mode == "present" || !grab) next
+      if (boundary) exit
       print line
     }
     END {
       if (mode == "present" && !found) exit 1
     }
   ' "$input"
+}
+
+fm_brief_omit_section() {
+  fm_brief_heading_parse "$1" "$2" omit-section
 }
 
 fm_brief_omit_lines() {

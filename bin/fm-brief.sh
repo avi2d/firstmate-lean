@@ -436,10 +436,18 @@ BRIEF_INCLUDE_BODY=
   fi
 fi
 
-append_brief_include() {
-  local body
-  [ -n "$BRIEF_INCLUDE_BODY" ] || return 0
-  body=$(fm_brief_omit_lines - "$LOCAL_TESTS_BLOCK"$'\n'"$CI_PROOF"$'\n- '"$CI_PROOF" <<< "$BRIEF_INCLUDE_BODY") || return 1
+append_host_guidance() {
+  local body=$BRIEF_INCLUDE_BODY
+  if [ "$(uname -s)" = Darwin ]; then
+    if ! fm_brief_heading_present - '# Simulator' <<< "$body"; then
+      printf '\n%s\n%s\n' '# Simulator' \
+        "Boot iOS simulators only through \`$FM_ROOT/bin/fm-sim-boot.sh\`." >> "$BRIEF"
+    fi
+  elif [ -n "$body" ]; then
+    body=$(fm_brief_omit_section - '# Simulator' <<< "$body") || return 1
+  fi
+  [ -n "$body" ] || return 0
+  body=$(fm_brief_omit_lines - "$LOCAL_TESTS_BLOCK"$'\n'"$CI_PROOF"$'\n- '"$CI_PROOF" <<< "$body") || return 1
   [ -n "${body//[[:space:]]/}" ] || return 0
   printf '\n%s\n%s\n%s\n' \
     '# Home brief additions' \
@@ -746,7 +754,7 @@ If the command refuses, report the refusal to firstmate and stop rather than byp
 When the report is complete, append \`done [at=<epoch>]: {one-line conclusion}\` to the status file and stop.
 If your findings reveal work that should ship (e.g. you reproduced a bug and the fix is clear), say so in the report; firstmate may promote this task in place, and you would then receive mode-specific ship instructions as a follow-up message.
 EOF
-append_brief_include
+append_host_guidance
 echo "scaffolded: $BRIEF (scout; replace {TASK} and {FIRSTMATE_SPEC})"
 exit 0
 fi
@@ -828,7 +836,7 @@ A correction edits only the wrong text: do not run \`$FM_ROOT/bin/fm-ensure-agen
 
 $DOD
 EOF
-append_brief_include
+append_host_guidance
 if [ "$PR_TEXT" = manual ]; then
   echo "scaffolded: $BRIEF (ship, mode=$MODE pr=manual; replace {TASK} and {FIRSTMATE_SPEC})"
 elif [ "$FORGE" = none ]; then
