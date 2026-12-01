@@ -1,6 +1,6 @@
 ---
 name: updatefirstmate
-description: Update this Firstmate checkout when the user invokes /updatefirstmate or asks to pull the latest Firstmate.
+description: Update Firstmate when the user invokes /updatefirstmate or asks to update this checkout or a registered execution home.
 user-invocable: true
 metadata:
   internal: true
@@ -8,9 +8,10 @@ metadata:
 
 # Update Firstmate
 
-Run `bin/fm-update.sh` from this home.
+For a named execution home, follow [Update an execution home](../../../docs/remote-workers.md#update-an-execution-home).
+Otherwise run `bin/fm-update.sh` from this home.
 It fast-forwards the code from `origin` or from the branch named in `config/self-update-source`.
-It does not change project clones, task worktrees, or runtime state.
+It does not update project clones or task worktrees.
 It skips a dirty checkout, a different branch, or a divergence it cannot safely reconcile.
 
 Read the result.

@@ -28,6 +28,21 @@ This home keeps the backlog, the task records, the status stream, and every deci
    Without it, a board URL a remote worker hands back names the host's own Lavish address, which this machine may not open.
    [Supervisor Lavish address](configuration.md#supervisor-lavish-address-configlavish-axi-supervisor-address) describes the file and what it changes.
 
+## Update an execution home
+
+Run `bin/fm-update.sh --remote <route-id>` from the supervisor's home.
+The route's code root must point its `origin` at the published Firstmate repository it follows.
+The command fast-forwards that root from its origin, then fast-forwards the seeded execution home from the root.
+It leaves the supervisor's checkout, project clones, task worktrees, and local settings alone.
+
+A dirty checkout, a checkout off its default branch, or a history that cannot fast-forward stops the update at that checkout.
+The seed marker alone does not count as local work.
+If the code root advances but the execution home refuses, keep its work and rerun the same command when the home is ready.
+An exit of 124 or 255 means completion is unknown, so rerun the same command to reconcile.
+
+The restricted agents key below cannot update code.
+To run the remote update, the registered route must use an SSH alias with write access to both checkouts.
+
 ## Restrict the agents route's SSH key
 
 On the execution host, use a dedicated unprivileged account and a separate key for the supervisor.
