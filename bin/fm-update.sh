@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Fast-forward this copy to its configured update source.
-#
-# Usage: fm-update.sh [--help]
+# Usage: fm-update.sh [--reconcile-redundant-root] | --remote <route-id> | --help
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,11 +8,12 @@ FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 # shellcheck source=bin/fm-ff-lib.sh
 . "$SCRIPT_DIR/fm-ff-lib.sh"
 
-"$SCRIPT_DIR/fm-guard.sh" || true
-
 usage() {
   cat >&2 <<'EOF'
-usage: fm-update.sh [--reconcile-redundant-root] [--help]
+usage: fm-update.sh [--reconcile-redundant-root] | --remote <route-id> | --help
+  --remote <route-id>          fast-forward the route's code root from origin,
+                              then fast-forward the seeded execution home
+                              from that root; leave this checkout alone
   --reconcile-redundant-root  move this firstmate repo off a diverged line with
                               reset --keep when a content merge into origin's
                               default branch is clean and equals its tree, as on
@@ -22,12 +21,102 @@ usage: fm-update.sh [--reconcile-redundant-root] [--help]
 EOF
 }
 
+die() { printf '%s\n' "$1" >&2; exit 1; }
+
+remote_update_call() {
+  local route=$1 rc=0
+  shift
+  REMOTE_OUT=$(FM_HOME="$FM_HOME" FM_ROOT_OVERRIDE="$FM_ROOT" \
+    "$SCRIPT_DIR/fm-on.sh" "$route" fm-update.sh "$@" 2>&1) || rc=$?
+  if [ -n "$REMOTE_OUT" ]; then
+    printf '%s\n' "$REMOTE_OUT" | sed "s/^/$route: /"
+  fi
+  case "$rc" in
+    0) ;;
+    124|255) printf '%s\n' "$route: update completion unknown; rerun fm-update.sh --remote $route" >&2 ;;
+    *) printf '%s\n' "$route: remote update refused (exit $rc)" >&2 ;;
+  esac
+  return "$rc"
+}
+
+update_remote_route() {
+  local route=$1
+  [ "${FM_REMOTE_JOB_ACTIVE:-}" != 1 ] || die "cannot route an update from a remote job"
+  # shellcheck source=bin/fm-remote-registry-lib.sh
+  . "$SCRIPT_DIR/fm-remote-registry-lib.sh"
+  fm_remote_registry_line_for_id "${FM_DATA_OVERRIDE:-$FM_HOME/data}/remote-homes.md" "$route" \
+    || die "no unique execution-home route id: $route"
+
+  # Older remote roots only understand the no-argument updater.
+  remote_update_call "$route" || return "$?"
+  if ! grep -Eq '^firstmate: (already current$|updated )' <<< "$REMOTE_OUT"; then
+    die "$route: execution home not updated because its code root did not reach origin"
+  fi
+  remote_update_call "$route" --execution-home "$route"
+}
+
+check_remote_root() {
+  [ "$FM_ROOT" != "$FM_HOME" ] \
+    && [ "$(git -C "$FM_ROOT" rev-parse --show-toplevel 2>/dev/null)" = "$FM_ROOT" ] \
+    || die "remote update: expected a separate code root checkout"
+}
+
+update_execution_home() {
+  local route=$1 marker="$FM_HOME/.fm-exec-home" branch root_tip home_ref
+  [ "${FM_REMOTE_JOB_ACTIVE:-}" = 1 ] || die "execution home update requires a routed job"
+  check_remote_root
+  [ -f "$marker" ] && [ ! -L "$marker" ] && [ "$(cat "$marker")" = "$route" ] \
+    || die "execution home: seeded marker does not match the route"
+  [ "$(git -C "$FM_HOME" rev-parse --show-toplevel 2>/dev/null)" = "$FM_HOME" ] \
+    || die "execution home: not a checkout root"
+  [ "$(git -C "$FM_HOME" remote get-url --all origin 2>/dev/null)" = "$FM_ROOT" ] \
+    || die "execution home: origin does not match the route's code root"
+  branch=$(default_branch "$FM_ROOT") || die "code root: cannot determine default branch"
+  [ "$(default_branch "$FM_HOME")" = "$branch" ] || die "execution home: default branch does not match the code root"
+  [ "$(git -C "$FM_ROOT" symbolic-ref --quiet HEAD)" = "refs/heads/$branch" ] \
+    || die "code root: not on its default branch"
+  root_tip=$(git -C "$FM_ROOT" rev-parse --verify "refs/remotes/origin/$branch^{commit}") \
+    || die "code root: cannot read the published tip"
+  [ "$(git -C "$FM_ROOT" rev-parse HEAD)" = "$root_tip" ] \
+    || die "code root: default branch does not match the published tip"
+
+  home_ref="refs/remotes/origin/$branch"
+  git -C "$FM_HOME" fetch --quiet --no-tags origin "+refs/heads/$branch:$home_ref" \
+    || die "execution home: fetch of the code root failed"
+  [ "$(git -C "$FM_HOME" rev-parse --verify "$home_ref")" = "$root_tip" ] \
+    || die "code root changed during the update; rerun the same command"
+  ff_target "$FM_HOME" "execution home" "$root_tip"
+  if ff_target_updated; then
+    FM_ROOT_OVERRIDE="$FM_HOME" "$SCRIPT_DIR/fm-procevent-when.sh" rebind-all || true
+  fi
+  [ "$FF_STATUS" != skipped ]
+}
+
 reconcile_redundant_root=no
 case "${1:-}" in
   --help|-h) usage; exit 0 ;;
+  --remote)
+    [ $# -eq 2 ] || { usage; exit 1; }
+    update_remote_route "$2"
+    exit 0
+    ;;
+  --execution-home)
+    [ $# -eq 2 ] || { usage; exit 1; }
+    update_execution_home "$2"
+    exit 0
+    ;;
   --reconcile-redundant-root) reconcile_redundant_root=yes; shift ;;
 esac
 [ $# -eq 0 ] || { usage; exit 1; }
+
+if [ "${FM_REMOTE_JOB_ACTIVE:-}" = 1 ]; then
+  check_remote_root
+  ff_target "$FM_ROOT" "firstmate" origin "$reconcile_redundant_root"
+  [ "$FF_STATUS" != skipped ]
+  exit 0
+fi
+
+"$SCRIPT_DIR/fm-guard.sh" || true
 
 # --- self-update source ----------------------------------------------------
 

@@ -123,6 +123,39 @@ test_dirty_firstmate_skipped() {
   pass "T4 dirty firstmate skipped, local edit preserved"
 }
 
+test_seeded_marker_does_not_block_fast_forward() {
+  local w out
+  w=$(new_world marker)
+  printf 'execution-route\n' > "$w/main/.fm-exec-home"
+  bump_origin "$w" instr
+
+  out=$(run_update "$w")
+
+  assert_contains "$out" "firstmate: updated " "the seeded marker must not block the update"
+  assert_equals "$(git -C "$w/main" rev-parse HEAD)" "$(git -C "$w/seed" rev-parse HEAD)" \
+    "the execution checkout did not reach the published commit"
+  assert_equals "$(cat "$w/main/.fm-exec-home")" execution-route "the update changed the marker"
+  pass "a seeded execution marker does not block a fast-forward"
+}
+
+test_marker_does_not_hide_other_untracked_work() {
+  local w out before
+  w=$(new_world marker-with-work)
+  printf 'execution-route\n' > "$w/main/.fm-exec-home"
+  mkdir "$w/main/aside-scratch"
+  printf 'uncommitted work\n' > "$w/main/aside-scratch/notes"
+  git -C "$w/main" config status.showUntrackedFiles no
+  before=$(git -C "$w/main" rev-parse HEAD)
+  bump_origin "$w" instr
+
+  out=$(run_update "$w")
+
+  assert_contains "$out" "firstmate: skipped: dirty working tree" "untracked work must block the update"
+  assert_equals "$(git -C "$w/main" rev-parse HEAD)" "$before" "the dirty execution checkout moved"
+  assert_equals "$(cat "$w/main/aside-scratch/notes")" "uncommitted work" "the update changed the scratch file"
+  pass "an execution marker cannot hide other untracked work"
+}
+
 test_diverged_firstmate_skipped() {
   local w out before
   w=$(new_world t5)
@@ -408,10 +441,109 @@ test_self_update_source_rewrite_is_skipped() {
   pass "T15 a non-fast-forward self-update source is skipped, never forced"
 }
 
+new_remote_update_world() {
+  local w
+  w=$(new_world "$1")
+  cp "$ROOT/.gitignore" "$w/seed/.gitignore"
+  cp "$ROOT/bin/fm-update.sh" "$ROOT/bin/fm-ff-lib.sh" "$w/seed/bin/"
+  printf '#!/bin/bash\nexit 0\n' > "$w/seed/bin/fm-procevent-when.sh"
+  chmod +x "$w/seed/bin/fm-procevent-when.sh"
+  bump_origin "$w" updater
+  git -C "$w/main" pull -q --ff-only origin main
+  git clone -q --no-local "$w/main" "$w/exec"
+  printf 'exec-route\n' > "$w/exec/.fm-exec-home"
+  mkdir -p "$w/exec/config" "$w/exec/worktrees"
+  printf 'local settings\n' > "$w/exec/config/preferences"
+  ln -s "$w/task-slot" "$w/exec/worktrees/task-name"
+  printf -- '- exec-route - Fixture (host: fixture-ssh; root: %s; home: %s; scope: test; projects: none; added 2000-01-01)\n' \
+    "$w/main" "$w/exec" > "$w/home/data/remote-homes.md"
+
+  cat > "$w/fakebin/ssh" <<'PY'
+#!/usr/bin/env python3
+import base64
+import os
+import sys
+
+args = sys.argv[1:]
+while args[0] == "-o":
+    args = args[2:]
+sep, host, _, version, root, home, encoded = args
+assert (sep, host, version) == ("--", "fixture-ssh", "1")
+root, home = [os.fsdecode(base64.b64decode(path)) for path in (root, home)]
+argv = [os.fsdecode(arg) for arg in base64.b64decode(encoded).split(b"\0")[:-1]]
+assert argv[0] == "fm-update.sh"
+env = dict(os.environ, FM_HOME=home, FM_ROOT_OVERRIDE=root, FM_REMOTE_JOB_ACTIVE="1")
+os.execve(f"{root}/bin/{argv[0]}", argv, env)
+PY
+  chmod +x "$w/fakebin/ssh"
+  printf '%s\n' "$w"
+}
+
+run_remote_update() {
+  local w=$1
+  FM_HOME="$w/home" FM_ROOT_OVERRIDE="$ROOT" FM_DATA_OVERRIDE="$w/home/data" \
+    FM_SSH_BIN="$w/fakebin/ssh" "$UPDATE" --remote exec-route 2>&1
+}
+
+test_remote_update_refreshes_stale_code_root_before_execution_home() {
+  local w out before tip
+  w=$(new_remote_update_world route-update)
+  before=$(git -C "$w/main" rev-parse HEAD)
+  bump_origin "$w" instr
+  tip=$(git -C "$w/seed" rev-parse HEAD)
+
+  printf 'uncommitted code root work\n' > "$w/main/aside-work"
+  if out=$(run_remote_update "$w"); then fail "dirty code root was accepted"; fi
+  assert_contains "$out" "firstmate: skipped: dirty working tree" "expected the root's dirty verdict"
+  assert_equals "$(git -C "$w/main" rev-parse HEAD)" "$before" "dirty code root moved"
+  assert_equals "$(git -C "$w/exec" rev-parse HEAD)" "$before" "home moved despite root refusal"
+  assert_equals "$(cat "$w/main/aside-work")" "uncommitted code root work" "root work was lost"
+  mv "$w/main/aside-work" "$w/preserved-work"
+
+  out=$(run_remote_update "$w") || fail "$out"
+  assert_contains "$out" "exec-route: firstmate: updated " "stale code root was not refreshed"
+  assert_contains "$out" "exec-route: execution home: updated " "execution home did not follow the code root"
+  assert_equals "$(git -C "$w/main" rev-parse HEAD)" "$tip" "code root did not reach the published tip"
+  assert_equals "$(git -C "$w/exec" rev-parse HEAD)" "$tip" "execution home did not reach the published tip"
+  assert_equals "$(cat "$w/exec/AGENTS.md")" v2 "the merged content did not reach the execution home"
+  assert_equals "$(cat "$w/exec/.fm-exec-home")" exec-route "the marker changed"
+  assert_equals "$(cat "$w/exec/config/preferences")" "local settings" "the settings changed"
+  [ -L "$w/exec/worktrees/task-name" ] || fail "the update removed a worktree link"
+
+  out=$(run_remote_update "$w") || fail "$out"
+  assert_contains "$out" "execution home: already current" "the same command did not converge"
+  pass "a routed update refreshes the stale origin before advancing its seeded home"
+}
+
+test_remote_update_refuses_a_diverged_home_and_mismatched_origin() {
+  local w out before tip
+  w=$(new_remote_update_world route-refuse)
+  printf 'unlanded home work\n' > "$w/exec/local-work"
+  git -C "$w/exec" add local-work
+  git -C "$w/exec" commit -qm local-work
+  before=$(git -C "$w/exec" rev-parse HEAD)
+  bump_origin "$w" readme
+  tip=$(git -C "$w/seed" rev-parse HEAD)
+
+  if out=$(run_remote_update "$w"); then fail "the diverged execution checkout was accepted"; fi
+  assert_contains "$out" "execution home: skipped: diverged" "expected a divergence refusal"
+  assert_equals "$(git -C "$w/main" rev-parse HEAD)" "$tip" "the clean code root did not advance"
+  assert_equals "$(git -C "$w/exec" rev-parse HEAD)" "$before" "the unlanded commit was discarded"
+  assert_equals "$(cat "$w/exec/local-work")" "unlanded home work" "the unlanded content was discarded"
+
+  git -C "$w/exec" remote set-url origin "$w/origin.git"
+  if out=$(run_remote_update "$w"); then fail "the mismatched origin was accepted"; fi
+  assert_contains "$out" "origin does not match the route's code root" "expected an origin refusal"
+  assert_equals "$(git -C "$w/exec" rev-parse HEAD)" "$before" "the mismatched origin moved the execution checkout"
+  pass "a routed update refuses unlanded commits and origins outside the selected route"
+}
+
 test_updates_main_by_single_parent_fast_forward
 test_reread_gate_is_instruction_only
 test_bin_only_advance_rereads
 test_dirty_firstmate_skipped
+test_seeded_marker_does_not_block_fast_forward
+test_marker_does_not_hide_other_untracked_work
 test_diverged_firstmate_skipped
 test_missing_write_tree_refuses
 test_code_root_redundant_divergence
@@ -423,3 +555,5 @@ test_primary_update_rebinds_local_watch
 test_self_update_source_follows_branch
 test_self_update_source_refuses_unusable_config
 test_self_update_source_rewrite_is_skipped
+test_remote_update_refreshes_stale_code_root_before_execution_home
+test_remote_update_refuses_a_diverged_home_and_mismatched_origin
