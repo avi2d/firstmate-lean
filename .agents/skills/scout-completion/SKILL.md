@@ -1,12 +1,14 @@
 ---
 name: scout-completion
-description: Load when a scout reports completion, presents a visual artifact for iteration, or is being considered for promotion to implementation.
+description: Load when a scout reports a demo or completion, presents a visual artifact for iteration, or is being considered for promotion to implementation.
 user-invocable: false
 metadata:
   internal: true
 ---
 
 # Scout outcome and promotion
+
+On a demo handoff, run `bin/fm-demo-route.sh <task-id>` and share its printed URL, or report the error rather than substituting a tunnel.
 
 A completed scout must leave a self-contained report before its scratch worktree can be discarded; read and relay its findings, record the report as the Done artifact, and re-evaluate the queue.
 A report may recommend implementation but does not authorize it.

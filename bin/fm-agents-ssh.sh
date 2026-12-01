@@ -192,6 +192,7 @@ def main():
             len(args) == 1 and bounded_integer(args[0], 0, 300)
         ),
         "fm-remote-file.sh": valid_file,
+        "fm-demo-route.sh": lambda args: len(args) == 1 and safe_id(args[0]),
     }
     if command not in rules:
         refuse("remote operation is not allowed")

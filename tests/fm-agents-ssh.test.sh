@@ -141,6 +141,13 @@ file_reads_reject_nonreports_and_writes() {
   pass "file transport accepts report reads, not writes or other home paths"
 }
 
+demo_route_rejects_caller_supplied_port_and_task_traversal() {
+  allowed '' fm-demo-route.sh task-1
+  refused 'arguments are not allowed' fm_on agents fm-demo-route.sh task-1 --port 8080
+  refused 'arguments are not allowed' fm_on agents fm-demo-route.sh ../task-1
+  pass "demo routing accepts only a task id, not a caller-supplied port or path"
+}
+
 unknown_tracked_operation_is_refused() {
   refused 'remote operation is not allowed' fm_on agents fm-fleet-sync.sh project
   pass "a tracked operation outside the route allowlist does not dispatch"
@@ -181,6 +188,7 @@ interactive_login_is_refused() {
 }
 
 fm_test_run doctor_rejects_internal_probe provision_preserves_manifest_stdin worker_control_rejects_extra_verbs_and_flags \
-  status_feed_rejects_unbounded_wait file_reads_reject_nonreports_and_writes unknown_tracked_operation_is_refused \
+  status_feed_rejects_unbounded_wait file_reads_reject_nonreports_and_writes \
+  demo_route_rejects_caller_supplied_port_and_task_traversal unknown_tracked_operation_is_refused \
   shell_syntax_is_refused_without_dispatch another_code_root_is_refused_in_both_fields \
   another_home_is_refused_without_dispatch interactive_login_is_refused
