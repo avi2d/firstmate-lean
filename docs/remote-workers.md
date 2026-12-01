@@ -96,6 +96,9 @@ A project with `host=<route>` starts on that execution home, even when a local c
 Pass `--local` to `fm-spawn.sh` to start a fresh worker on the local machine instead.
 A project without `host=` starts locally.
 
+The execution host rebuilds the scaffold with its own home, code root, and project clone.
+It carries over the captain's intent and Firstmate spec as written, so paths in either section must already refer to the execution host.
+
 A host at capacity answers a launch with exit 75.
 The item then stays queued and is dispatched again at the next queue review.
 A route error does not start a local worker.

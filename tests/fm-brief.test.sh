@@ -1274,6 +1274,7 @@ test_brief_does_not_repeat_local_tests_or_ci_proof() {
   cat > "$home/config/brief-include.md" <<'EOF'
 # Local tests
 Build, lint, and typecheck commands may still run.
+CI on the branch or pull request is proof in the real place. If the project's CI does not start on pull requests, dispatch it on the branch and name the run id, unless its instructions restrict CI to main. For a main-only project, run lint and typecheck locally, report the PR without waiting for CI, and identify the main run that will test it after merge.
 Keep the proof visible.
 
 ```markdown

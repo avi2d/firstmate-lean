@@ -661,6 +661,11 @@ else
   SETUP_BASE="You are in a disposable git worktree of $REPO, at a detached HEAD on a clean default branch."
 fi
 
+if [ -n "${FM_BRIEF_PROJECT_CLONE:-}" ]; then
+  SETUP_BASE="$SETUP_BASE
+Primary checkout on the execution host (not your worktree): \`$FM_BRIEF_PROJECT_CLONE\`."
+fi
+
 if [ "$KIND" = scout ]; then
 if "$SCRIPT_DIR/fm-bootstrap.sh" lavish-compatible >/dev/null 2>&1; then
     fm_lavish_supervisor_address_load "$FM_HOME" "$CONFIG" || exit 1

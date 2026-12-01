@@ -405,7 +405,7 @@ launch() (
   local id=$1 project=$2 kind=$3 mode=$4 yolo=$5 prefix=$6 base=$7 harness=$8 model=$9
   shift 9
   local effort=$1 backend=$2 account=${3:-} temp session out rc first_error contract token forge=none shape='' pr=auto data_existed=0
-  local worker_name task_data meta journal path spawn_attempted=0 dispatch_file='' marker=''
+  local worker_name task_data meta journal path project_clone spawn_attempted=0 dispatch_file='' marker=''
   local -a brief_args spawn_args contract_fields
   validate_home
   case "$id" in ''|.|-*|*[!A-Za-z0-9._-]*|*..*) die "invalid task or project id" ;; esac
@@ -424,7 +424,8 @@ launch() (
   case "$kind:$mode:$yolo" in scout:-:-|ship:no-mistakes:on|ship:no-mistakes:off|ship:direct-PR:on|ship:direct-PR:off|ship:local-only:on|ship:local-only:off) ;; *) die "invalid task delivery contract" ;; esac
   temp=$(mktemp -d "${TMPDIR:-/tmp}/fm-remote-worker.XXXXXX") || die "cannot create launch scratch"
   trap 'remote_launch_finish "$?" "$temp" "$task_data" "$meta" "$journal" "$spawn_attempted" "$data_existed" "$marker" ${dispatch_file:+"$dispatch_file"}' EXIT
-  [ -d "$TARGET_HOME/projects/$project" ] && [ ! -L "$TARGET_HOME/projects/$project" ] || die "project is unavailable in execution home"
+  project_clone="$TARGET_HOME/projects/$project"
+  [ -d "$project_clone" ] && [ ! -L "$project_clone" ] || die "project is unavailable in execution home"
   head -c 1048577 > "$temp/input"
   [ "$(wc -c < "$temp/input")" -le 1048576 ] || die "brief exceeds size limit"
   worker_name=$(fm_worker_name_from_brief "$id" "$temp/input") || die "brief worker name is invalid"
@@ -435,7 +436,7 @@ launch() (
   fm_brief_task_heading_body "$temp/input" '## Firstmate spec' > "$temp/spec"
   [ -s "$temp/intent" ] && [ -s "$temp/spec" ] || die "both task sections are required"
   brief_args=("$id" "$project")
-  spawn_args=("$id" "$TARGET_HOME/projects/$project" --local)
+  spawn_args=("$id" "$project_clone" --local)
   if [ "$kind" = scout ]; then
     brief_args+=(--scout)
     spawn_args+=(--scout)
@@ -467,7 +468,9 @@ launch() (
     marker=
     die "task brief already exists"
   fi
-  FM_HOME="$TARGET_HOME" FM_BRIEF_HERDR_ROOT="${SCRIPT_DIR%/bin}" FM_BRIEF_WORKER_NAME="$worker_name" "$SCRIPT_DIR/fm-brief.sh" "${brief_args[@]}" >&2 || die "host-local scaffold failed"
+  FM_HOME="$TARGET_HOME" FM_ROOT_OVERRIDE="${SCRIPT_DIR%/bin}" FM_BRIEF_HERDR_ROOT="${SCRIPT_DIR%/bin}" \
+    FM_BRIEF_PROJECT_CLONE="$project_clone" FM_BRIEF_WORKER_NAME="$worker_name" \
+    "$SCRIPT_DIR/fm-brief.sh" "${brief_args[@]}" >&2 || die "host-local scaffold failed"
   awk -v intent="$temp/intent" -v spec="$temp/spec" '
     $0 == "{TASK}" { while ((getline line < intent) > 0) print line; close(intent); next }
     $0 == "{FIRSTMATE_SPEC}" { while ((getline line < spec) > 0) print line; close(spec); next }
