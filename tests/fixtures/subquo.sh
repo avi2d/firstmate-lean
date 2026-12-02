@@ -6,7 +6,8 @@ subquo_fixture() {
     {version: "subquo.v1", writtenAt: ($now | iso), accounts: ($accounts | map(
       if has("observation") then .
       else {id, provider, observation: {status: "fresh", source: "provider",
-        observedAt: ($now | iso), validUntil: ($now + 120 | iso), windows}}
+        observedAt: ($now | iso), validUntil: ([$now + 120,
+          (windows[] | .resetsAt // empty | sub("[.][0-9]+Z$"; "Z") | fromdateiso8601)] | min | iso), windows}}
       end))}
   '
 }

@@ -10,7 +10,6 @@ fm_subquo_decode() {
 
 fm_subquo_snapshot() {
   local raw seconds=${1:-2} rc=0
-  [ "$seconds" -le 2 ] || seconds=2
   command -v subquo >/dev/null 2>&1 || { printf '%s\n' '{"unavailable":"subquo not installed"}'; return; }
   raw=$(fm_run_timed "$seconds" subquo read --json 2>/dev/null </dev/null) || rc=$?
   if fm_timed_out "$rc"; then
