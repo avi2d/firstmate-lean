@@ -238,8 +238,9 @@ make_subquo_fixture() {
   cat > "$FAKEBIN_DIR/subquo" <<'SH'
 #!/usr/bin/env bash
 [ "$*" = 'read --json' ] || exit 2
-jq -n --argjson left "\${FM_FAKE_QUOTA_REMAINING:-10}" \
-  --argjson reset "\${FM_FAKE_QUOTA_WEEKLY_RESET_JSON:-'\"2099-01-02T03:04:05.000Z\"'}" '
+reset='"2099-01-02T03:04:05.000Z"'
+jq -n --argjson left "${FM_FAKE_QUOTA_REMAINING:-10}" \
+  --argjson reset "${FM_FAKE_QUOTA_WEEKLY_RESET_JSON:-$reset}" '
     def iso: todateiso8601 | sub("Z$"; ".000Z");
     (now | floor) as $now |
     {version:"subquo.v1", writtenAt:($now|iso), accounts:[
@@ -272,7 +273,7 @@ test_quota_gate_refuses_profile_below_floor_with_reset() {
 spawn_floor_reset_case() {
   local name=$1 remaining=$2 offset=$3 reset_json
   if [ -n "$offset" ]; then
-    FLOOR_RESET_ISO=$(jq -nr --argjson offset "$offset" 'now + $offset | floor | todateiso8601 | sub("Z$"; ".000Z")')
+    FLOOR_RESET_ISO=$(jq -nr --argjson offset "$offset" 'now + $offset | floor | todateiso8601')
     reset_json="\"${FLOOR_RESET_ISO%Z}.000Z\""
   else
     FLOOR_RESET_ISO=''

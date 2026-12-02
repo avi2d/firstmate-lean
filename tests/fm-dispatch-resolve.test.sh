@@ -75,14 +75,14 @@ cat > "$BASE_RULES" <<'JSON'
     {
       "when": "A simple bug fix with a stated root cause.",
       "use": [
-        { "harness": "pi", "provider": "cursor", "model": "cursor/cursor-grok-4.6-medium" },
+        { "harness": "pi", "provider": "opencode-go", "model": "go/fast" },
         { "harness": "pi", "provider": "claude", "model": "claude-bridge/sonnet", "effort": "high" },
         { "harness": "pi", "provider": "kimi", "model": "kimi-code/k3" }
       ]
     }
   ],
   "default": [
-    { "harness": "pi", "provider": "cursor", "model": "cursor/cursor-grok-4.6-high" },
+    { "harness": "pi", "provider": "opencode-go", "model": "go/strong" },
     { "harness": "pi", "provider": "claude", "model": "claude-bridge/opus" }
   ]
 }
@@ -98,9 +98,7 @@ subquo_fixture '[
     {"id":"fable-weekly","scope":"fable","percentLeft":15,"resetsAt":null}]},
   {"id":"codex","provider":"codex","windows":[{"id":"weekly","scope":"all","percentLeft":31,"resetsAt":null}]},
   {"id":"openai-codex","provider":"codex","windows":[{"id":"weekly","scope":"all","percentLeft":31,"resetsAt":null}]},
-  {"id":"cursor","provider":"cursor","windows":[{"id":"weekly","scope":"all","percentLeft":91,"resetsAt":null}]},
-  {"id":"agy","provider":"agy","windows":[{"id":"weekly","scope":"all","percentLeft":64,"resetsAt":null}]},
-  {"id":"google","provider":"google","windows":[{"id":"weekly","scope":"all","percentLeft":72,"resetsAt":null}]}
+  {"id":"go","provider":"opencode-go","windows":[{"id":"weekly","scope":"all","percentLeft":91,"resetsAt":null}]}
 ]' > "$QUOTA"
 
 write_response() {  # <path> <choice> <confidence>
@@ -191,7 +189,19 @@ fi
 printf '%s\n' "$*" >> "${SUBQUO_CALLS:?}"
 [ "${FAKE_QUOTA_FAIL:-0}" = 1 ] && exit 1
 [ "$*" = 'read --json' ] || exit 2
-cat "${SUBQUO_FIXTURE:?}"
+if [ "${SUBQUO_KEEP_TIMES:-0}" = 1 ]; then
+  cat "${SUBQUO_FIXTURE:?}"
+else
+  jq '
+    def iso: todateiso8601 | sub("Z$"; ".000Z");
+    (now | floor) as $now |
+    .writtenAt = ($now | iso) |
+    (.accounts[]?.observation | select(.status == "fresh")) |= (
+      .observedAt = ($now | iso) |
+      .validUntil = ([$now + 120, (.windows[] | .resetsAt // empty | sub("[.][0-9]+Z$"; "Z") | fromdateiso8601)] | min | iso)
+    )
+  ' "${SUBQUO_FIXTURE:?}"
+fi
 SH
 chmod +x "$FAKEBIN/subquo"
 
@@ -413,8 +423,8 @@ test_floor_near_reset() (
   esac
   [ "$scenario" != refuses-not-skips-exhausted-reset-in-2h ] || pct=0
   if [ -n "$offset" ]; then
-    reset_iso=$(jq -nr --argjson offset "$offset" 'now + $offset | floor | todateiso8601 | sub("Z$"; ".000Z")')
-    reset_json="\"$reset_iso\""
+    reset_iso=$(jq -nr --argjson offset "$offset" 'now + $offset | floor | todateiso8601')
+    reset_json="\"${reset_iso%Z}.000Z\""
   else
     reset_json=null
   fi
@@ -526,12 +536,11 @@ expect_code 0 "$code" "clear exits 0"
 assert_contains "$out" 'dispatch-resolve:' "TOON block header"
 assert_contains "$out" '  status: clear' "clear status"
 assert_contains "$out" '  rule: rule_4 (A simple bug fix with a stated root cause.)   confidence: 0.9' "rule and confidence line"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "declared order picks the first eligible candidate"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "declared order picks the first eligible candidate"
 assert_absent "$TMP_ROOT/dispatch-resolution.json" "a brief outside data/<id>/ writes no task record"
 assert_contains "$out" 'candidate: pi:claude-bridge/sonnet  provider=claude  scope=all_models  remaining=79%  runway=unknown  windows=weekly:79%@-  -> eligible' "every candidate is accounted for"
-assert_contains "$out" 'candidate: pi:kimi-code/k3  provider=kimi  -> eligible, unranked: provider kimi: no matching subquo account: disclosed uncertainty' "unmeasured provider stays listed as eligible and unranked"
-assert_contains "$out" '  note: 1 eligible candidate(s) unranked (kimi)' "clear results flag eligible unranked candidates once"
-assert_not_contains "$out" '--effort' "cursor profile without effort emits no --effort"
+assert_contains "$out" 'candidate: pi:kimi-code/k3  provider=kimi  quota=unavailable  -> eligible, uncertain: provider kimi: no matching subquo account: disclosed uncertainty' "an unsupported provider stays listed without a fabricated reading"
+assert_not_contains "$out" '--effort' "Go profile without effort emits no --effort"
 argv=$(cat "$LOG/argv")
 assert_not_contains "$argv" "$KEY" "the key never appears on curl argv"
 assert_contains "$argv" 'https://api.typesafe.ai/v1/systemone' "the request defaults to the typesafe.ai endpoint"
@@ -550,7 +559,7 @@ assert_equals 'No listed rule applies to this task.' "$(jq -r '.questions.rule.c
 assert_equals 'A simple bug fix with a stated root cause.' "$(jq -r '.questions.rule.criteria.rule_4' <<<"$body")" "rule when text is the option verbatim"
 assert_not_contains "$body" 'SECRET-WHY-TEXT' "why text never leaves the machine"
 assert_not_contains "$body" 'spendPriority' "quota never leaves the machine"
-assert_not_contains "$body" 'cursor-grok' "use profiles never leave the machine"
+assert_not_contains "$body" 'go/fast' "use profiles never leave the machine"
 pass "clear: one rule Choice request, key on the fd header only, declared order with evidence for every candidate"
 
 # --- TypeSafe base: default, environment/.env precedence, and safe URLs ------
@@ -704,7 +713,7 @@ TYPESAFE_BASE=invalid-but-unused FM_DISPATCH_PROVIDER=openrouter FM_DISPATCH_MOD
 expect_code 0 "$code" "OpenRouter clear exits 0"
 assert_contains "$out" '  status: clear' "OpenRouter clear status"
 assert_contains "$out" '  probabilities: rule_1=0.01 rule_2=0.01 rule_3=0.01 rule_4=0.96 default=0.01' "OpenRouter preserves per-rule probabilities"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "OpenRouter uses the shared quota argmax"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "OpenRouter preserves the declared profile order"
 assert_contains "$(cat "$LOG/argv")" 'https://openrouter.ai/api/alpha/decisions' "OpenRouter endpoint"
 assert_contains "$(cat "$LOG/argv")" $'--max-time\n10' "OpenRouter timeout"
 assert_not_contains "$(cat "$LOG/argv")" "$OR_KEY" "OpenRouter key never appears in curl argv"
@@ -1063,7 +1072,7 @@ FM_DISPATCH_PROVIDER=systemone FM_DISPATCH_MODEL=clef-flash FM_DISPATCH_BASE_URL
   FAKE_CURL_RESPONSE=$SO_RESPONSE run code out err "$BRIEF" --project pager
 expect_code 0 "$code" "systemone clear exits 0"
 assert_contains "$out" '  status: clear' "systemone clear status"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "systemone uses the shared quota argmax"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "systemone preserves the declared profile order"
 assert_contains "$(cat "$LOG/argv")" 'http://127.0.0.1:8080/v1/systemone' "systemone posts to <base>/v1/systemone with a trailing slash trimmed"
 assert_contains "$(cat "$LOG/argv")" $'--max-time\n10' "systemone timeout"
 assert_contains "$(cat "$LOG/argv")" $'--globoff\n' "the keyless request path also disables curl URL expansion"
@@ -1161,7 +1170,7 @@ assert_contains "$out" '  status: clear' "openai clear status"
 assert_contains "$out" '  model: gpt-6-luna   latency_ms:' "openai answer without a model reports the configured model"
 assert_contains "$out" 'tokens: 700/5' "openai usage is shown"
 assert_contains "$out" '  probabilities: rule_1=0.01 rule_2=0.01 rule_3=0.01 rule_4=0.96 default=0.01' "openai probabilities map back to every option"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "openai uses the shared quota argmax"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "openai preserves the declared profile order"
 assert_contains "$(cat "$LOG/argv")" 'https://api.openai.com/v1/decisions' "openai endpoint"
 assert_contains "$(cat "$LOG/argv")" $'--max-time\n10' "openai timeout"
 assert_not_contains "$(cat "$LOG/argv")" "$OA_KEY" "openai key never appears in curl argv"
@@ -1323,7 +1332,7 @@ cp "$BASE_RULES" "$RULES"
 reset_log
 write_response "$RESPONSE" rule_4 0.9
 FAKE_CURL_MUTATE_SOURCE="$MUTATED_RULES" FAKE_CURL_MUTATE_TARGET="$RULES" run code out err "$BRIEF"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "resolution uses the same rules snapshot Jev received"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "resolution uses the same rules snapshot Jev received"
 assert_not_contains "$out" "  profile: --harness 'pi' --model 'claude-bridge/opus'" "a mid-request config replacement cannot change the selected profile"
 
 INJECTING_RULES="$TMP_ROOT/injecting-rules.json"
@@ -1355,8 +1364,8 @@ assert_absent "$LOG/subquo.calls" "absent rules file never reads quota"
 
 DEFAULT_ONLY="$TMP_ROOT/default-only.json"
 EMPTY_RULES="$TMP_ROOT/empty-rules.json"
-printf '%s\n' '{"default":[{"harness":"pi","provider":"claude","model":"claude-bridge/opus"},{"harness":"pi","provider":"cursor","model":"cursor/cursor-grok-4.6-high"}]}' > "$DEFAULT_ONLY"
-printf '%s\n' '{"rules":[],"default":[{"harness":"pi","provider":"claude","model":"claude-bridge/opus"},{"harness":"pi","provider":"cursor","model":"cursor/cursor-grok-4.6-high"}]}' > "$EMPTY_RULES"
+printf '%s\n' '{"default":[{"harness":"pi","provider":"claude","model":"claude-bridge/opus"},{"harness":"pi","provider":"opencode-go","model":"go/strong"}]}' > "$DEFAULT_ONLY"
+printf '%s\n' '{"rules":[],"default":[{"harness":"pi","provider":"claude","model":"claude-bridge/opus"},{"harness":"pi","provider":"opencode-go","model":"go/strong"}]}' > "$EMPTY_RULES"
 for direct_rules in "$DEFAULT_ONLY" "$EMPTY_RULES"; do
   cp "$direct_rules" "$RULES"
   reset_log
@@ -1377,16 +1386,16 @@ cat > "$RESPONSE" <<'JSON'
 JSON
 reset_log
 run code out err "$BRIEF"
-assert_contains "$out" 'candidate: pi:-  provider=agy  scope=all_models  remaining=64%  runway=unknown  windows=weekly:64%@-  -> eligible' "agy uses its resolver-only authoritative quota provider"
-assert_contains "$out" "  profile: --harness 'pi'" "provider-less agy rule resolves"
+assert_contains "$out" 'candidate: pi:-  provider=agy  quota=unavailable  -> eligible, unranked: provider agy: no matching subquo account' "an unsupported provider reports no matching account"
+assert_contains "$out" "  status: escalate" "unsupported quota cannot choose an unordered profile"
 
 GEMINI_RULE="$TMP_ROOT/gemini-rule.json"
 printf '%s\n' '{"rules":[{"when":"Gemini work.","use":{"harness":"pi","model":"google/gemini-3.8-flash-high","provider":"google"}}]}' > "$GEMINI_RULE"
 cp "$GEMINI_RULE" "$RULES"
 reset_log
 run code out err "$BRIEF"
-assert_contains "$out" 'candidate: pi:google/gemini-3.8-flash-high  provider=google  scope=all_models  remaining=72%  runway=unknown  windows=weekly:72%@-  -> eligible' "a Gemini model on Pi resolves through its explicit provider"
-assert_contains "$out" "  profile: --harness 'pi' --model 'google/gemini-3.8-flash-high'" "a Gemini model on Pi resolves to a Pi profile"
+assert_contains "$out" 'candidate: pi:google/gemini-3.8-flash-high  provider=google  quota=unavailable  -> eligible, unranked: provider google: no matching subquo account' "Gemini keeps its configured provider without fabricated quota"
+assert_not_contains "$out" "  profile:" "missing Gemini quota cannot authorize a selection"
 
 cp "$ROOT/docs/examples/crew-dispatch.json" "$RULES"
 cat > "$RESPONSE" <<'JSON'
@@ -1408,7 +1417,7 @@ expect_code 0 "$code" "ambiguous exits 0"
 assert_contains "$out" '  status: ambiguous' "below the floor is ambiguous"
 assert_contains "$out" '  reason: confidence 0.41 below floor 0.6' "ambiguous names the floor"
 assert_contains "$out" 'candidate: pi:claude-bridge/sonnet  provider=claude  scope=all_models  remaining=79%  runway=unknown  windows=weekly:79%@-  -> eligible' "ambiguous preserves matched candidate evidence"
-assert_contains "$out" 'candidate: pi:kimi-code/k3  provider=kimi  -> eligible, unranked: provider kimi: no matching subquo account: disclosed uncertainty' "ambiguous preserves eligible unranked candidate evidence"
+assert_contains "$out" 'candidate: pi:kimi-code/k3  provider=kimi  quota=unavailable  -> eligible, uncertain: provider kimi: no matching subquo account: disclosed uncertainty' "ambiguity preserves the reason quota is unavailable"
 assert_not_contains "$out" '  profile:' "ambiguous emits no profile line"
 pass "ambiguous: confidence below the fixed floor hands the decision back"
 
@@ -1420,8 +1429,8 @@ cp "$BRIEF" "$TASK_BRIEF"
 reset_log
 write_response "$RESPONSE" rule_4 0.9
 TYPESAFE_API_KEY=$KEY run code out err "$TASK_BRIEF" --project pager
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "the task brief resolves clear"
-assert_equals '{"task":"pager-fix","status":"clear","profile":{"harness":"pi","model":"cursor/cursor-grok-4.6-medium","effort":null}}' \
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "the task brief resolves clear"
+assert_equals '{"task":"pager-fix","status":"clear","profile":{"harness":"pi","model":"go/fast","effort":null}}' \
   "$(jq -c '{task, status, profile: (.profile | {harness, model, effort})}' "$TASK_RECORD")" \
   "a clear run records the task, status, and the printed profile with an unset effort as null"
 reset_log
@@ -1452,7 +1461,7 @@ cp "$BRIEF" "$TMP_ROOT/data/pager-fix/brief.md"
 reset_log
 write_response "$RESPONSE" rule_4 0.9
 FM_DATA_OVERRIDE=$OVERRIDE_DATA TYPESAFE_API_KEY=$KEY run code out err "$OVERRIDE_DATA/pager-fix/brief.md" --project pager
-assert_equals 'pager-fix clear cursor/cursor-grok-4.6-medium' \
+assert_equals 'pager-fix clear go/fast' \
   "$(jq -r '"\(.task) \(.status) \(.profile.model)"' "$OVERRIDE_DATA/pager-fix/dispatch-resolution.json")" \
   "a brief under FM_DATA_OVERRIDE records its decision beside it"
 reset_log
@@ -1479,7 +1488,7 @@ run code out err "$BRIEF"
 assert_contains "$out" '  status: clear' "a top rule below its own floor falls to a runner-up that clears its floor"
 assert_contains "$out" '  rule: rule_2 (The task generates images.)   confidence: 0.76' "the model's own pick stays visible"
 assert_contains "$out" '  fallback: rule_4 (A simple bug fix with a stated root cause.) probability 0.18 clears its floor 0.1; rule_2 probability 0.76 is below its floor 0.9' "the fallback names both floors"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "the runner-up rule's profiles are resolved"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "the runner-up rule's profiles are resolved"
 assert_not_contains "$(cat "$LOG/body")" 'min_confidence' "the model never sees confidence floors"
 
 reset_log
@@ -1501,7 +1510,7 @@ cp "$FLOOR_RULES" "$RULES"
 reset_log
 write_floor_response "$RESPONSE" rule_4 0.45 0.01 0.01 0.01 0.45 0.52
 run code out err "$BRIEF"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "a declared floor below the global floor lets the picked rule resolve"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "a declared floor below the global floor lets the picked rule resolve"
 
 # A declared floor needs the same support from a rule as the pick or as a runner-up
 jq '.rules[3].min_confidence = 0.3' "$FLOOR_RULES" > "$RULES"
@@ -1510,7 +1519,7 @@ write_floor_response "$RESPONSE" rule_4 0.25 0.25 0.05 0.05 0.35 0.30
 run code out err "$BRIEF"
 assert_contains "$out" '  status: clear' "a picked rule clears its declared floor on its own probability, not the answer confidence"
 assert_not_contains "$out" '  fallback:' "a picked rule that clears its own floor takes no fallback"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "the picked rule resolves at probability 0.35 over floor 0.3"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "the picked rule resolves at probability 0.35 over floor 0.3"
 
 reset_log
 write_floor_response "$RESPONSE" rule_2 0.95 0.05 0.55 0.05 0.30 0.05
@@ -1598,7 +1607,7 @@ run code out err "$KIND_BRIEF"
 expect_code 0 "$code" "scout routing exits 0"
 assert_contains "$out" '  status: clear' "a scout brief with no scout rule falls through to default"
 assert_contains "$out" '  rule: default (No listed rule applies to this task.)   confidence: 1' "the missing scout rule falls through to default"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-high'" "the default profiles resolve through the quota stage"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/strong'" "the default profiles resolve through the quota stage"
 assert_absent "$LOG/argv" "no scout rule requires no classifier request"
 
 reset_log
@@ -1623,7 +1632,7 @@ write_response "$RESPONSE" rule_1 0.97
 run code out err "$BRIEF"
 assert_contains "$out" '  status: clear' "rule floor fall-through still resolves"
 assert_contains "$out" '  note: rule rule_1 floor model:fable below 20%: fall through to default' "rule floor fall-through is explained"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-high'" "fall-through resolves among the default profiles"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/strong'" "fall-through resolves among the default profiles"
 assert_not_contains "$out" 'candidate: pi:claude-bridge/fable' "the floored rule's own profile is not a candidate"
 
 MISSING_RULE_FLOOR="$TMP_ROOT/missing-rule-floor.json"
@@ -1644,17 +1653,17 @@ assert_contains "$out" "  profile: --harness 'pi' --model 'openai-codex/gpt-5.6-
 
 FLOOR_BOUNDS="$TMP_ROOT/floor-bounds.json"
 jq '(.accounts[] | select(.id == "codex").observation.windows) += [
-  {"id":"model-weekly","scope":"gpt-5.6-sol","percentLeft":10,"resetsAt":null}
+  {"id":"model-weekly","scope":"gpt_5_6_sol","percentLeft":10,"resetsAt":null}
 ]' "$QUOTA" > "$FLOOR_BOUNDS"
 SUBQUO_FIXTURE="$FLOOR_BOUNDS" run code out err "$BRIEF"
-assert_contains "$out" 'bounds=all_models:31%/unknown,model:gpt-5.6-sol:10%/unknown  windows=' "a failed floor retains all applicable bounds"
+assert_contains "$out" 'bounds=all_models:31%/unknown,model:gpt_5_6_sol:10%/unknown  windows=' "a failed floor retains all applicable bounds"
 assert_contains "$out" 'not eligible: profile floor all_models below 50%' "a failed floor reports its named scope"
 
 MISSING_PROFILE_FLOOR_RULES="$TMP_ROOT/missing-profile-floor-rules.json"
 jq '.rules[1].use[1].floor.scope = "model:missing"' "$BASE_RULES" > "$MISSING_PROFILE_FLOOR_RULES"
 cp "$MISSING_PROFILE_FLOOR_RULES" "$RULES"
 run code out err "$BRIEF"
-assert_contains "$out" 'candidate: pi:codex-native/gpt-5.6-sol  provider=codex  scope=model:missing  remaining=-%  runway=-  -> eligible, uncertain: profile floor model:missing is unverifiable: not rankable: disclosed uncertainty' "a missing profile floor remains eligible but unranked"
+assert_contains "$out" 'candidate: pi:codex-native/gpt-5.6-sol  provider=codex  scope=model:missing  quota=unavailable' "a missing profile floor remains eligible but unranked"
 assert_not_contains "$out" 'profile floor model:missing below' "missing profile evidence is not described as a shortfall"
 assert_contains "$out" "  profile: --harness 'pi' --model 'openai-codex/gpt-5.6-sol'" "another candidate may clear without misrepresenting missing floor evidence"
 cp "$BASE_RULES" "$RULES"
@@ -1670,7 +1679,7 @@ assert_contains "$out" 'subquo does not rank eligible candidates' "a missing ran
 assert_not_contains "$out" '  profile:' "no quota surrogate picks the winner"
 
 NONE="$TMP_ROOT/none.json"
-jq '(.accounts[] | select(.provider == "cursor" or .provider == "claude").observation.windows[].percentLeft) = 0' "$QUOTA" > "$NONE"
+jq '(.accounts[] | select(.provider == "opencode-go" or .provider == "claude").observation.windows[].percentLeft) = 0' "$QUOTA" > "$NONE"
 write_response "$RESPONSE" default 0.88
 SUBQUO_FIXTURE="$NONE" run code out err "$BRIEF"
 assert_contains "$out" '  status: escalate' "no measured eligible candidate escalates"
@@ -1689,8 +1698,8 @@ run code out err "$BRIEF"
 expect_code 0 "$code" "preference order exits 0"
 assert_contains "$out" '  status: clear' "a usable first candidate resolves"
 assert_contains "$out" '  array_order: preference (first eligible candidate in array order)' "the ordering mode is printed"
-assert_contains "$out" "  profile: --harness 'pi' --model 'claude-bridge/sonnet' --effort 'high'" "the usable first candidate wins despite less headroom than cursor"
-assert_contains "$out" 'candidate: pi:cursor/cursor-grok-4.6-medium  provider=cursor  scope=all_models  remaining=91%' "later candidates stay accounted for"
+assert_contains "$out" "  profile: --harness 'pi' --model 'claude-bridge/sonnet' --effort 'high'" "the usable first candidate wins despite less headroom than Go"
+assert_contains "$out" 'candidate: pi:go/fast  provider=opencode-go  scope=all_models  remaining=91%' "later candidates stay accounted for"
 assert_not_contains "$out" 'unranked (kimi)' "a candidate after the chosen one raises no uncertainty note"
 
 reset_log
@@ -1700,7 +1709,7 @@ SUBQUO_FIXTURE="$CLAUDE_EXHAUSTED" run code out err "$BRIEF"
 assert_contains "$out" '  status: clear' "an exhausted first candidate falls to the next"
 assert_contains "$out" 'candidate: pi:claude-bridge/sonnet  provider=claude  scope=all_models  remaining=0%' "the exhausted first candidate keeps its evidence"
 assert_contains "$out" '-> not eligible: runway exhausted_now at all_models' "the exhausted first candidate is named ineligible"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "the second candidate is chosen"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "the second candidate is chosen"
 
 reset_log
 KIMI_FIRST="$TMP_ROOT/kimi-first-rules.json"
@@ -1709,7 +1718,7 @@ cp "$KIMI_FIRST" "$RULES"
 run code out err "$BRIEF"
 assert_contains "$out" '  status: clear' "an unmeasured first candidate stays eligible"
 assert_contains "$out" "  profile: --harness 'pi' --model 'kimi-code/k3'" "unknown quota does not skip the preferred candidate"
-assert_contains "$out" 'candidate: pi:kimi-code/k3  provider=kimi  -> eligible, uncertain: provider kimi: no matching subquo account: disclosed uncertainty' "the uncertainty is disclosed on the candidate"
+assert_contains "$out" 'candidate: pi:kimi-code/k3  provider=kimi  quota=unavailable  -> eligible, uncertain: provider kimi: no matching subquo account: disclosed uncertainty' "the uncertainty is disclosed on the candidate"
 assert_contains "$out" '  note: chosen candidate quota uncertain: provider kimi: no matching subquo account' "the uncertainty is disclosed on the choice"
 
 reset_log
@@ -1764,10 +1773,10 @@ cat > "$ACCOUNT_RULES" <<'JSON'
       "use": [
         { "harness": "pi", "model": "claude-bridge/claude-opus-5-5", "effort": "high", "provider": "claude", "claude_account": "main", "floor": { "scope": "all_models", "min_percent": 30 } },
         { "harness": "pi", "model": "claude-bridge/claude-opus-5-5", "effort": "high", "provider": "claude", "claude_account": "second", "floor": { "scope": "all_models", "min_percent": 30 } },
-        { "harness": "pi", "provider": "cursor", "model": "cursor/cursor-grok-4.6-medium" }
+        { "harness": "pi", "provider": "opencode-go", "model": "go/fast" }
       ] }
   ],
-  "default": [ { "harness": "pi", "provider": "cursor", "model": "cursor/cursor-grok-4.6-high" } ]
+  "default": [ { "harness": "pi", "provider": "opencode-go", "model": "go/strong" } ]
 }
 JSON
 ACCOUNT_RESPONSE="$TMP_ROOT/account-response.json"
@@ -1788,28 +1797,28 @@ jq -s '.[0].accounts += .[1].accounts | .[0]' "$QUOTA.base" "$TMP_ROOT/main.json
 reset_log
 write_clauth "$CLAUTH" 24.0 0.0 false second
 FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
-assert_contains "$out" 'account=main  provider=claude  -> not eligible: the ordinary Claude login is clauth profile second, not main' "an ordinary login is only its account while clauth reports it active"
+assert_contains "$out" 'account=main  provider=claude  quota=unmeasured  -> not eligible: the ordinary Claude login is clauth profile second, not main' "an ordinary login is only its account while clauth reports it active"
 
 reset_log
 write_clauth "$CLAUTH" 24.0 0.0
 FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" FAKE_CLAUTH_FAIL=1 run code out err "$BRIEF"
-assert_contains "$out" 'account=main  provider=claude  -> not eligible: clauth status --json failed, so account main is unverified' "a failing clauth is named on every account candidate"
-assert_contains "$out" 'account=second  provider=claude  -> not eligible:' "the named account remains ineligible without subquo"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "the walk continues past unverifiable accounts"
+assert_contains "$out" 'account=main  provider=claude  quota=unmeasured  -> not eligible: clauth status --json failed, so account main is unverified' "a failing clauth is named on every account candidate"
+assert_contains "$out" 'account=second  provider=claude  quota=unavailable  -> not eligible:' "the named account remains ineligible without subquo"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "the walk continues past unverifiable accounts"
 
 NO_CLAUTH_PATH=$(printf '%s' "$BASE_PATH" | tr ':' '\n' | while IFS= read -r dir; do [ -x "$dir/clauth" ] || printf '%s:' "$dir"; done)
 reset_log
 _out=$(PATH="$FAKEBIN-no-clauth:${NO_CLAUTH_PATH%:}" FM_HOME="$HOME_DIR" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" bash -c '
   mkdir -p "$1"; for f in "$2"/*; do [ "${f##*/}" = clauth ] || ln -sf "$f" "$1/"; done; "$3" "$4"' _ "$FAKEBIN-no-clauth" "$FAKEBIN" "$TOOL" "$BRIEF" 2>/dev/null)
-assert_contains "$_out" 'account=main  provider=claude  -> not eligible: clauth is not installed, so account main is unverified' "a missing clauth is named plainly"
+assert_contains "$_out" 'account=main  provider=claude  quota=unmeasured  -> not eligible: clauth is not installed, so account main is unverified' "a missing clauth is named plainly"
 
 reset_log
 printf '%s\n' 'main ordinary' > "$HOME_DIR/config/claude-accounts"
 FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
-assert_contains "$out" 'account=second  provider=claude  -> not eligible: config/claude-accounts declares no login for account second' "an account this home cannot launch is ineligible"
+assert_contains "$out" 'account=second  provider=claude  quota=unavailable  -> not eligible: config/claude-accounts declares no login for account second' "an account this home cannot launch is ineligible"
 rm "$HOME_DIR/config/claude-accounts"
 FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
-assert_contains "$out" 'account=main  provider=claude  -> not eligible: config/claude-accounts declares no login for account main' "a home without the account map launches no account"
+assert_contains "$out" 'account=main  provider=claude  quota=unmeasured  -> not eligible: config/claude-accounts declares no login for account main' "a home without the account map launches no account"
 printf '%s\n' 'main relative/root' > "$HOME_DIR/config/claude-accounts"
 FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
 expect_code 2 "$code" "a malformed account map is a configuration error"
@@ -1990,14 +1999,14 @@ Report only, no code.
 This is a SCOUT task: the deliverable is a written report, not a PR.
 MD
 
-jq '.rules += [{"when": "Scout hard investigation or design, architecture and migration plan.", "use": {"harness": "pi", "provider": "cursor", "model": "cursor/cursor-grok-4.6-high"}}]' "$FIVE_RULES" > "$RULES"
+jq '.rules += [{"when": "Scout hard investigation or design, architecture and migration plan.", "use": {"harness": "pi", "provider": "opencode-go", "model": "go/strong"}}]' "$FIVE_RULES" > "$RULES"
 cat > "$RESPONSE" <<'JSON'
 {"model":"classifier","answers":{"rule":{"choice":"rule_6","confidence":0.95,"probabilities":{"rule_5":0.03,"rule_6":0.95,"default":0.02}}}}
 JSON
 reset_log
 run code out err "$SCOUT_BRIEF" --project pager
 assert_contains "$out" '  rule: rule_6 ' "a core migration design does not take the research rule"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-high'" "design uses the design profile"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/strong'" "design uses the design profile"
 assert_equals '["default","rule_5","rule_6"]' "$(jq -c '.questions.rule.criteria | keys' "$LOG/body")" "scout options exclude implementation rules"
 assert_contains "$(jq -r .state.task.brief "$LOG/body")" 'Brief kind: scout (report only)' "the model receives scout kind"
 
@@ -2151,7 +2160,7 @@ jq '.shared_quota = false' "$BASE_RULES" > "$RULES"
 reset_log
 run code out err "$BRIEF" --project pager
 expect_code 0 "$code" "shared_quota false exits 0"
-assert_contains "$out" "  profile: --harness 'pi' --model 'cursor/cursor-grok-4.6-medium'" "shared_quota false keeps quota gates"
+assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "shared_quota false keeps quota gates"
 assert_not_contains "$out" 'quota ranking off' "shared_quota false prints no opt-out wording"
 [ -f "$LOG/subquo.calls" ] || fail "shared_quota false still reads subquo"
 assert_contains "$out" 'remaining=91%' "shared_quota false prints quota evidence"
@@ -2174,7 +2183,7 @@ test_subquo_floor_respects_reset_and_rejects_cross_account_or_stale_evidence() (
                   {id: "weekly", scope: "all", percentLeft: 90, resetsAt: ($now + 172800 | iso)}]}})}
   ' > "$snapshot"
   reset_log
-  SUBQUO_FIXTURE="$snapshot" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
+  SUBQUO_KEEP_TIMES=1 SUBQUO_FIXTURE="$snapshot" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
   assert_contains "$out" '  status: clear' "a nearby reset lifts the nonempty floor"
   assert_contains "$out" "--claude-account 'main'" "a different account at zero cannot veto main"
   assert_contains "$out" "five-hour:10%@$reset" "the candidate cites the real reset, not the freshness deadline"
@@ -2187,7 +2196,7 @@ test_subquo_floor_respects_reset_and_rejects_cross_account_or_stale_evidence() (
   for window in five-hour weekly; do
     jq --arg window "$window" '.accounts[1].observation.windows |= map(select(.id != $window))' "$snapshot" > "$snapshot.absent"
     jq --arg window "$window" '.accounts[1].observation.windows |= map(if .id == $window then {id: $window, percentLeft: null, resetsAt: null, status: "not_returned"} else . end)' "$snapshot" > "$snapshot.returned"
-    SUBQUO_FIXTURE="$snapshot.absent" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
+    SUBQUO_KEEP_TIMES=1 SUBQUO_FIXTURE="$snapshot.absent" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
     expect_code 0 "$code" "absent $window remains eligible"
     absent_candidate=$(printf '%s\n' "$out" | grep 'account=main  provider=claude')
     assert_contains "$absent_candidate" 'lacks a 5h or 7d window' "absent $window discloses uncertainty"
@@ -2197,7 +2206,7 @@ test_subquo_floor_respects_reset_and_rejects_cross_account_or_stale_evidence() (
     else
       assert_contains "$absent_candidate" 'remaining=10%' "five-hour headroom is retained"
     fi
-    SUBQUO_FIXTURE="$snapshot.returned" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
+    SUBQUO_KEEP_TIMES=1 SUBQUO_FIXTURE="$snapshot.returned" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
     expect_code 0 "$code" "not_returned $window remains eligible"
     returned_candidate=$(printf '%s\n' "$out" | grep 'account=main  provider=claude')
     assert_equals "$absent_candidate" "$returned_candidate" "not_returned $window must not change eligibility or headroom"
@@ -2205,20 +2214,20 @@ test_subquo_floor_respects_reset_and_rejects_cross_account_or_stale_evidence() (
 
   jq '.accounts = []' "$snapshot" > "$snapshot.empty"
   reset_log
-  SUBQUO_FIXTURE="$snapshot.empty" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
+  SUBQUO_KEEP_TIMES=1 SUBQUO_FIXTURE="$snapshot.empty" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
   assert_contains "$out" 'no matching subquo account, so account main is unverified' "a missing named account is unverified"
   assert_absent "$LOG/clauth.calls" "a named account with no subquo row must not call clauth"
 
   jq '.accounts[1].observation |=
     (.status = "stale" | .code = null | del(.validUntil))' "$snapshot" > "$snapshot.stale"
   reset_log
-  SUBQUO_FIXTURE="$snapshot.stale" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
+  SUBQUO_KEEP_TIMES=1 SUBQUO_FIXTURE="$snapshot.stale" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
   assert_contains "$out" 'subquo reading stale, so account main is unverified' "a stale account is unverified"
   assert_absent "$LOG/clauth.calls" "a stale named account must not call clauth"
 
   jq '.accounts[1].observation.validUntil = "2099-01-01T00:00:00.000Z"' "$snapshot" > "$snapshot.invalid"
   reset_log
-  SUBQUO_FIXTURE="$snapshot.invalid" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
+  SUBQUO_KEEP_TIMES=1 SUBQUO_FIXTURE="$snapshot.invalid" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
   assert_contains "$out" 'subquo snapshot could not be decoded as subquo.v1, so account main is unverified' "a forged freshness deadline cannot verify the account"
   assert_absent "$LOG/clauth.calls" "an invalid named account snapshot must not call clauth"
 

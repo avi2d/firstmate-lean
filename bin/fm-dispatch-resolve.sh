@@ -837,7 +837,11 @@ TEXT=$(jq -r '
   (.candidates[]? | "  candidate: \(.profile.harness | flat):\(show(.profile.model))"
       + (if .profile.claude_account then "  account=\(.profile.claude_account | flat)" else "" end)
       + (if .provider then "  provider=\(.provider | flat)" else "" end)
-      + (if .scope then "  scope=\(.scope | flat)  remaining=\(show(.pct))%  runway=\(show(.runway))" else "" end)
+      + (if .scope then "  scope=\(.scope | flat)" else "" end)
+      + (if (.pct | type) == "number" then "  remaining=\(show(.pct))%  runway=\(show(.runway))"
+         elif .sq then "  quota=shared"
+         elif .source == "subquo" then "  quota=unavailable"
+         else "  quota=unmeasured" end)
       + (if .floor_skipped then "  floor=skipped (\(.floor_skipped | flat))" else "" end)
       + (if (.bounds // [] | length) > 1 then "  bounds=" + ([.bounds[] | "\(.scope | flat):\(show(.pct))%/\((.runway // .status) | flat)"] | join(",")) else "" end)
       + (if (.windows // [] | length) > 0 then "  windows=" +
