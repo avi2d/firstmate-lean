@@ -26,7 +26,7 @@ Harness identity is independent of model provider.
 `harness=pi` with `model=xai/grok-*` is Pi using xAI, not standalone Grok Build, and does not require Grok CLI login.
 
 No script resolves credential provenance for you.
-Establish it from the tool's discovery surface and `quota-axi auth --json` per-provider sources, and show the reasoning rather than inferring it from a name.
+Establish it from the tool's model catalog and the candidate's own login status, and show the reasoning rather than inferring it from a name.
 
 ## Discovery
 

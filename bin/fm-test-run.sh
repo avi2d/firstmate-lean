@@ -1510,12 +1510,6 @@ families_for_changed_path() {
       printf '%s\n' session-bootstrap
       printf '%s\n' "__script__:fm-brief.test.sh"
       ;;
-    bin/fm-quota-axi-lib.sh)
-      printf '%s\n' session-bootstrap
-      printf '%s\n' "__script__:fm-procevent-quota.test.sh"
-      printf '%s\n' "__script__:fm-quota-choose.test.sh"
-      printf '%s\n' "__script__:fm-dispatch-resolve.test.sh"
-      ;;
     bin/fm-subquo-lib.sh|bin/fm-subquo-decode.mjs|bin/fm-quota-read.sh)
       printf '%s\n' "__script__:fm-dispatch-resolve.test.sh" "__script__:fm-quota-choose.test.sh" \
         "__script__:fm-procevent-quota.test.sh" "__script__:fm-capacity.test.sh" \

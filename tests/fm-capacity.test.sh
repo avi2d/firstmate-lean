@@ -9,6 +9,8 @@ set -u
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures/subquo.sh
+. "$ROOT/tests/fixtures/subquo.sh"
 
 BASE_PATH=${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
 TMP_ROOT=$(fm_test_tmproot fm-capacity)
@@ -452,15 +454,15 @@ test_captain_and_quota() {
 #!/usr/bin/env bash
 echo "    | |   \\"HIDIdleTime\\" = \$(cat "$fakebin/idle-ns")"
 SH
-  cat > "$fakebin/quota-axi" <<'SH'
-#!/usr/bin/env bash
-echo '{"providers":[{"provider":"claude","quotaSemantics":{"effectiveAvailability":[{"scope":"model:x","runway":{"status":"exhausted_now"}},{"scope":"all_models","runway":{"status":"projected_exhaustion"}}]}}]}'
-SH
-  chmod +x "$fakebin/ioreg" "$fakebin/quota-axi"
+  subquo_fixture '[{"id":"claude","provider":"claude","windows":[
+    {"id":"weekly","scope":"all","percentLeft":80,"resetsAt":null},
+    {"id":"opus-weekly","scope":"opus","percentLeft":0,"resetsAt":null}]}]' > "$fakebin/subquo.json"
+  fake_subquo_file "$fakebin"
+  chmod +x "$fakebin/ioreg"
   printf '3\ncaptain-idle 300\nquota-provider claude\n' > "$home/config/lane-capacity"
   printf '%s\n' 12000000000 > "$fakebin/idle-ns"
   doc=$(capacity_doc "$home" "$fakebin")
-  assert_equals 'present|{"provider":"claude","runway":"projected_exhaustion"}' \
+  assert_equals 'present|{"provider":"claude","runway":"unknown"}' \
     "$(printf '%s\n' "$doc" | jq -c -r '"\(.captain)|\(.quota | tojson)"')" "recent input must read present, quota its all-models runway"
   printf '%s\n' 900000000000 > "$fakebin/idle-ns"
   doc=$(capacity_doc "$home" "$fakebin")
@@ -468,12 +470,13 @@ SH
   printf '%s\n' "$doc" > "$TMP_ROOT/captain-doc.json"
   assert_no_grep 900000 "$TMP_ROOT/captain-doc.json" "raw idle time must never be published"
   assert_no_grep HIDIdleTime "$TMP_ROOT/captain-doc.json" "raw idle input must never be published"
-  printf '#!/usr/bin/env bash\nexit 1\n' > "$fakebin/quota-axi"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$fakebin/subquo"
   printf '#!/usr/bin/env bash\nexit 1\n' > "$fakebin/ioreg"
   doc=$(capacity_doc "$home" "$fakebin")
   assert_equals 'unknown|unknown' "$(printf '%s\n' "$doc" | jq -r '"\(.captain)|\(.quota.runway)"')" \
     "unreadable presence and quota must read unknown"
-  pass "captain presence and quota runway publish derived words only, unknown when unreadable"
+  assert_contains "$doc" 'subquo snapshot missing or unreadable' "a failed quota read is visible"
+  pass "capacity does not mistake model exhaustion for account exhaustion or hide read failure"
 }
 
 # start_watcher <home>: run the real watcher for that home in the background;

@@ -234,21 +234,23 @@ assert_meta_profile() {
   assert_grep "effort=$effort" "$meta" "meta missing effort=$effort"
 }
 
-make_quota_axi_fixture() {
-  cat > "$FAKEBIN_DIR/quota-axi" <<'SH'
+make_subquo_fixture() {
+  cat > "$FAKEBIN_DIR/subquo" <<'SH'
 #!/usr/bin/env bash
-case "${1:-}" in
-  --version) printf '%s\n' 'quota-axi 0.1.51' ;;
-  --json)
-    provider_reset=${FM_FAKE_QUOTA_RESET_JSON:-null}
-    weekly_reset=${FM_FAKE_QUOTA_WEEKLY_RESET_JSON:-'"2030-01-02T03:04:05Z"'}
-    monthly_reset=${FM_FAKE_QUOTA_MONTHLY_RESET_JSON:-'"2030-01-03T03:04:05Z"'}
-    limiting_ids=${FM_FAKE_QUOTA_LIMITING_IDS_JSON:-'["weekly"]'}
-    limiting_id=${FM_FAKE_QUOTA_LIMITING_ID_JSON:-'"weekly"'}
-    printf '{"schemaVersion":5,"providers":[{"provider":"pi","resetsAt":%s,"windows":[{"id":"weekly","percentRemaining":%s,"resetsAt":%s},{"id":"monthly","percentRemaining":8,"resetsAt":%s}],"quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":%s,"runway":{"status":"%s","limitingWindowId":%s},"limitingWindowIds":%s}]}}]}\n' "$provider_reset" "${FM_FAKE_QUOTA_REMAINING:-10}" "$weekly_reset" "$monthly_reset" "${FM_FAKE_QUOTA_REMAINING:-10}" "${FM_FAKE_QUOTA_RUNWAY:-through_reset}" "$limiting_id" "$limiting_ids" ;;
-esac
+[ "$*" = 'read --json' ] || exit 2
+jq -n --argjson left "\${FM_FAKE_QUOTA_REMAINING:-10}" \
+  --argjson reset "\${FM_FAKE_QUOTA_WEEKLY_RESET_JSON:-'\"2099-01-02T03:04:05.000Z\"'}" '
+    def iso: todateiso8601 | sub("Z$"; ".000Z");
+    (now | floor) as $now |
+    {version:"subquo.v1", writtenAt:($now|iso), accounts:[
+      {id:"openai-codex",provider:"codex",observation:{
+        status:"fresh",source:"provider",observedAt:($now|iso),validUntil:($now+120|iso),
+        windows:[{id:"weekly",scope:"all",percentLeft:$left,resetsAt:$reset}]
+      }}
+    ]}
+  '
 SH
-  chmod +x "$FAKEBIN_DIR/quota-axi"
+  chmod +x "$FAKEBIN_DIR/subquo"
 }
 
 test_quota_gate_refuses_profile_below_floor_with_reset() {
@@ -256,30 +258,30 @@ test_quota_gate_refuses_profile_below_floor_with_reset() {
   id=quota-floor-z1
   rec=$(make_spawn_case quota-floor pi "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"default":{"harness":"pi","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/crew-dispatch.json"
-  make_quota_axi_fixture
+  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/crew-dispatch.json"
+  make_subquo_fixture
 
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
   status=$?
   [ "$status" -ne 0 ] || fail "spawn below its matched profile floor should refuse: $out"
   assert_contains "$out" 'below 20%' "quota refusal should name the configured floor"
-  assert_contains "$out" '2030-01-02T03:04:05Z' "quota refusal should name the reset time"
+  assert_contains "$out" '2099-01-02T03:04:05.000Z' "quota refusal should name the reset time"
   pass "quota gate refuses a matched profile below its floor and names the reset"
 }
 
 spawn_floor_reset_case() {
   local name=$1 remaining=$2 offset=$3 reset_json
   if [ -n "$offset" ]; then
-    FLOOR_RESET_ISO=$(jq -nr --argjson offset "$offset" 'now + $offset | floor | todateiso8601')
-    reset_json="\"$FLOOR_RESET_ISO\""
+    FLOOR_RESET_ISO=$(jq -nr --argjson offset "$offset" 'now + $offset | floor | todateiso8601 | sub("Z$"; ".000Z")')
+    reset_json="\"${FLOOR_RESET_ISO%Z}.000Z\""
   else
     FLOOR_RESET_ISO=''
     reset_json=null
   fi
   FLOOR_RESET_ID="quota-$name-z11"
   read_case_record "$(make_spawn_case "quota-$name" pi "$FLOOR_RESET_ID")"
-  printf '%s\n' '{"default":{"harness":"pi","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/crew-dispatch.json"
-  make_quota_axi_fixture
+  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/crew-dispatch.json"
+  make_subquo_fixture
   FLOOR_RESET_OUT=$(FM_FAKE_QUOTA_REMAINING=$remaining FM_FAKE_QUOTA_WEEKLY_RESET_JSON=$reset_json run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$FLOOR_RESET_ID" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
   FLOOR_RESET_STATUS=$?
 }
@@ -314,8 +316,8 @@ test_quota_gate_uses_strictest_matching_floor() {
   id=quota-strict-floor-z2
   rec=$(make_spawn_case quota-strict-floor pi "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"rules":[{"when":"first","use":{"harness":"pi","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}},{"when":"second","use":{"harness":"pi","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":30}}}]}' > "$HOME_DIR/config/crew-dispatch.json"
-  make_quota_axi_fixture
+  printf '%s\n' '{"rules":[{"when":"first","use":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}},{"when":"second","use":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":30}}}]}' > "$HOME_DIR/config/crew-dispatch.json"
+  make_subquo_fixture
   out=$(FM_FAKE_QUOTA_REMAINING=25 run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
   status=$?
   [ "$status" -ne 0 ] || fail "spawn below the strictest matching floor should refuse"
@@ -328,24 +330,15 @@ test_quota_gate_refuses_exhausted_now() {
   id=quota-exhausted-z3
   rec=$(make_spawn_case quota-exhausted pi "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"default":{"harness":"pi","model":"openai-codex/gpt-5.6-sol"}}' > "$HOME_DIR/config/crew-dispatch.json"
-  make_quota_axi_fixture
-  out=$(FM_FAKE_QUOTA_RUNWAY=exhausted_now run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
+  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol"}}' > "$HOME_DIR/config/crew-dispatch.json"
+  make_subquo_fixture
+  out=$(FM_FAKE_QUOTA_REMAINING=0 run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
   status=$?
   [ "$status" -ne 0 ] || fail "spawn with exhausted_now quota should refuse"
   assert_contains "$out" 'quota exhausted now' "quota refusal should name exhaustion"
-  assert_contains "$out" '2030-01-02T03:04:05Z' "exhaustion refusal should name the reset time"
+  assert_contains "$out" '2099-01-02T03:04:05.000Z' "exhaustion refusal should name the reset time"
 
-  id=quota-exhausted-multiple-z8
-  rec=$(make_spawn_case quota-exhausted-multiple pi "$id")
-  read_case_record "$rec"
-  printf '%s\n' '{"default":{"harness":"pi","model":"openai-codex/gpt-5.6-sol"}}' > "$HOME_DIR/config/crew-dispatch.json"
-  make_quota_axi_fixture
-  out=$(FM_FAKE_QUOTA_RUNWAY=exhausted_now FM_FAKE_QUOTA_LIMITING_ID_JSON=null FM_FAKE_QUOTA_LIMITING_IDS_JSON='["weekly","monthly"]' run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
-  status=$?
-  [ "$status" -ne 0 ] || fail "spawn with multiple exhausted windows should refuse"
-  assert_contains "$out" '2030-01-03T03:04:05Z' "quota refusal should name the latest reset among all limiting windows"
-  pass "quota gate refuses exhausted windows at their own reset, choosing the latest when several limit"
+  pass "quota gate refuses an exhausted window even without a configured floor"
 }
 
 test_subquo_gate_rejects_exhaustion_with_the_latest_blocking_reset() {
@@ -383,8 +376,8 @@ test_quota_gate_records_override_and_unmatched_skip() {
   id=quota-override-z4
   rec=$(make_spawn_case quota-override pi "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"default":{"harness":"pi","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/crew-dispatch.json"
-  make_quota_axi_fixture
+  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/crew-dispatch.json"
+  make_subquo_fixture
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol --quota-override-reason 'usage feed misses purchased credits')
   status=$?
   expect_code 0 "$status" "explicit quota override should proceed: $out"

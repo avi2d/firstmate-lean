@@ -32,13 +32,11 @@ fm_quota_spawn_assess() {
        {blocked: false, floor_state: $floor_state, floor_skipped: "profile floor \($floor.scope) below \($floor.min_percent)% skipped: window \($reset.windows | join(",")) resets at \($reset.resetsAt)"}
      else {blocked: false, floor_state: $floor_state} end) as $decision |
     ([quota_rows($row)[] | select(.scope == $decision.scope)] | first) as $blocking |
-    (if $row.source == "subquo" and $decision.remaining != null then $blocking.boundedBy
-     elif $row.source == "subquo" and $decision.blocked then [$exhausted[].limitingWindowIds[]] | unique
-     elif ($blocking.runway.limitingWindowId // null) != null then [$blocking.runway.limitingWindowId]
-     else ($blocking.limitingWindowIds // []) end) as $window_ids |
-    ([$row.windows[]? | select(.id as $id | $window_ids | index($id)) |
-      select($row.source != "subquo" or $decision.remaining == null or (.percentRemaining // 0) < $floor.min_percent) | .resetsAt | select((type == "string" and length > 0) or type == "number")]) as $window_resets |
-    (($window_resets | map(if type == "number" then ((. / (if . > 1000000000000 then 1000 else 1 end) | floor) | todateiso8601) else . end) | max) // $row.resetsAt // null) as $resets_at |
+    (if $decision.remaining != null then $blocking.boundedBy
+     elif $decision.blocked then [$exhausted[].limitingWindowIds[]] | unique
+     else [] end) as $window_ids |
+    ([$row.windows[] | select(.id as $id | $window_ids | index($id)) |
+      select($decision.remaining == null or .percentRemaining < $floor.min_percent) | .resetsAt | values] | max) as $resets_at |
     $decision + {resetsAt: $resets_at, unmeasured: ($row == null or $floor_state == "unknown" or ($rows | length) == 0 or any($rows[]; .status != "known"))}
   ' <<< "$row"
 }
@@ -48,7 +46,7 @@ fm_quota_spawn_gate_note() {
 }
 fm_quota_spawn_gate() {
   local config=$1 harness=$2 model=$3 effort=$4 account=$5 override=$6
-  local profiles count snapshot='' profile provider lane floor row assessment blocked=0 unmeasured=0 result reason reset floor_note='' skipped=''
+  local profiles count profile provider lane floor row missing assessment blocked=0 unmeasured=0 result reason reset floor_note='' skipped=''
   FM_QUOTA_GATE_NOTE=
   if [ ! -e "$config" ] && [ ! -L "$config" ]; then
     FM_QUOTA_GATE_NOTE='skipped:no dispatch profile file'
@@ -80,7 +78,10 @@ fm_quota_spawn_gate() {
       return 2
     fi
     provider=$(jq -r '.provider // empty' <<< "$profile")
-    [ -n "$provider" ] || provider=$(fm_quota_provider_for_harness "$harness" "$model" 2>/dev/null || true)
+    [ -n "$provider" ] || case "$harness" in
+      claude|codex) provider=$harness ;;
+      pi|pi-signed) provider=pi ;;
+    esac
     [ -n "$provider" ] || {
       echo 'error: a matching profile has no provider mapping' >&2
       return 2
@@ -93,36 +94,18 @@ fm_quota_spawn_gate() {
   while IFS= read -r profile; do
     [ -n "$profile" ] || continue
     provider=$(jq -r '._quota_provider' <<< "$profile")
-    lane=$(jq -rn --arg h "$harness" --arg m "$model" "$FM_QUOTA_ROW_JQ"'quota_lane($h; $m)')
+    lane=$(jq -rn --arg h "$harness" --arg m "$model" "$(fm_subquo_row_jq)"'subquo_lane($h; $m)')
     floor=$(jq -c '.floor // null' <<< "$profile")
     if [ -n "$account" ]; then
-      row=$(fm_subquo_row "$subquo" claude "$account") || return 2
-    else
-      row=$(fm_subquo_row "$subquo" "$provider" "$lane") || return 2
+      provider=claude
+      lane=$account
     fi
-    if [ "$row" = null ] && [ -n "$account" ]; then
-      FM_QUOTA_GATE_NOTE='skipped:subquo reading unavailable'
-      printf 'quota gate skipped: subquo cannot verify account %s\n' "$account" >&2
-      return 0
-    elif [ "$row" = null ]; then
-      if [ -z "$snapshot" ]; then
-        command -v quota-axi >/dev/null 2>&1 || {
-          FM_QUOTA_GATE_NOTE='skipped:quota-axi unavailable'
-          printf '%s\n' 'quota gate skipped: quota-axi is unavailable' >&2
-          return 0
-        }
-        snapshot=$(fm_run_timed 5 quota-axi --json --no-credential-refresh 2>/dev/null </dev/null) || {
-          FM_QUOTA_GATE_NOTE='skipped:quota reading unavailable'
-          printf '%s\n' 'quota gate skipped: quota-axi could not provide a reading' >&2
-          return 0
-        }
-        printf '%s\n' "$snapshot" | fm_quota_json_valid || {
-          FM_QUOTA_GATE_NOTE='skipped:quota reading invalid'
-          printf '%s\n' 'quota gate skipped: quota-axi returned an invalid reading' >&2
-          return 0
-        }
-      fi
-      row=$(jq -c --arg provider "$provider" --arg lane "$lane" "$FM_QUOTA_ROW_JQ"'quota_row(.; $provider; $lane)' <<< "$snapshot")
+    row=$(fm_subquo_lookup "$subquo" "$provider" "$lane") || return 2
+    missing=$(jq -r '.unavailable // empty' <<< "$row")
+    if [ -n "$missing" ]; then
+      printf 'quota gate could not measure %s%s: %s\n' "$provider" "${lane:+/$lane}" "$missing" >&2
+      unmeasured=1
+      continue
     fi
     assessment=$(fm_quota_spawn_assess "$row" "$model" "$floor") || {
       echo 'error: quota assessment rejected a matching profile or quota row' >&2

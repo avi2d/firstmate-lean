@@ -18,8 +18,6 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-$FM_ROOT}"
 CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 
-# shellcheck source=bin/fm-quota-axi-lib.sh
-. "$SCRIPT_DIR/fm-quota-axi-lib.sh"
 # shellcheck source=bin/fm-subquo-lib.sh
 . "$SCRIPT_DIR/fm-subquo-lib.sh"
 # shellcheck source=bin/fm-quota-assessment-lib.sh
@@ -77,9 +75,6 @@ emit_error() {
   record_task error || true
   echo "dispatch-resolve: error ($reason)" >&2
   printf 'dispatch-resolve:\n  status: error\n  reason: %s\n' "$reason"
-  if [ -n "${QUOTA_FALLBACK:-}" ]; then
-    printf '  quota_source: %s; falling back to quota-axi\n' "$QUOTA_FALLBACK"
-  fi
   exit 0
 }
 usage() {
@@ -99,13 +94,13 @@ Output (stdout, TOON-style block):
     fallback: <runner-up rule taken when the picked rule missed its own floor>
     reason: <why the status is not clear>
     preferred_provider: <family and preference or fallback decision, when applied>
-    candidate: <harness>:<model> [account=..] provider=.. scope=.. remaining=..% spendPriority=.. runway=.. [floor=skipped (..resets at <time>)] -> eligible | eligible, unranked|uncertain: <reason> | not eligible: <reason>
+    candidate: <harness>:<model> [account=..] provider=.. scope=.. remaining=..% runway=.. [floor=skipped (..resets at <time>)] -> eligible | eligible, unranked|uncertain: <reason> | not eligible: <reason>
     profile: --harness <h> [--model <m>] [--effort <e>] [--claude-account <a>]     (status clear only)
   clear     -> pass the profile line to fm-spawn.sh unless you state a reason to override
   ambiguous -> confidence below the floor; decide as today from the probabilities
-  escalate  -> the rule requires captain approval, no candidate is rankable, or a genuine tie;
+  escalate  -> the rule requires captain approval or no candidate is rankable;
                under preference order, no eligible candidate or an unverifiable floor on the first
-  error     -> API, network, response, quota-axi, or declared credential source failure; decide as today
+  error     -> API, network, response, subquo, or declared credential source failure; decide as today
   Every outcome exits 0 so an intake is never blocked by this tool.
   Exit 2 only for a usage or configuration error (unreadable brief, an
   existing unreadable rules file, malformed rules, an unreadable or invalid
@@ -408,11 +403,10 @@ if [ "$RULE_COUNT" -eq 0 ]; then
 fi
 
 RESP_FILE=$(mktemp) || die "mktemp failed"
-QUOTA=$(mktemp) || { rm -f "$RESP_FILE"; die "mktemp failed"; }
-TASK_TEXT=$(mktemp) || { rm -f "$RESP_FILE" "$QUOTA"; die "mktemp failed"; }
-SEND_TEXT=$(mktemp) || { rm -f "$RESP_FILE" "$QUOTA" "$TASK_TEXT"; die "mktemp failed"; }
-RESP_HEADERS=$(mktemp) || { rm -f "$RESP_FILE" "$QUOTA" "$TASK_TEXT" "$SEND_TEXT"; die "mktemp failed"; }
-trap 'rm -f "$RULES" "$RESP_FILE" "$QUOTA" "$TASK_TEXT" "$SEND_TEXT" "$RESP_HEADERS"' EXIT
+TASK_TEXT=$(mktemp) || { rm -f "$RESP_FILE"; die "mktemp failed"; }
+SEND_TEXT=$(mktemp) || { rm -f "$RESP_FILE" "$TASK_TEXT"; die "mktemp failed"; }
+RESP_HEADERS=$(mktemp) || { rm -f "$RESP_FILE" "$TASK_TEXT" "$SEND_TEXT"; die "mktemp failed"; }
+trap 'rm -f "$RULES" "$RESP_FILE" "$TASK_TEXT" "$SEND_TEXT" "$RESP_HEADERS"' EXIT
 
 never_send_off() {
   resolver_off "$1; nothing sent"
@@ -601,46 +595,23 @@ jq -e --argjson criteria "$CRITERIA" --slurpfile rules "$RULES" '
 
 SQ=$(jq -r '.shared_quota // false' "$RULES")
 SUBQUO='{}'
-LEGACY_ERROR=
-printf '{"providers":[]}\n' > "$QUOTA"
 if [ "$SQ" != true ]; then
   SUBQUO=$(fm_subquo_snapshot)
+  SUBQUO_ERROR=$(jq -r '.unavailable // empty' <<< "$SUBQUO")
+  [ -z "$SUBQUO_ERROR" ] || emit_error "$SUBQUO_ERROR"
 fi
 
-dispatch_quota_needs() {
-  jq -c --argjson subquo "$SUBQUO" "$FM_QUOTA_ROW_JQ$(fm_subquo_row_jq)"'
-    def profiles($v): if ($v | type) == "array" then $v elif ($v | type) == "object" then [$v] else [] end;
-    ([.rules[]?.use, .default] | map(profiles(.))) as $groups |
-    [$groups[][]] as $profiles |
-    {accounts: [$profiles[].claude_account | values] | unique,
-     legacy: (((.shared_quota // false) | not) and (
-       any($profiles[] | select(.claude_account == null);
-           . as $p | subquo_missing($subquo; subquo_row($subquo; $p.provider; quota_lane($p.harness; $p.model))) != null) or
-       (.array_order != "preference" and any($profiles[]; .claude_account == null)) or
-       any(.rules[]? | .floor | values; .provider as $p | subquo_missing($subquo; subquo_row($subquo; $p; "")) != null) or
-       any($groups[]; any(.[]; (.model // "" | contains("haiku"))) and any(.[]; (.model // "" | contains("muse-spark"))))
-     ))}
-  ' "$RULES"
-}
-
-NEEDS=$(dispatch_quota_needs) || emit_error "could not determine quota sources"
-if [ "$(jq -r '.legacy' <<< "$NEEDS")" = true ]; then
-  if ! command -v quota-axi >/dev/null 2>&1; then LEGACY_ERROR="quota-axi not installed"
-  elif ! quota-axi --json > "$QUOTA" 2>/dev/null; then LEGACY_ERROR="quota-axi --json failed"
-  elif ! fm_quota_json_valid < "$QUOTA"; then LEGACY_ERROR="quota-axi --json returned an invalid snapshot"
-  fi
-  if [ -n "$LEGACY_ERROR" ]; then
-    QUOTA_FALLBACK=$(jq -r '.unavailable // empty' <<< "$SUBQUO")
-    [ -z "$QUOTA_FALLBACK" ] || emit_error "$LEGACY_ERROR"
-    printf '{"providers":[]}\n' > "$QUOTA"
-  fi
-fi
+NAMED_ACCOUNTS=$(jq -c '
+  [(.rules[]?.use, .default) | if type == "array" then .[] else . end | .claude_account | values] | unique
+' "$RULES") || emit_error "could not determine named Claude accounts"
 
 ACCOUNTS='{}'
 CLAUTH_STATUS='null'
-if jq -e '.accounts | length > 0' <<< "$NEEDS" >/dev/null; then
+if jq -e 'length > 0' <<< "$NAMED_ACCOUNTS" >/dev/null; then
   ACCOUNTS=$(fm_claude_accounts_json "$CONFIG" 2>"$RESP_HEADERS") || die "$(sed 's/^error: //' "$RESP_HEADERS")"
-  if jq -e --argjson accounts "$ACCOUNTS" 'any(.accounts[]; $accounts[.] == "ordinary")' <<< "$NEEDS" >/dev/null; then
+  if jq -e --argjson accounts "$ACCOUNTS" --argjson snapshot "$SUBQUO" "$(fm_subquo_row_jq)"'
+    any(.[]; $accounts[.] == "ordinary" and (subquo_lookup($snapshot; "claude"; .).unavailable | not))
+  ' <<< "$NAMED_ACCOUNTS" >/dev/null; then
     if CLAUTH_STATUS=$(fm_clauth_status 2>"$RESP_HEADERS"); then
       CLAUTH_STATUS=$(jq -c . <<<"$CLAUTH_STATUS")
     else
@@ -651,65 +622,41 @@ fi
 
 # ---- resolution: declared gates + quota evidence + argmax, all in jq ------------
 RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg none_criterion "$DEFAULT_WHEN" --argjson sq "$SQ" \
-  --argjson accounts "$ACCOUNTS" --argjson clauth "$CLAUTH_STATUS" --argjson subquo "$SUBQUO" --arg legacy_error "$LEGACY_ERROR" \
-  --slurpfile resp "$RESP_FILE" --slurpfile rules "$RULES" --slurpfile quota "$QUOTA" "$FM_QUOTA_ROW_JQ$(fm_subquo_row_jq)$(fm_quota_assessment_jq)"'
-  ($resp[0]) as $r | ($rules[0]) as $cfg | ($quota[0]) as $q | ($r.answers.rule) as $a |
+  --argjson accounts "$ACCOUNTS" --argjson clauth "$CLAUTH_STATUS" --argjson subquo "$SUBQUO" \
+  --slurpfile resp "$RESP_FILE" --slurpfile rules "$RULES" "$(fm_subquo_row_jq)$(fm_quota_assessment_jq)"'
+  ($resp[0]) as $r | ($rules[0]) as $cfg | ($r.answers.rule) as $a |
   def profiles($v): if ($v | type) == "array" then $v elif ($v | type) == "object" then [$v] else [] end;
-  def prov($p; $lane):
-    ($p // "") as $provider |
-    subquo_row($subquo; $provider; $lane) as $saved |
-    subquo_missing($subquo; $saved) as $missing |
-    quota_row($q; $p; $lane) as $legacy |
-    if $missing then
-      ($legacy // {}) + {source: "quota-axi", fallback: $missing, absent: ($legacy == null)}
-    else $saved end;
-  def apply_legacy_rank($row; $p; $lane):
-    if $row.source != "subquo" or $row.namedClaude or $cfg.array_order == "preference" then $row
-    else
-      quota_row($q; $p; $lane) as $legacy |
-      $row | .quotaSemantics.effectiveAvailability |= map(.scope as $scope |
-        (first($legacy.quotaSemantics.effectiveAvailability[]? | select(.scope == $scope)) // null) as $old |
-        . + (if $old.selection then {selection: $old.selection, rankSource: "quota-axi"} else {} end)
-          + (if .runway.status == "unknown" and ($old.runway.status == "through_reset" or $old.runway.status == "projected_exhaustion")
-             then {runway: $old.runway} else {} end))
-    end;
-  def provider_of($c): $c.provider;
-  def lane_of($c): quota_lane($c.harness; $c.model);
-  def row_measured($row):
-    ($row != null and (["known", "partial"] | index($row.quotaSemantics.status)) != null);
+  def prov($provider; $lane): subquo_lookup($subquo; $provider; $lane);
   def floor_state($f; $p; $lane): quota_floor_state($f; prov($p; $lane));
   def account_row($account):
     if ($accounts | has($account) | not) then {unusable: "config/claude-accounts declares no login for account \($account)"}
-    elif $accounts[$account] == "ordinary" and $clauth.unavailable then
-      {unusable: "\($clauth.unavailable), so account \($account) is unverified"}
-    elif $accounts[$account] == "ordinary" and $clauth.active_profile != $account then
-      {unusable: "the ordinary Claude login is clauth profile \($clauth.active_profile // "none"), not \($account)"}
     else
-      subquo_row($subquo; "claude"; $account) as $saved |
-      subquo_missing($subquo; $saved) as $missing |
-      if $missing then
-        {unusable: "\($missing), so account \($account) is unverified"}
+      prov("claude"; $account) as $saved |
+      if $saved.unavailable then
+        {source: $saved.source, unusable: "\($saved.unavailable), so account \($account) is unverified"}
+      elif $accounts[$account] == "ordinary" and $clauth.unavailable then
+        {unusable: "\($clauth.unavailable), so account \($account) is unverified"}
+      elif $accounts[$account] == "ordinary" and $clauth.active_profile != $account then
+        {unusable: "the ordinary Claude login is clauth profile \($clauth.active_profile // "none"), not \($account)"}
       else
-        $saved + {namedClaude: true}
+        $saved
         | if any(.windows[]; .scope == "all" and .id == "five-hour") and any(.windows[]; .scope == "all" and .id == "weekly") then .
           else . + {uncertainty: "subquo reading lacks a 5h or 7d window"} end
       end
     end;
   def evidence($rows):
-    $rows | map({scope, status, pct: (.effectivePercentRemaining // null), runway: (.runway.status // null), spendPriority: (.selection.spendPriority // null)});
+    $rows | map({scope, status, pct: (.effectivePercentRemaining // null), runway: (.runway.status // null)});
   def evaluate($c):
-    (provider_of($c)) as $p | (lane_of($c)) as $lane |
+    $c.provider as $p | subquo_lane($c.harness; $c.model) as $lane |
     (if $c.claude_account then account_row($c.claude_account)
-     else apply_legacy_rank(prov($p; $lane); $p; $lane) end) as $row |
+     else prov($p; $lane) end) as $row |
     if $sq and ($row.unusable | not) then
       {profile: $c, provider: $p, eligible: true, sq: true, reason: "ok"}
     elif $p == null then {profile: $c, eligible: false, reason: "no provider family for harness \($c.harness); declare provider on the profile"}
     elif $row.unusable then {profile: $c, provider: $p, eligible: false, reason: $row.unusable}
-    elif $row.absent then
+    elif $row.unavailable then
       {profile: $c, provider: $p, eligible: true, unranked: true,
-       reason: (if any($q.providers[]; .provider == $p)
-                then "provider \($p) has no quota row for account \(if $lane == "" then "default" else $lane end)"
-                else "provider \($p) not in the quota snapshot" end)}
+       floor_unverified: ($c.floor != null), reason: "provider \($p): \($row.unavailable)"}
     else
       (quota_applicable_rows($row; ($c.model // ""); ($c.quota_scope // null))) as $rows |
       (evidence($rows)) as $bounds |
@@ -726,10 +673,6 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
           .effectivePercentRemaining < $c.floor.min_percent
         )] | first) as $floor_row |
         {profile: $c, provider: $p, bounds: $bounds, scope: ($floor_row.scope // $c.floor.scope), pct: ($floor_row.effectivePercentRemaining // null), runway: ($floor_row.runway.status // null), eligible: false, reason: "profile floor \($c.floor.scope) below \($c.floor.min_percent)%"}
-      elif (row_measured($row) | not) then
-        ($rows | first) as $first_row |
-        {profile: $c, provider: $p, bounds: $bounds, scope: ($first_row.scope // null), pct: ($first_row.effectivePercentRemaining // null), runway: ($first_row.runway.status // null), eligible: true, unranked: true, unknown: true,
-         reason: ("provider \($p) unmeasured (\($row.quotaSemantics.status))" + (if $row.uncertainty then ": " + $row.uncertainty else "" end))}
       elif ($c.quota_scope != null and (any($rows[]; .scope == $c.quota_scope) | not)) then
         {profile: $c, provider: $p, bounds: $bounds, scope: $c.quota_scope, eligible: true, unranked: true, unknown: true, reason: "declared quota_scope \($c.quota_scope) has no quota row for provider \($p): not rankable"}
       elif ($rows | length) == 0 then
@@ -740,23 +683,12 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
       elif any($rows[]; .status != "known") then
         ($rows | map(select(.status != "known")) | first) as $bad |
         {profile: $c, provider: $p, bounds: $bounds, scope: $bad.scope, eligible: true, unranked: true, unknown: true, reason: "quota row \($bad.scope) unknown: not rankable"}
-      elif $row.namedClaude then
-        ($rows | min_by(.effectivePercentRemaining)) as $limiting |
-        {profile: $c, provider: $p, bounds: $bounds, scope: $limiting.scope, pct: $limiting.effectivePercentRemaining, runway: $limiting.runway.status, eligible: true}
-        + (if $row.uncertainty then {unranked: true} else {} end)
-        + (if $cfg.array_order == "preference" then {reason: (["ok", ($row.uncertainty // empty)] | join(": "))}
-           else {unranked: true, reason: ("\($row.source) measures windows, not spendPriority: not rankable" + (if $row.uncertainty then ": " + $row.uncertainty else "" end))} end)
-      elif $row.source == "subquo" and $cfg.array_order == "preference" then
-        ($rows | min_by(.effectivePercentRemaining)) as $limiting |
-        {profile: $c, provider: $p, bounds: $bounds, scope: $limiting.scope, pct: $limiting.effectivePercentRemaining,
-         runway: $limiting.runway.status, eligible: true, reason: "ok"}
-      elif any($rows[]; (.selection.spendPriority | type) != "number") then
-        ($rows | map(select((.selection.spendPriority | type) != "number")) | first) as $bad |
-        {profile: $c, provider: $p, bounds: $bounds, scope: $bad.scope, pct: $bad.effectivePercentRemaining, runway: $bad.runway.status, eligible: true, unranked: true, reason: "spendPriority missing or non-numeric at \($bad.scope): not rankable"}
       else
-        ($rows | min_by(.selection.spendPriority)) as $limiting |
+        ($rows | min_by(.effectivePercentRemaining)) as $limiting |
         {profile: $c, provider: $p, bounds: $bounds, scope: $limiting.scope, pct: $limiting.effectivePercentRemaining,
-         spendPriority: $limiting.selection.spendPriority, runway: $limiting.runway.status, eligible: true, reason: "ok"}
+         runway: $limiting.runway.status, eligible: true}
+        + (if $row.uncertainty then {unranked: true, reason: $row.uncertainty}
+           else {reason: "ok"} end)
       end)
       | if $profile_floor_state == "skipped" and .eligible then
           (quota_floor_reset($c.floor; $row)) as $reset |
@@ -764,45 +696,26 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
         else . end
     end
     | if $sq then . else
-        . + {source: $row.source, fallback: $row.fallback,
-          rank_source: (if any(quota_applicable_rows($row; ($c.model // ""); ($c.quota_scope // null))[]; .rankSource == "quota-axi") then "quota-axi" else null end),
-          windows: (if $row.source == "subquo" then
-            [quota_applicable_rows($row; ($c.model // ""); ($c.quota_scope // null))[] | .boundedBy[]] as $ids |
-            [$row.windows[] | select(.id as $id | $ids | index($id)) | {name: .id, remaining: .percentRemaining, resetsAt}]
-            else [] end),
-          account_label: (if $row.source == "subquo" then $row.accountKey else null end)}
+        . + {source: $row.source,
+          windows: ([quota_applicable_rows($row; ($c.model // ""); ($c.quota_scope // null))[] | .boundedBy[]] as $ids |
+            [$row.windows[]? | select(.id as $id | $ids | index($id)) | {name: .id, remaining: .percentRemaining, resetsAt}]),
+          account_label: $row.accountKey}
       end;
-  # No schema field carries the Haiku promotion, and a second Haiku entry is
-  # refused as a duplicate profile, so the resolver reorders in code.
   def haiku_profile: ((.model // "") | contains("haiku"));
   def muse_profile: ((.model // "") | contains("muse-spark"));
-  def window_at($snap; $provider; $id):
-    (prov($provider; "")) as $row |
-    (if $row.source == "subquo" then
-      ($id | if . == "seven_day" then "weekly" elif . == "five_hour" then "five-hour" else . end) as $name |
-      first($row.windows[] | select(.scope == "all" and (.id == $name or ($name == "rolling" and .id == "five-hour")))) // null
-     else first((quota_row($snap; $provider; "") | .windows[]?) | select(.id == $id)) // null end);
-  def window_number($win; $path):
-    (($win | getpath($path)) as $v | if ($v | type) == "number" then $v else null end);
-  def haiku_promotion_holds($snap):
-    (window_at($snap; "opencode-go"; "monthly")) as $monthly |
-    (first(quota_row($snap; "opencode-go"; "").windows[]? | select(.id == "monthly")) // null) as $pace_window |
-    ($pace_window.pace // null) as $pace |
-    (window_number($pace_window; ["pace", "reservePercentPoints"])) as $reserve |
-    (window_number(window_at($snap; "opencode-go"; "weekly"); ["percentRemaining"])) as $weekly_left |
-    (window_number(window_at($snap; "opencode-go"; "rolling"); ["percentRemaining"])) as $rolling_left |
-    (window_number(window_at($snap; "claude"; "seven_day"); ["percentRemaining"])) as $seven_day_left |
-    (window_number(window_at($snap; "claude"; "five_hour"); ["percentRemaining"])) as $five_hour_left |
-    (($monthly != null and $pace != null and $pace.status == "ahead"
-      and $reserve != null and $reserve <= -15)) as $go_ahead |
-    ([$weekly_left, $rolling_left] | map(select(. != null and . < 10)) | length > 0) as $go_low |
-    (($seven_day_left != null and $seven_day_left >= 25)
-     and ($five_hour_left != null and $five_hour_left >= 30)) as $claude_ok |
-    (($go_ahead or $go_low) and $claude_ok);
-  def haiku_first($use; $snap):
+  def window_remaining($provider; $id):
+    first(prov($provider; "").windows[]? | select(.scope == "all" and .id == $id) | .percentRemaining | values) // null;
+  def haiku_promotion_holds:
+    [window_remaining("opencode-go"; "weekly"), window_remaining("opencode-go"; "rolling"),
+     window_remaining("opencode-go"; "five-hour")] as $go |
+    window_remaining("claude"; "weekly") as $claude_weekly |
+    window_remaining("claude"; "five-hour") as $claude_short |
+    (any($go[]; . != null and . < 10) and
+      $claude_weekly != null and $claude_weekly >= 25 and $claude_short != null and $claude_short >= 30);
+  def haiku_first($use):
     if ([$use[] | select(muse_profile)] | length) == 0
        or ([$use[] | select(haiku_profile)] | length) == 0
-       or (haiku_promotion_holds($snap) | not)
+       or (haiku_promotion_holds | not)
     then $use
     else
       ([$use[] | select(haiku_profile)] | first) as $haiku |
@@ -851,9 +764,9 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
    else {source: $choice, use: profiles($rule.use), note: "rule matched"} end) as $sel |
   def when_of($c): (if rule_at($c) == null then $none_criterion else rule_at($c).when end | .[0:60]);
   {
-    model: $r.model, latency_ms: $lat, tokens: ($r.usage // null), legacy_error: $legacy_error,
+    model: $r.model, latency_ms: $lat, tokens: ($r.usage // null),
     rule: $picked,
-    rule_floor_fallback: (if $sq or $rule.floor == null then null else prov($rule.floor.provider; "").fallback end),
+    rule_floor_unavailable: (if $sq or $rule.floor == null then null else prov($rule.floor.provider; "").unavailable end),
     rule_when: when_of($picked),
     confidence: $a.confidence, probabilities: $a.probabilities
   }
@@ -862,14 +775,14 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
   as $ev |
   if $sel.invalid then $ev + {status: "error", reason: $sel.invalid}
   elif $fb.below and $fb.global then
-    $ev + {status: "ambiguous", reason: "confidence \($a.confidence) below floor \($floor)", candidates: (haiku_first($answer_use; $q) | map(evaluate(.)))}
+    $ev + {status: "ambiguous", reason: "confidence \($a.confidence) below floor \($floor)", candidates: (haiku_first($answer_use) | map(evaluate(.)))}
   elif $fb.below and ($fb.to | not) then
-    $ev + {status: "ambiguous", reason: "\($picked) probability \($a.probabilities[$picked]) below its floor \($picked_floor); \($fb.why)", candidates: (haiku_first($answer_use; $q) | map(evaluate(.)))}
+    $ev + {status: "ambiguous", reason: "\($picked) probability \($a.probabilities[$picked]) below its floor \($picked_floor); \($fb.why)", candidates: (haiku_first($answer_use) | map(evaluate(.)))}
   elif $sel.escalate then
-    $ev + {status: "escalate", reason: $sel.escalate, candidates: (haiku_first($answer_use; $q) | map(evaluate(.)))}
+    $ev + {status: "escalate", reason: $sel.escalate, candidates: (haiku_first($answer_use) | map(evaluate(.)))}
   elif ($sel.use | length) == 0 then $ev + {status: "escalate", reason: "no profiles configured for \($sel.source)", note: $sel.note, candidates: []}
   else
-    (haiku_first($sel.use; $q) | map(evaluate(.))) as $cands |
+    (haiku_first($sel.use) | map(evaluate(.))) as $cands |
     ([$cands[] | select(.provider == $cfg.preferred_provider)]) as $family |
     ([$family[] | select(.eligible)]) as $preferred |
     (if ($preferred | length) > 0 then $preferred else $cands end) as $pool |
@@ -887,21 +800,19 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
         + (if $first.unranked then {unranked_note: "chosen candidate quota uncertain: \($first.reason)"} else {} end)
       end
     else
-      ([$pool[] | select(.eligible and ((.unranked // false) | not))]) as $elig |
-      ([$cands[] | select(.unranked)]) as $unranked |
-      if ($elig | length) == 0 then $ev + {status: "escalate",
-        reason: ("no rankable eligible candidate" +
-          (if ($preferred | length) > 0 then " in preferred provider \($cfg.preferred_provider); uncertainty does not authorize fallback" else "" end)),
-        note: $sel.note, candidates: $cands}
+      ([$pool[] | select(.eligible and (.unranked | not) and (.floor_unverified | not))]) as $measured |
+      if $sq and any($pool[]; .eligible) then
+        $ev + {status: "clear", note: $sel.note, candidates: $cands, chosen: first($pool[] | select(.eligible))}
+      elif ($measured | length) == 1 then
+        $ev + {status: "clear", note: $sel.note, candidates: $cands, chosen: $measured[0]}
       else
-        (if $sq then ($elig | first) else ($elig | max_by(.spendPriority)) end) as $best |
-        (if $sq then 1 else ([$elig[] | select(.spendPriority == $best.spendPriority)] | length) end) as $ties |
-        if $ties > 1 then $ev + {status: "escalate", reason: "genuine spendPriority tie", note: $sel.note, candidates: $cands}
-        else $ev + {status: "clear", note: $sel.note, candidates: $cands, chosen: $best}
-          + (if ($unranked | length) > 0 then
-               {unranked_note: "\($unranked | length) eligible candidate(s) unranked (\([$unranked[].provider] | unique | join(", ")))"}
-             else {} end)
-        end
+        $ev + {status: "escalate",
+          reason: (if ($measured | length) > 1
+            then "subquo does not rank eligible candidates; declare array_order: preference or select a profile"
+            elif ($preferred | length) > 0
+            then "no measured eligible candidate in preferred provider; uncertainty does not authorize fallback"
+            else "no measured eligible candidate" end),
+          note: $sel.note, candidates: $cands}
       end
     end
   end') || emit_error "resolution failed"
@@ -922,20 +833,17 @@ TEXT=$(jq -r '
   (if .note then "  note: \(.note | flat)" else empty end),
   (if .preferred_provider then "  preferred_provider: \(.preferred_provider | flat)" else empty end),
   (if .unranked_note then "  note: \(.unranked_note | flat)" else empty end),
-  (if .legacy_error != "" then "  quota_fallback_error: \(.legacy_error | flat)" else empty end),
-  (if .rule_floor_fallback then "  rule_floor_source: quota-axi (fallback: \(.rule_floor_fallback | flat))" else empty end),
+  (if .rule_floor_unavailable then "  rule_floor_source: subquo (\(.rule_floor_unavailable | flat))" else empty end),
   (.candidates[]? | "  candidate: \(.profile.harness | flat):\(show(.profile.model))"
       + (if .profile.claude_account then "  account=\(.profile.claude_account | flat)" else "" end)
       + (if .provider then "  provider=\(.provider | flat)" else "" end)
-      + (if .scope then "  scope=\(.scope | flat)  remaining=\(show(.pct))%  spendPriority=\(show(.spendPriority))  runway=\(show(.runway))" else "" end)
+      + (if .scope then "  scope=\(.scope | flat)  remaining=\(show(.pct))%  runway=\(show(.runway))" else "" end)
       + (if .floor_skipped then "  floor=skipped (\(.floor_skipped | flat))" else "" end)
       + (if (.bounds // [] | length) > 1 then "  bounds=" + ([.bounds[] | "\(.scope | flat):\(show(.pct))%/\((.runway // .status) | flat)"] | join(",")) else "" end)
       + (if (.windows // [] | length) > 0 then "  windows=" +
           ([.windows[] | "\(.name):\(show(.remaining))%@\(show(.resetsAt))"] | join(",")) else "" end)
       + "  -> " + (if .unranked then "eligible, \(if $ordered then "uncertain" else "unranked" end): \(.reason | flat): disclosed uncertainty" elif .sq then "eligible (quota ranking off: home declares a single shared quota)" elif .eligible then "eligible" else "not eligible: \(.reason | flat)" end)
       + (if .source then "  source=\(.source | flat)" else "" end)
-      + (if .fallback then " (fallback: \(.fallback | flat))" else "" end)
-      + (if .rank_source then "  spendPrioritySource=\(.rank_source | flat)" else "" end)
       + (if .account_label and (.profile.claude_account | not) then "  account=\(.account_label | flat)" else "" end)),
   (if .chosen then "  profile: --harness \(.chosen.profile.harness | shell_arg)"
       + (if .chosen.profile.model then " --model \(.chosen.profile.model | shell_arg)" else "" end)

@@ -181,8 +181,6 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 . "$SCRIPT_DIR/fm-browser-suite-lib.sh"
 # shellcheck source=bin/fm-worker-account-lib.sh
 . "$SCRIPT_DIR/fm-worker-account-lib.sh"
-# shellcheck source=bin/fm-quota-axi-lib.sh
-. "$SCRIPT_DIR/fm-quota-axi-lib.sh"
 # shellcheck source=bin/fm-subquo-lib.sh
 . "$SCRIPT_DIR/fm-subquo-lib.sh"
 # shellcheck source=bin/fm-quota-assessment-lib.sh
@@ -3110,10 +3108,15 @@ const busyEvent = (state: string, event: string, resetEpoch = 0) =>
     if (resetEpoch > 0) args.push("--reset-epoch", String(resetEpoch));
     execFile("$FM_ROOT/bin/fm-busy-event.sh", args, () => resolve());
   });
-const quotaResetEpoch = (provider: string): Promise<number> =>
+const claudeAccount = "$CLAUDE_ACCOUNT";
+const quotaResetEpoch = (lane: string): Promise<number> =>
   new Promise((resolve) => {
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(provider)) return resolve(0);
-    execFile("$FM_ROOT/bin/fm-quota-read.sh", ["--reset-epoch", provider], { timeout: 10000 }, (error, stdout) => {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(lane)) return resolve(0);
+    const isCodexLane = lane === "codex-native" || /^openai-codex(?:-|$)/.test(lane);
+    const provider = isCodexLane ? "codex" : lane === "claude-bridge" ? "claude" : lane;
+    const account = provider === "claude" && claudeAccount
+      ? claudeAccount : lane === "codex-native" ? "codex" : lane;
+    execFile("$FM_ROOT/bin/fm-quota-read.sh", ["--reset-epoch", provider, account], { timeout: 10000 }, (error, stdout) => {
       const epoch = Number(stdout.trim());
       resolve(!error && Number.isSafeInteger(epoch) ? epoch : 0);
     });

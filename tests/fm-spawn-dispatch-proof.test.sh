@@ -26,11 +26,11 @@ make_proof_case() {
   wt="$case_dir/wt"
   fakebin=$(fm_test_make_spawn_fakebin "$case_dir/fake")
   make_proof_pi_probe "$fakebin"
-  cat > "$fakebin/quota-axi" <<'SH'
+  cat > "$fakebin/subquo" <<'SH'
 #!/usr/bin/env bash
 exit 1
 SH
-  chmod +x "$fakebin/quota-axi"
+  chmod +x "$fakebin/subquo"
   fm_test_spawn_home "$home" pi
   printf '%s\n' '{"rules":[{"when":"test work","use":[{"harness":"pi","model":"openai/gpt-5"},{"harness":"pi","model":"openrouter/anthropic/claude-sonnet-4.6"},{"harness":"pi","model":"claude-bridge/opus-5-5"}]}]}' > "$home/config/crew-dispatch.json"
   fm_git_worktree "$proj" "$wt" "wt-$name"
@@ -80,9 +80,9 @@ write_selection_record() {
   cat > "$1" <<'EOF'
 dispatch-selection:
 rule: rule_1
-candidate: pi:openai/gpt-5 provider=openai remaining=10% spendPriority=5 runway=through_reset -> eligible
-candidate: pi:openrouter/anthropic/claude-sonnet-4.6 provider=openrouter remaining=50% spendPriority=10 runway=through_reset -> eligible
-candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% spendPriority=20 runway=through_reset -> eligible
+candidate: pi:openai/gpt-5 provider=openai quota=unavailable -> eligible, uncertain: no matching subquo account
+candidate: pi:openrouter/anthropic/claude-sonnet-4.6 provider=openrouter remaining=50% -> eligible
+candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% -> eligible
 chosen: --harness pi --model openrouter/anthropic/claude-sonnet-4.6
 EOF
 }
@@ -137,9 +137,9 @@ test_selection_record_naming_another_profile_is_refused() {
   cat > "$HOME_DIR/data/$id/dispatch-selection.md" <<'EOF'
 dispatch-selection:
 rule: rule_1
-candidate: pi:openai/gpt-5 provider=openai remaining=10% spendPriority=5 runway=through_reset -> eligible
-candidate: pi:openrouter/anthropic/claude-sonnet-4.6 provider=openrouter remaining=50% spendPriority=10 runway=through_reset -> eligible
-candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% spendPriority=20 runway=through_reset -> eligible
+candidate: pi:openai/gpt-5 provider=openai remaining=10% -> eligible
+candidate: pi:openrouter/anthropic/claude-sonnet-4.6 provider=openrouter remaining=50% -> eligible
+candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% -> eligible
 chosen: --harness pi --model openai/gpt-5
 EOF
   out=$(run_proof_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR" --harness pi --model openrouter/anthropic/claude-sonnet-4.6)
@@ -159,7 +159,7 @@ test_record_with_only_the_copied_opus_candidate_is_refused() {
   cat > "$HOME_DIR/data/$id/dispatch-selection.md" <<'EOF'
 dispatch-selection:
 rule: rule_1
-candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% spendPriority=20 runway=through_reset -> eligible
+candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% -> eligible
 chosen: --harness pi --model claude-bridge/opus-5-5 --claude-account main
 EOF
   out=$(run_proof_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR" --harness pi --model claude-bridge/opus-5-5 --claude-account main)
@@ -178,8 +178,8 @@ test_record_missing_the_middle_candidate_is_refused() {
   cat > "$HOME_DIR/data/$id/dispatch-selection.md" <<'EOF'
 dispatch-selection:
 rule: rule_1
-candidate: pi:openai/gpt-5 provider=openai remaining=10% spendPriority=5 runway=through_reset -> eligible
-candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% spendPriority=20 runway=through_reset -> eligible
+candidate: pi:openai/gpt-5 provider=openai remaining=10% -> eligible
+candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% -> eligible
 chosen: --harness pi --model openai/gpt-5
 EOF
   out=$(run_proof_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR" --harness pi --model openai/gpt-5)
@@ -198,9 +198,9 @@ test_candidate_with_no_quota_reading_is_refused() {
   cat > "$HOME_DIR/data/$id/dispatch-selection.md" <<'EOF'
 dispatch-selection:
 rule: rule_1
-candidate: pi:openai/gpt-5 provider=openai remaining=10% spendPriority=5 runway=through_reset -> eligible
+candidate: pi:openai/gpt-5 provider=openai remaining=10% -> eligible
 candidate: pi:openrouter/anthropic/claude-sonnet-4.6 provider=openrouter -> eligible
-candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% spendPriority=20 runway=through_reset -> eligible
+candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% -> eligible
 chosen: --harness pi --model openrouter/anthropic/claude-sonnet-4.6
 EOF
   out=$(run_proof_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR" --harness pi --model openrouter/anthropic/claude-sonnet-4.6)
@@ -219,9 +219,9 @@ test_record_naming_an_unknown_rule_is_refused() {
   cat > "$HOME_DIR/data/$id/dispatch-selection.md" <<'EOF'
 dispatch-selection:
 rule: rule_9
-candidate: pi:openai/gpt-5 provider=openai remaining=10% spendPriority=5 runway=through_reset -> eligible
-candidate: pi:openrouter/anthropic/claude-sonnet-4.6 provider=openrouter remaining=50% spendPriority=10 runway=through_reset -> eligible
-candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% spendPriority=20 runway=through_reset -> eligible
+candidate: pi:openai/gpt-5 provider=openai remaining=10% -> eligible
+candidate: pi:openrouter/anthropic/claude-sonnet-4.6 provider=openrouter remaining=50% -> eligible
+candidate: pi:claude-bridge/opus-5-5 provider=claude remaining=80% -> eligible
 chosen: --harness pi --model openrouter/anthropic/claude-sonnet-4.6
 EOF
   out=$(run_proof_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR" --harness pi --model openrouter/anthropic/claude-sonnet-4.6)

@@ -122,7 +122,7 @@ The resolver mapped it to `status: clear`, `rule: rule_3` at confidence 0.9252, 
 
 Run 2026-10-23 (17:18 UTC) against `https://api.openai.com/v1/decisions` with model `gpt-6-luna`, resolver commit `29d3d159`, confidence floor 0.6, timeout 10 s.
 The key came only from `OPENAI_API_KEY` in the environment and reached `curl` only on file descriptor 3; a capturing `curl` wrapper recorded each request body, response headers, and response body, and a post-run scan found neither the key nor a bearer header in any captured file.
-Quota came from one constant fake `quota-axi` snapshot, as in the 2026-09-17 run.
+Quota came from one fixed quota fixture, as in the 2026-09-17 run.
 
 Rules: a generic five-rule file - an `approval: captain` hardest-tier rule that excludes routine builds, ports, and installers; routine feature, port, or installer work with one `all_models` floor; bug fixes with a stated root cause; trivial mechanical edits; and read-only investigations or audits - plus the shipped neutral none option.
 Briefs: 25 synthetic briefs in the scaffold's task-section shape, hand-labeled before the run: four per rule, four of them scouts carrying the scout contract line, two that match no rule, and three borderline ones (a large file split, a rounding fix, and a routine signed Linux installer).
@@ -210,7 +210,7 @@ The resolver mapped it to `status: clear`, `rule: rule_3` at confidence 0.94, an
 
 ## Live rule match against real briefs
 
-Run 2026-09-16 with the key injected for the one command through the vault (`av inject +TYPESAFE_API_KEY -- ...`), model `jev-latest`, confidence floor 0.6, timeout 5 s, one `quota-axi --json` snapshot for the whole run.
+Run 2026-09-16 with the key injected for the one command through the vault (`av inject +TYPESAFE_API_KEY -- ...`), model `jev-latest`, confidence floor 0.6, timeout 5 s, one quota snapshot for the whole run.
 Rules: the captain's five-rule file with a captain-authored none option, one `approval: captain` rule, two rule floors on `model:fable`, and declared `provider` on the Pi profiles.
 Briefs: 15 real briefs from this home's recent work plus 10 synthetic ones written to hit each rule.
 
@@ -229,7 +229,7 @@ Briefs: 15 real briefs from this home's recent work plus 10 synthetic ones writt
 Of the five disagreements, one was a wrong hand label (the brief quoted the bug-fix rule's wording verbatim), three were real briefs the model read as the approval-gated design rule at 0.66 to 0.86 confidence and escalated by design, each of which the captain had in fact dispatched at the strongest-reasoning class, and one was a synthetic tweak that came back ambiguous at 0.41 confidence and was handed back to firstmate.
 A lean request that asks only the rule Choice matched the full request (rule, profile, and status) on all 25 briefs, which is why the shipped tool asks one question and keeps every gate in code.
 That table records the 2026-09-16 run with the captain-authored none option.
-A second live run on 2026-09-17 used the same 25 briefs, held one quota snapshot constant through a fake `quota-axi`, and exercised a copy of this branch with the shipped neutral `No listed rule applies to this task.` option and option-free interface.
+A second live run on 2026-09-17 used the same 25 briefs, held one quota snapshot constant through a fake quota reader, and exercised a copy of this branch with the shipped neutral `No listed rule applies to this task.` option and option-free interface.
 
 | Measure | Result |
 | --- | --- |
@@ -293,27 +293,28 @@ The remaining behavior is covered only by the offline tests below: a fenced head
 
 ## Offline behavior
 
-`tests/fm-dispatch-resolve.test.sh` drives the public interface with a fake `curl` that records argv, the request body, the header read from file descriptor 3, and whether the secret reached its environment, plus a fake `quota-axi` that performs the same environment check.
+`tests/fm-dispatch-resolve.test.sh` drives the public interface with a fake `curl` that records argv, the request body, the header read from file descriptor 3, and whether the secret reached its environment, plus a fake `subquo` that performs the same environment check.
 It proves firstmate can invoke the resolve path without a preflight, rules are snapshotted once from the isolated home's canonical `config/crew-dispatch.json`, and dynamic output fields are flattened to one line.
-With the default base, it proves the absent key (environment and `.env`) prints one stderr line, nothing on stdout, exits 0, and never invokes `curl` or `quota-axi`.
+With the default base, it proves the absent key (environment and `.env`) prints one stderr line, nothing on stdout, exits 0, and never invokes `curl` or `subquo`.
 It proves absent, default-only, and empty-rules files return `no rules to match` without a model or quota request, while a broken rules-file symlink exits 2 as unreadable.
 It proves the documented starter configuration resolves its Pi default through the declared Claude provider, a `.env` key turns the tool on, and the environment wins over it.
 It proves the key is absent from child environments, never appears on `curl` argv, and arrives only as the bearer header on the descriptor.
 It proves the default typesafe.ai request keeps its default endpoint and model, carries only the project, the brief's task sections read by the shared brief-heading parser with a scout line only for a scout brief and never a ship brief's delivery mode (or the whole brief when it has neither section), and rule Choice with one option per rule plus the fixed neutral none option, and never carries `why`, `use`, or quota.
 It also proves OpenRouter requires an explicit provider and model, accepts the environment or `.env` key, sends the same Choice request to the Decisions API, preserves clear and ambiguous output, withholds a never-send match, and handles malformed responses and HTTP errors.
-The fake `curl` and `quota-axi` prove that the OpenRouter key stays out of their argv and environments.
+The fake `curl` and `subquo` prove that the OpenRouter key stays out of their argv and environments.
 It proves the credential source declaration with a fake `security` standing in for the macOS Keychain and a fake `uname`, so no case reads the real Keychain.
 The declared service and optional account become the whole lookup, the environment and then `.env` win before the declared source is read, and an invalid declaration is not read at all when a key is already present.
 Only OpenRouter reads a declaration, the typesafe key still comes only from `bws` beside any declaration, a declaration never selects a provider, and only the effective config directory's declaration is consulted, whether the other one belongs to another home or sits under `FM_HOME/config` while `FM_CONFIG_OVERRIDE` selects a different directory.
 An absent entry with no key stays off, and every invalid shape exits 2 with one line that names the problem and never a declared value.
 A missing or empty Keychain item, a Keychain that refuses, a host that is not macOS, a missing tool, and a source that never answers each end as an `error` outcome with exit 0 that makes no network or quota call, and the unanswered read is stopped rather than left running.
-The fake `curl` and `quota-axi` also prove the declared key appears in no child environment and in no file the tool holds while the request is in flight, and the key is on no argv, output, or request body.
+The fake `curl` and `subquo` also prove the declared key appears in no child environment and in no file the tool holds while the request is in flight, and the key is on no argv, output, or request body.
 The capability probe answers `supported` or `unsupported` without reading a declaration or running `security`.
 It proves that with no provider set, other providers' settings leave the original off line unchanged byte for byte, with no network or quota call.
 It proves `systemone` posts the unchanged System One request to `<base>/v1/systemone`, sends no `Authorization` header and opens no descriptor without a key, carries a key only on the descriptor, reads its settings from `.env`, exits 2 for a missing model or a missing or scheme-less base URL, withholds a never-send base URL, and returns partial responses and transport failure as `error`.
 It proves `openai` is off with one line without its key, exits 2 without a model, sends the same state as JSON text `input` with one named choice question carrying every option, maps the probability array back, withholds a never-send match inside the serialized input or the model name, and rejects refusals, missing or duplicated answers and option values, missing options or confidence, and non-JSON bodies before quota is read.
 It proves a declared `min_confidence` is checked against the rule's own probability both as the pick and as a runner-up, a picked rule below it falls to the most probable runner-up that clears its floor, is `ambiguous` when none does or two tie, and that a file without declared floors keeps the global 0.6 floor on confidence unchanged.
-It proves the clear, fixed-floor ambiguous with candidate evidence, escalate (approval with candidate evidence, unverifiable rule floor, tie, nothing rankable), known rule-floor fall-through, known and unverifiable profile-floor evidence, explicit-provider and provider-ID enforcement, authoritative Agy and explicit-provider Gemini routing, partial providers, eligible unranked candidates and their clear-result note, concrete quota vetoes and profile-floor shortfalls taking precedence over uncertainty, account-wide quota veto, limiting-bound ranking, schema-6 account-row binding with schema-5 compatibility, `preferred_provider` family preference across accounts with fallback only on proven ineligibility and escalation on unknown preferred quota, the `shared_quota` opt-out (declared-order pick with no `quota-axi` call, unmet rule- and profile-floor bypass, `preferred_provider` narrowing, the quota-ranking-off candidate line, `false` keeping the quota-ranked path, and non-boolean rejection), missing-curl and quota-axi failures, HTTP 429 and 500, transport failure, malformed usage, zero-mass or malformed probabilities or confidence, malformed or duplicate profile, invalid selector, removed-option rejection, and out-of-range rule ID paths behave as the contract states, with configuration errors exiting 2 before any network call.
+The suite checks response validation, confidence and approval gates, provider and account matching, floor and exhaustion behavior, unavailable quota, declared order, and the shared-quota opt-out.
+It also checks that invalid configuration exits before any network call.
 `tests/fm-bootstrap.test.sh` covers bootstrap's typesafe-key and declared-typesafe-source validation gate, which never runs `security`, its key-independent `preferred_provider` and `shared_quota` checks, and child-environment protection; [configuration](../configuration.md#crew-dispatch-profiles-configcrew-dispatchjson) owns that gate's operator contract.
 
 ```console
