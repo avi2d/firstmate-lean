@@ -3,8 +3,8 @@ set -eu
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fixtures/subquo.sh
-. "$ROOT/tests/fixtures/subquo.sh"
+# shellcheck source=tests/fixtures/subquo/snapshot.sh
+. "$ROOT/tests/fixtures/subquo/snapshot.sh"
 
 fm_live_gate opt-in FM_QUOTA_ARRAY_DISPATCH_LIVE_E2E pi jq node
 

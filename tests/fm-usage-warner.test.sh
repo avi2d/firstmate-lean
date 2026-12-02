@@ -13,8 +13,8 @@ set -u
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fixtures/subquo.sh
-. "$ROOT/tests/fixtures/subquo.sh"
+# shellcheck source=tests/fixtures/subquo/snapshot.sh
+. "$ROOT/tests/fixtures/subquo/snapshot.sh"
 
 WARNER="$ROOT/bin/fm-usage-warner.sh"
 TMP_ROOT=$(fm_test_tmproot fm-usage-warner)

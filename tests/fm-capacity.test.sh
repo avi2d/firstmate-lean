@@ -9,8 +9,8 @@ set -u
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fixtures/subquo.sh
-. "$ROOT/tests/fixtures/subquo.sh"
+# shellcheck source=tests/fixtures/subquo/snapshot.sh
+. "$ROOT/tests/fixtures/subquo/snapshot.sh"
 
 BASE_PATH=${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
 TMP_ROOT=$(fm_test_tmproot fm-capacity)

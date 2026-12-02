@@ -3,8 +3,8 @@ set -eu
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fixtures/subquo.sh
-. "$ROOT/tests/fixtures/subquo.sh"
+# shellcheck source=tests/fixtures/subquo/snapshot.sh
+. "$ROOT/tests/fixtures/subquo/snapshot.sh"
 
 LAB=$(fm_test_tmproot fm-quota-choose)
 TOOL="$ROOT/bin/fm-quota-choose.sh"
