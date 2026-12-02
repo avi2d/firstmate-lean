@@ -2,7 +2,9 @@
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/fm-timeout-lib.sh"
 
-FM_QUOTA_PROVIDER_ID_RE='^[a-z0-9]+(-[a-z0-9]+)*\z'
+fm_subquo_provider_id_pattern() {
+  printf '%s\n' '^[a-z0-9]+(-[a-z0-9]+)*\z'
+}
 
 fm_subquo_decode() {
   node "$(dirname "${BASH_SOURCE[0]}")/fm-subquo-decode.mjs" 2>/dev/null
