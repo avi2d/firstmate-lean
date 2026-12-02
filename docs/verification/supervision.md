@@ -8,6 +8,25 @@ Task-specific chronology, temporary paths, run identifiers, and delivery transcr
 
 ## Native session-start delivery
 
+### Pi task worker exclusion
+
+Verified on 2026-12-01 with Pi 1.6.0 and an offline provider that counted startup messages in its first request.
+A scratch launch used `pi --print --approve --offline --no-mcp --no-skills --no-extensions -e <provider> -e <startup-extension> --model startup-probe/probe --thinking off --session <session-file> <launch-brief>`.
+The worker inherited a `node` launcher that did not forward the startup child's IPC result.
+
+```text
+                              provider_calls  startup_messages
+worker with both markers                   1                 0
+worker with FM_TASK_ID only                1                 0
+worker with FM_TASK_INBOX only             1                 0
+supervisor with neither marker             1                 1
+```
+
+The worker sessions also persisted no startup message.
+The supervisor control used an unwrapped `node` and a fixture digest that ran once.
+The portable regression in [`tests/fm-sessionstart-nudge.test.sh`](../../tests/fm-sessionstart-nudge.test.sh) drives startup and compaction with each worker marker and a failing startup child.
+Pi-signed uses the same extension and was not installed for a separate run.
+
 ### Pi `/new` provider prerequisite
 
 The real offline Pi regression ran on 2026-11-20 with Pi 1.5.1, an isolated home and session directory, a barrier-controlled native digest, and a deterministic local `streamSimple` provider.

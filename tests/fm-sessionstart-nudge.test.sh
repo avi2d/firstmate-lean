@@ -26,7 +26,7 @@ fi
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-unset NO_MISTAKES_GATE
+unset NO_MISTAKES_GATE FM_TASK_INBOX
 
 TMP_ROOT=$(fm_test_tmproot fm-sessionstart-nudge)
 NUDGE="$ROOT/bin/fm-sessionstart-nudge.sh"
@@ -704,11 +704,27 @@ await compactPending;
 assert(sent.length === 1, "cancelled compaction delivered stale context");
 await waitDead(compactPid, "shutdown left the compaction child alive");
 await waitDead(compactGrandchild, "shutdown left a compaction grandchild alive");
+
+plan(17, "error");
+for (const [marker, value] of [
+  ["FM_TASK_ID", "fixture-worker"],
+  ["FM_TASK_INBOX", `${state}/fixture-worker.inbox`],
+]) {
+  process.env[marker] = value;
+  const worker = begin("startup", `worker-${marker}`);
+  assert((await providerCall(worker, "worker launch brief")) === undefined,
+    `${marker}: worker launch received a supervisor startup message`);
+  await handlers.get("session_compact")({}, worker);
+  assert(sent.length === 1, `${marker}: worker compaction sent a supervisor startup message`);
+  assert(launchLines().length === 16, `${marker}: worker launched the supervisor startup child`);
+  await handlers.get("session_shutdown")({ reason: "quit" }, worker);
+  delete process.env[marker];
+}
 JS
   ) || status=$?
   expect_code 0 "$status" "Pi session-start generation prerequisite"
   [ -z "$out" ] || fail "Pi session-start generation prerequisite printed output: $out"
-  pass "Pi provider preflight owns one generation-bound startup prerequisite with deterministic fallback, replacement, cancellation, timeout, and truncation"
+  pass "Pi preserves the supervisor prerequisite without launching a startup child or sending a fallback to marked workers"
 }
 
 test_pi_reload_releases_sessionstart_exit_listener() {

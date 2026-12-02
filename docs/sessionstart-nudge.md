@@ -96,7 +96,8 @@ The extension maps Pi events onto wrapper sources:
 
 Setup-created entries such as `--name` are not restoration evidence.
 
-Each mapped session generation starts one native prerequisite.
+For task workers marked by `FM_TASK_ID` or `FM_TASK_INBOX`, Pi skips the startup child and sends no startup message.
+For other sessions, each mapped generation starts one native prerequisite.
 `before_agent_start` awaits its matching result and returns one persistent context message before the first provider call.
 
 ### Pi message delivery
