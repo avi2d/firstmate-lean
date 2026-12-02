@@ -2228,7 +2228,9 @@ test_subquo_floor_respects_reset_and_rejects_cross_account_or_stale_evidence() (
   jq '.accounts[1].observation.validUntil = "2099-01-01T00:00:00.000Z"' "$snapshot" > "$snapshot.invalid"
   reset_log
   SUBQUO_KEEP_TIMES=1 SUBQUO_FIXTURE="$snapshot.invalid" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
-  assert_contains "$out" 'subquo snapshot could not be decoded as subquo.v1, so account main is unverified' "a forged freshness deadline cannot verify the account"
+  assert_contains "$out" '  status: error' "a forged freshness deadline rejects the whole snapshot"
+  assert_contains "$out" '  reason: subquo snapshot could not be decoded as subquo.v1' "an invalid snapshot is not a missing account"
+  assert_not_contains "$out" '  profile:' "an invalid snapshot cannot authorize a profile"
   assert_absent "$LOG/clauth.calls" "an invalid named account snapshot must not call clauth"
 
 )
