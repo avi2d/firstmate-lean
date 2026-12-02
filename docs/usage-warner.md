@@ -4,7 +4,7 @@
 It is a warner, not a viewer: it never renders a live usage report, and it speaks only once when a configured window reaches a configured percentage of itself consumed.
 
 The warner reads the default Claude account from the [local subquo snapshot](configuration.md#quota-snapshot).
-If the snapshot has no usable reading for that account, it falls back to quota-axi with `--no-credential-refresh`.
+If the snapshot has no usable reading for that account, the warner reports why.
 It never requests a credential refresh or a Keychain prompt.
 
 ## Opt-in is load-bearing
@@ -14,7 +14,7 @@ An unconfigured home sees no behaviour change: `check` stays completely silent, 
 ## Configuring thresholds (config/usage-warner)
 
 Thresholds live in `config/usage-warner`, local and gitignored; its `<window-id>:<percent>` schema is owned by [`configuration.md`](configuration.md#local-claude-usage-warner-configusage-warner).
-`<window-id>` keeps its quota-axi spelling.
+`<window-id>` identifies a window in the usage warner configuration.
 On a subquo read, `five_hour` matches `five-hour`, `seven_day` matches `weekly`, `seven_day_opus` matches `opus-weekly`, and `model:fable` matches `fable-weekly`.
 A configured window id the account does not return is silently never compared: this is a local convenience feature, not a critical monitor, so a stale or unavailable id is not treated as a misconfiguration to flag.
 
@@ -36,7 +36,7 @@ A version 1 record keyed by window ID remains valid for every threshold on that 
 The quota read is timed and validates the snapshot and each window's required field types.
 A read with no usable window is reported as a failure.
 A standing read failure is reported once until it changes, as in `bin/fm-tool-update-check.sh`.
-The failure may be a missing `quota-axi` or `jq`, a malformed response, or a read that exceeds its bound.
+The failure may be a missing `subquo` or `jq`, a malformed response, or a read that exceeds its bound.
 The read bound is 10 seconds, or `FM_CHECK_TIMEOUT` minus 3 seconds when that is lower, so the watcher never kills the check first; when that leaves under 1 second the read is skipped and reported as not measured.
 
 ## Notification path

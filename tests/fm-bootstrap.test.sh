@@ -11,7 +11,7 @@
 # are table-driven over the inputs that vary: whether `treehouse get --help`
 # advertises --lease or treehouse is absent, which (if any) tasks-axi version is
 # on PATH, whether tasks-axi update advertises --archive-body, whether its mv help advertises
-# multi-ID moves, whether quota-axi is on PATH or which version it reports,
+# multi-ID moves, whether the retired quota reader is on PATH,
 # whether the local backend config opts out of tasks-axi backlog mutations,
 # which no-mistakes version is on PATH, which gh-axi version is on PATH, and
 # which lavish-axi version is on PATH.
@@ -336,12 +336,12 @@ missing tasks-axi is required by default^1^-^1^-^exact^MISSING: tasks-axi (insta
 incompatible tasks-axi reports an upgrade by default^1^0.1.0^1^-^exact^OUTDATED: tasks-axi (installed: 0.1.0; requires 0.2.6; upgrade: npm install -g tasks-axi)^
 tasks-axi without archive-body reports an upgrade by default^1^0.2.6:noarchive^1^-^exact^OUTDATED: tasks-axi (installed: 0.2.6; requires 0.2.6 with update --archive-body; upgrade: npm install -g tasks-axi)^
 tasks-axi without multi-id mv reports an upgrade by default^1^0.2.6:nomulti^1^-^exact^OUTDATED: tasks-axi (installed: 0.2.6; requires 0.2.6 with mv multi-ID; upgrade: npm install -g tasks-axi)^
-missing quota-axi is required by default^1^0.2.6^0^manual^exact^MISSING: quota-axi (install: npm install -g quota-axi)^
-outdated quota-axi reports an upgrade by default^1^0.2.6^0.1.50^manual^exact^OUTDATED: quota-axi (installed: 0.1.50; requires 0.1.51; upgrade: quota-axi update)^
+bootstrap works without the retired quota reader^1^0.2.6^0^manual^empty^^
+bootstrap ignores an outdated quota reader^1^0.2.6^0.1.50^manual^empty^^
 manual backlog backend still requires missing tasks-axi^1^-^1^manual^exact^MISSING: tasks-axi (install: npm install -g tasks-axi)^
 manual backlog backend suppresses tasks-axi availability^1^0.2.6^1^manual^empty^^
 ROWS
-  pass "bootstrap reports treehouse lease + tasks-axi/quota-axi bootstrap contracts"
+  pass "bootstrap reports treehouse lease, tasks-axi, and independence from the retired quota reader"
 }
 
 # A case that simulates a tool as absent must hide that tool from the fallback
@@ -565,49 +565,6 @@ tasks-axi at floor without multi-id reports an upgrade^0.2.6:nomulti^outdated^0.
 tasks-axi at floor without archive-body or multi-id names both capabilities^0.2.6:noarchive:nomulti^outdated^0.2.6|0.2.6 with update --archive-body and mv multi-ID
 ROWS
   pass "bootstrap separates an absent tasks-axi from one below its floor or feature probe"
-}
-
-# These rows exercise the real bootstrap check with a fake quota-axi answering
-# --version: absent produces MISSING, below the floor produces OUTDATED, while at
-# or above is silent.
-test_quota_axi_min_version() {
-  local label version mode installed expect case_dir fakebin base out missing n
-  missing='MISSING: quota-axi (install: npm install -g quota-axi)'
-  n=0
-  while IFS='^' read -r label version mode installed; do
-    [ -n "$label" ] || continue
-    n=$((n + 1))
-    case_dir="$TMP_ROOT/quota-axi-$n"
-    mkdir -p "$case_dir/home/config"
-    printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
-    fakebin=$(make_fake_toolchain "$case_dir")
-    base=$BASE_PATH
-    if [ "$version" = absent ]; then
-      rm -f "$fakebin/quota-axi"
-      base=$(fm_test_base_path_sans "$base" quota-axi)
-    fi
-    out=$(PATH="$fakebin:$base" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_FAKE_QUOTA_AXI_VERSION="$version" "$ROOT/bin/fm-bootstrap.sh")
-    case "$mode" in
-      empty)
-        [ -z "$out" ] || fail "$label: expected silence, got: $out" ;;
-      missing)
-        [ "$out" = "$missing" ] || fail "$label: expected '$missing', got: $out" ;;
-      outdated)
-        expect="OUTDATED: quota-axi (installed: $installed; requires 0.1.51; upgrade: quota-axi update)"
-        [ "$out" = "$expect" ] || fail "$label: expected '$expect', got: $out" ;;
-    esac
-  done <<'ROWS'
-minimum quota-axi version is accepted^0.1.51^empty^
-newer quota-axi patch is accepted^0.1.52^empty^
-newer quota-axi minor is accepted^0.2.0^empty^
-newer quota-axi major is accepted^1.0.0^empty^
-absent quota-axi reports a missing tool^absent^missing^
-the patch just below the floor reports an upgrade^0.1.50^outdated^0.1.50
-much older quota-axi minor reports an upgrade^0.0.9^outdated^0.0.9
-unparseable quota-axi version reports an upgrade^quota-axi development build^outdated^unparseable
-ROWS
-  pass "bootstrap separates an absent quota-axi from one below its version floor"
 }
 
 test_git_is_required_with_supported_install_instruction() {
@@ -1293,7 +1250,6 @@ test_no_mistakes_min_version
 test_gh_axi_min_version
 test_lavish_axi_min_version
 test_tasks_axi_min_version
-test_quota_axi_min_version
 test_git_is_required_with_supported_install_instruction
 test_herdr_install_requires_manual_action
 test_unknown_backend_reports_invalid_configuration

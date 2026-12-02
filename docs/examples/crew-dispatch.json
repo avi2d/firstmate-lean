@@ -1,4 +1,5 @@
 {
+  "array_order": "preference",
   "rules": [
     {
       "when": "The task is a trivial mechanical edit such as a rote rename, formatting sweep, targeted typo fix, or simple file gathering.",

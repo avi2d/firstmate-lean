@@ -88,9 +88,7 @@
 #   reserve {flag not-configured|absent|present, label},
 #   captain not-configured|present|idle|unknown (captain-idle: macOS HID idle
 #     time under the threshold is present and at or over it idle; anything unreadable is unknown),
-#   quota null | {provider, runway} (the all_models runway status from
-#     quota-axi --json --provider <p> --max-age 15m, bounded to 5 s; unknown
-#     when it cannot be read),
+#   quota null | {provider, runway, unavailable?} (account-wide subquo evidence).
 #   limits {min_avail_gb, min_disk_gb, max_load1} (null when unset),
 #   verdict {admit, free_lanes, reasons[]}.
 # verdict.admit is true only with a valid cap, lanes under it, and no
@@ -130,7 +128,6 @@ PUBLISHED="$STATE/lane-capacity.json"
 MEM_FREE_MIN_PCT=10
 DISK_FREE_MIN_MB=5120
 LANE_FOOTPRINT_GB=1
-QUOTA_TIMEOUT=5
 HEAVY_TIMEOUT=5
 BOOTS_KEPT=10
 
@@ -650,22 +647,14 @@ fi
 
 quota_json=null
 if [ -n "$quota_provider" ]; then
-  runway=unknown
   # shellcheck source=bin/fm-subquo-lib.sh
   . "$SCRIPT_DIR/fm-subquo-lib.sh"
-  saved=$(fm_subquo_row "$(fm_subquo_snapshot)" "$quota_provider" "")
-  runway=$(jq -r '[.quotaSemantics.effectiveAvailability[]? | select(.scope == "all_models") | .runway.status] | first // "unknown"' <<< "$saved") || runway=unknown
-  if [ "$runway" = unknown ] && command -v quota-axi >/dev/null 2>&1; then
-    qout=$(fm_run_timed "$QUOTA_TIMEOUT" quota-axi --json --provider "$quota_provider" --max-age 15m 2>/dev/null) || qout=
-    v=$(printf '%s' "$qout" | jq -r --arg p "$quota_provider" '
-      [.providers[]? | select(.provider == $p) | .quotaSemantics.effectiveAvailability[]?
-       | select(.scope == "all_models") | .runway.status | strings] | first // empty' 2>/dev/null) || v=
-    case "$v" in
-      exhausted_now) [ "$saved" != null ] || runway=$v ;;
-      through_reset|projected_exhaustion) runway=$v ;;
-    esac
-  fi
-  quota_json=$(jq -cn --arg p "$quota_provider" --arg r "$runway" '{provider: $p, runway: $r}')
+  saved=$(fm_subquo_lookup "$(fm_subquo_snapshot)" "$quota_provider" "") || saved='{"unavailable":"could not match subquo account"}'
+  quota_json=$(jq -c --arg provider "$quota_provider" '
+    {provider: $provider, runway: ([.quotaSemantics.effectiveAvailability[]? |
+      select(.scope == "all_models") | .runway.status] | first // "unknown")}
+    + (if .unavailable then {unavailable} else {} end)
+  ' <<< "$saved")
 fi
 
 cap_status=ok

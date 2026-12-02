@@ -25,8 +25,6 @@ MAX_LINE=1000
 . "$SCRIPT_DIR/fm-line-cap-lib.sh"
 # shellcheck source=bin/fm-check-lib.sh
 . "$SCRIPT_DIR/fm-check-lib.sh"
-# shellcheck source=bin/fm-quota-axi-lib.sh
-. "$SCRIPT_DIR/fm-quota-axi-lib.sh"
 # shellcheck source=bin/fm-subquo-lib.sh
 . "$SCRIPT_DIR/fm-subquo-lib.sh"
 
@@ -105,17 +103,25 @@ id_in_list() {
 }
 
 usage_warner_read() {
-  local json rc=0 rows subquo started=$SECONDS fallback_timeout
+  local rows subquo reason
 
   command -v jq >/dev/null 2>&1 || {
     printf 'jq is not installed\n'
     return 1
   }
   if [ "$READ_TIMEOUT_SECS" -lt 1 ]; then
-    printf 'quota-axi read not measured: FM_CHECK_TIMEOUT of %ss leaves no room for a read\n' "$CHECK_TIMEOUT"
+    printf 'subquo read not measured: FM_CHECK_TIMEOUT of %ss leaves no room for a read\n' "$CHECK_TIMEOUT"
     return 1
   fi
-  subquo=$(fm_subquo_row "$(fm_subquo_snapshot "$READ_TIMEOUT_SECS")" "$PROVIDER" "")
+  subquo=$(fm_subquo_lookup "$(fm_subquo_snapshot "$READ_TIMEOUT_SECS")" "$PROVIDER" "") || {
+    printf 'could not match subquo account\n'
+    return 1
+  }
+  reason=$(jq -r '.unavailable // empty' <<< "$subquo")
+  if [ -n "$reason" ]; then
+    printf '%s\n' "$reason"
+    return 1
+  fi
   rows=$(jq -r '
     .windows[]? | select((.percentUsed | type) == "number") |
     (if .scope == "all" and .id == "five-hour" then "five_hour"
@@ -129,42 +135,8 @@ usage_warner_read() {
     printf '%s\n' "$rows"
     return
   fi
-  command -v quota-axi >/dev/null 2>&1 || {
-    printf 'quota-axi is not installed\n'
-    return 1
-  }
-  fallback_timeout=$((READ_TIMEOUT_SECS - (SECONDS - started)))
-  if [ "$fallback_timeout" -lt 1 ]; then
-    printf 'quota read did not finish within the %ss budget\n' "$READ_TIMEOUT_SECS"
-    return 1
-  fi
-  json=$(fm_run_timed "$fallback_timeout" quota-axi --provider "$PROVIDER" --json --full --no-credential-refresh 2>/dev/null)
-  rc=$?
-  if [ "$rc" -eq 124 ]; then
-    printf 'quota-axi read did not finish within the %ss budget\n' "$READ_TIMEOUT_SECS"
-    return 1
-  elif [ "$rc" -ne 0 ] || [ -z "$json" ]; then
-    printf 'quota-axi read failed\n'
-    return 1
-  fi
-  if ! printf '%s\n' "$json" | fm_quota_json_valid; then
-    printf 'quota-axi returned an unexpected response shape\n'
-    return 1
-  fi
-  rows=$(printf '%s\n' "$json" | jq -r --arg provider "$PROVIDER" --arg lane '' "$FM_QUOTA_ROW_JQ"'
-    quota_row(.; $provider; $lane) as $row
-    | if ($row // null) == null then empty else
-        ($row.windows // [])[]
-        | select((.percentUsed | type) == "number")
-        | select((.id | type) == "string")
-        | "\(.id)\t\(.percentUsed)"
-      end
-  ' 2>/dev/null)
-  if [ -z "$rows" ]; then
-    printf 'quota-axi returned no usable %s windows\n' "$PROVIDER"
-    return 1
-  fi
-  printf '%s\n' "$rows"
+  printf 'subquo returned no usable %s windows\n' "$PROVIDER"
+  return 1
 }
 
 # --- notification ---------------------------------------------------------

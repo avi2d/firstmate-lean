@@ -4,8 +4,7 @@
 # non-empty, non-comment line, split on the LAST colon so a per-model window
 # id such as `model:fable` still parses correctly.
 #
-# <window-id> is exactly the "id" field quota-axi's own --json output already
-# uses. <percent> is how much of that window has been CONSUMED, a whole number
+# <percent> is how much of the window has been used, a whole number
 # from 1 to 100: seven_day:90 warns once the weekly window is 90% used, with
 # 10% of it left.
 #

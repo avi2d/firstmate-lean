@@ -3,6 +3,8 @@ set -u
 
 # shellcheck source=tests/fixtures.sh
 . "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
+# shellcheck source=tests/fixtures/subquo/snapshot.sh
+. "$ROOT/tests/fixtures/subquo/snapshot.sh"
 
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-busy-lib.sh"
@@ -47,14 +49,14 @@ classify() {  # <harness> <id> <state-dir>
 # Node host and fire one lifecycle handler. Modes: agent-start, settle-idle,
 # settle-continuing, turn-end.
 drive_pi_ext() {
-  EXT_PATH="$1" MODE="$2" STOP_TEXT="${3-}" node --input-type=module 2>&1 <<'EOF'
+  EXT_PATH="$1" MODE="$2" STOP_TEXT="${3-}" QUOTA_PROVIDER="${4:-openrouter}" node --input-type=module 2>&1 <<'EOF'
 import { pathToFileURL } from "node:url";
 const mod = await import(pathToFileURL(process.env.EXT_PATH).href);
 const handlers = {};
 mod.default({ on: (name, fn) => { handlers[name] = fn; }, events: { on: (name, fn) => { handlers[name] = fn; } } });
 const ctx = {
   isIdle: () => process.env.MODE !== "settle-continuing",
-  model: { provider: "openrouter" },
+  model: { provider: process.env.QUOTA_PROVIDER },
   sessionManager: {
     getEntries: () => process.env.MODE === "provider-limit"
       ? [{ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: process.env.STOP_TEXT } }]
@@ -140,12 +142,12 @@ test_pi_extension_session_shutdown_stops_stale_reads() {
   quota_marker="$HOME_DIR/quota-called"
   mkdir -p "$quota_stub"
   rm -f "$quota_marker"
-  cat > "$quota_stub/quota-axi" <<SH
+  cat > "$quota_stub/subquo" <<SH
 #!/usr/bin/env bash
 echo called >> "$quota_marker"
-printf '%s' '{"providers":[]}'
+exit 1
 SH
-  chmod +x "$quota_stub/quota-axi"
+  chmod +x "$quota_stub/subquo"
   echo some-missing-tool > "$HOME_DIR/config/crew-exclude-tools"
   out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR")
   expect_code 0 $? "pi spawn should succeed: $out"
@@ -192,17 +194,16 @@ test_pi_provider_limit_uses_session_reset_and_clears_on_work() {
   out=$(drive_pi_ext "$ext" agent-start) || fail "agent-start drive failed: $out"
   out=$(classify pi "$id" "$state")
   [ "$out" = "busy pi-ext" ] || fail "later worker activity must clear the provider wait, got '$out'"
-  cat > "$FAKEBIN_DIR/quota-axi" <<'SH'
-#!/usr/bin/env bash
-printf '%s\n' '{"providers":[{"provider":"openrouter","resetsAt":"2099-01-02T03:04:05Z"}]}'
-SH
-  chmod +x "$FAKEBIN_DIR/quota-axi"
+  future=2099-01-02T03:04:05.000Z
+  subquo_fixture "$(jq -cn --arg reset "$future" '[{id:"codex",provider:"codex",
+    windows:[{id:"weekly",scope:"all",percentLeft:0,resetsAt:$reset}]}]')" > "$FAKEBIN_DIR/subquo.json"
+  fake_subquo_file "$FAKEBIN_DIR"
   PATH="$FAKEBIN_DIR:$PATH" drive_pi_ext "$ext" provider-limit \
-    "OpenRouter daily usage limit reached" || fail "quota fallback drive failed: $out"
+    "Codex daily usage limit reached" codex-native || fail "subquo reset drive failed: $out"
   out=$(classify pi "$id" "$state")
   [ "$out" = "paused pi-ext" ] || fail "quota resetsAt fallback should classify paused, got '$out'"
   reset=$(awk '{for (i=1;i<=NF;i++) if ($i ~ /^reset=/) {sub(/^reset=/, "", $i); print $i}}' "$state/$id.busy-state")
-  [ "$reset" = "$expected" ] || fail "quota-axi resetsAt was not recorded: $reset != $expected"
+  [ "$reset" = "$expected" ] || fail "subquo resetsAt was not recorded: $reset != $expected"
   pass "Pi worker-session usage-limit stops retain session or quota reset times and later activity clears the wait"
 }
 

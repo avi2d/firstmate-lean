@@ -120,7 +120,7 @@ _dispatch_proof_record_ok() {
       printf '%s' "selection record candidate $ch carries no quota provider"
       return 1
     }
-    printf '%s\n' "$line" | grep -Eq '(remaining|spendPriority)=[^[:space:]]' || {
+    printf '%s\n' "$line" | grep -Eq 'remaining=[0-9]+([.][0-9]+)?%([[:space:]]|$)|quota=(unavailable|unmeasured|shared)([[:space:]]|$)' || {
       printf '%s' "selection record candidate $ch carries no quota reading"
       return 1
     }

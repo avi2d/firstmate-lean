@@ -12,17 +12,11 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 . "$SCRIPT_DIR/fm-wake-lib.sh"
 # shellcheck source=bin/fm-procevent-lib.sh
 . "$SCRIPT_DIR/fm-procevent-lib.sh"
-# shellcheck source=bin/fm-quota-axi-lib.sh
-. "$SCRIPT_DIR/fm-quota-axi-lib.sh"
 # shellcheck source=bin/fm-subquo-lib.sh
 . "$SCRIPT_DIR/fm-subquo-lib.sh"
-# shellcheck source=bin/fm-timeout-lib.sh
-. "$SCRIPT_DIR/fm-timeout-lib.sh"
 
 DEFAULT_INTERVAL=60
 DEFAULT_THRESHOLD=10
-# Consecutive transient quota-axi read failures before poll goes terminal.
-# Missing and incompatible tools bypass this budget. No config knob on purpose.
 MAX_CONSECUTIVE_READ_FAILURES=3
 
 SOURCE_ID_BASE=quota
@@ -79,105 +73,17 @@ valid_percent() {
   jq -en --arg n "$n" '($n | tonumber) <= 100' >/dev/null 2>&1
 }
 
-# quota_json [timeout]
-# Run `quota-axi --json` bounded by the given timeout.
-# Exit status: 0 prints JSON; 1 timed out; 2 missing; 3 incompatible; 4 other failure.
-# A missing or incompatible quota-axi is an error condition, not a signal to fire.
-# Callers tolerate a bounded streak of 1/4 before going terminal; 2/3 stay distinct.
-# Each path probes --version once, validates that captured text through
-# fm_quota_axi_version_compatible, then probes --json once.
-# A slow or failing probe stays 1/4; "incompatible" is reserved for an actual
-# unsupported or unparseable version string.
-legacy_quota_json() {
-  local timeout=${1:-} output rc=0
-  if ! command -v quota-axi >/dev/null 2>&1; then
-    return 2
-  fi
-  if [ -n "$timeout" ]; then
-    rc=0
-    output=$(fm_run_timed "$timeout" quota-axi --version 2>/dev/null </dev/null) || rc=$?
-    if [ "$rc" -ne 0 ]; then
-      if fm_timed_out "$rc"; then
-        return 1
-      fi
-      return 4
-    fi
-    fm_quota_axi_version_compatible "$output" || return 3
-    rc=0
-    output=$(fm_run_timed "$timeout" quota-axi --json 2>/dev/null </dev/null) || rc=$?
-    if [ "$rc" -ne 0 ]; then
-      if fm_timed_out "$rc"; then
-        return 1
-      fi
-      return 4
-    fi
-  else
-    rc=0
-    output=$(quota-axi --version 2>/dev/null </dev/null) || rc=$?
-    [ "$rc" -eq 0 ] || return 4
-    fm_quota_axi_version_compatible "$output" || return 3
-    output=$(quota-axi --json 2>/dev/null </dev/null) || return 4
-  fi
-  printf '%s\n' "$output"
-}
-
-subquo_poll_rows() {
-  jq -c --arg provider "$1" '
-    .providers // [] | map(select($provider == "" or .provider == $provider)) as $rows |
-    {schemaVersion: 6, providers: ($rows | map(select(.unavailable == null))),
-     complete: ($provider != "" and ($rows | length) > 0 and all($rows[]; .unavailable == null))}
-  '
-}
-
-quota_json() {
-  local timeout=$1 threshold=$2 saved legacy rc=0
-  saved=$(fm_subquo_snapshot "${timeout:-2}" | subquo_poll_rows "$PROVIDER") || return 4
-  if jq -e '.complete' <<< "$saved" >/dev/null; then
-    printf '%s\n' "$saved"
-    return
-  fi
-  legacy=$(legacy_quota_json "$timeout") || rc=$?
-  if [ "$rc" -ne 0 ]; then
-    case "$(condition_status "$saved" "$PROVIDER" "$threshold")" in
-      low|exhausted) printf '%s\n' "$saved"; return ;;
-      *) return "$rc" ;;
-    esac
-  fi
-  if jq -e '.providers | length == 0' <<< "$saved" >/dev/null; then
-    printf '%s\n' "$legacy"
-    return
-  fi
-  printf '%s\n' "$legacy" | fm_quota_json_valid || { printf '%s\n' "$legacy"; return; }
-  jq -c --argjson saved "$saved" '
-    .providers |= map(.accountKey //= "default") |
-    .schemaVersion = 6 |
-    .providers |= (
-      [.[] | . as $old | select(all($saved.providers[]; [.provider, .accountKey] != [$old.provider, $old.accountKey]))]
-      + $saved.providers)
-  ' <<< "$legacy"
-}
-
-# condition_status <json> [provider] [threshold]
-# Print healthy, low, exhausted, or error for the tightest known applicable
-# quota scope.
 condition_status() {
-  local json=$1 provider=${2:-} threshold=${3:-$DEFAULT_THRESHOLD}
-  printf '%s\n' "$json" | fm_quota_json_valid || { printf 'error\n'; return; }
-  printf '%s\n' "$json" | jq -r --arg provider "$provider" --arg threshold "$threshold" '
-    def classify($availability):
-      ($availability | map(select(.status == "known"))) as $known |
-      if ($availability | length) == 0 then "error"
-      elif any($availability[]; (.runway.status // "") == "exhausted_now") then "exhausted"
-      elif ($known | length) == 0 then "healthy"
-      elif any($known[]; .effectivePercentRemaining < ($threshold | tonumber)) then "low"
-      else "healthy"
-      end;
-    .providers |= map(select($provider == "" or .provider == $provider)) |
-    if (.providers | length) == 0 and $provider != "" then "error"
-    elif ([.providers[]?.quotaSemantics.effectiveAvailability[]?] | length) == 0 then "healthy"
-    else classify([.providers[]?.quotaSemantics.effectiveAvailability[]?])
-    end
-  ' 2>/dev/null || printf 'error\n'
+  local json=$1 provider=$2 threshold=$3
+  jq -r --arg provider "$provider" --arg threshold "$threshold" '
+    [.providers[]? | select($provider == "" or .provider == $provider)] as $accounts |
+    [$accounts[].quotaSemantics.effectiveAvailability[]?] as $bounds |
+    if any($bounds[]; .runway.status == "exhausted_now") then "exhausted"
+    elif any($bounds[]; .status == "known" and .effectivePercentRemaining < ($threshold | tonumber)) then "low"
+    elif .unavailable or ($accounts | length) == 0 or any($accounts[]; .unavailable)
+         or ($bounds | length) == 0 or any($bounds[]; .status != "known") then "error"
+    else "healthy" end
+  ' <<< "$json"
 }
 
 # details <json> [provider]
@@ -193,17 +99,19 @@ details() {
       else null
       end;
     [.providers[]? | select($provider == "" or .provider == $provider) |
-      {provider}
-      + (if has("accountKey") then {accountKey} else {} end)
-      + {best: best_detail(.quotaSemantics.effectiveAvailability // [])}
+      {provider, accountKey}
+      + (if .unavailable then {unavailable}
+         else {best: best_detail(.quotaSemantics.effectiveAvailability // [])} end)
     ] as $summary |
-    if $provider == "" or ($summary | length) > 1 then
+    if .unavailable then {unavailable}
+    elif ($summary | length) == 0 then {provider: $provider, unavailable: "no matching subquo account"}
+    elif $provider == "" or ($summary | length) > 1 then
       {
         provider: (if $provider == "" then "aggregate" else $provider end),
         summary: $summary
       }
     else
-      $summary[0] // {provider: $provider, best: null}
+      $summary[0]
     end
   ' 2>/dev/null
 }
@@ -224,9 +132,7 @@ cmd_arm() {
     esac
   done
   resolve_provider "$PROVIDER"
-  if ! fm_subquo_snapshot | subquo_poll_rows "$PROVIDER" | jq -e '.complete' >/dev/null; then
-    fm_quota_axi_compatible 5 >/dev/null 2>&1 || die "quota-axi is missing or below the compatibility floor"
-  fi
+  command -v subquo >/dev/null 2>&1 || die "subquo not installed"
   local timeout
   timeout=$(perl -e 'print int($ARGV[0] * 0.8 + 0.5)' "$interval") || timeout=30
   [ "$timeout" -ge 5 ] || timeout=5
@@ -256,35 +162,20 @@ cmd_poll() {
   valid_percent "$threshold" || die "--threshold needs a percent 0-100"
   [ -z "$timeout" ] || positive_int "$timeout" || die "--timeout needs a positive integer"
   resolve_provider "$PROVIDER"
-  local json detail status polls=0 consecutive_failures=0 read_rc detail_msg
+  local json detail status polls=0 consecutive_failures=0
   while :; do
     polls=$((polls + 1))
-    json=$(quota_json "$timeout" "$threshold") && read_rc=0 || read_rc=$?
-    if [ "$read_rc" -ne 0 ]; then
-      consecutive_failures=$((consecutive_failures + 1))
-      if [ "$read_rc" -ne 2 ] && [ "$read_rc" -ne 3 ] && \
-         [ "$consecutive_failures" -lt "$MAX_CONSECUTIVE_READ_FAILURES" ]; then
-        sleep "$interval"
-        continue
-      fi
-      case "$read_rc" in
-        1) detail_msg="${consecutive_failures} consecutive read failures; last quota-axi read timed out" ;;
-        2) detail_msg="quota-axi is missing" ;;
-        3) detail_msg="quota-axi is incompatible" ;;
-        *) detail_msg="${consecutive_failures} consecutive read failures; last quota-axi read failed" ;;
-      esac
-      printf 'quota: %s\n' "$CANONICAL_SOURCE_ID"
-      printf 'status: error\n'
-      printf 'detail: %s\n' "$detail_msg"
-      printf 'condition_polls: %s\n' "$polls"
-      exit 0
-    fi
-    consecutive_failures=0
-    status=$(condition_status "$json" "$PROVIDER" "$threshold")
+    json=$(fm_subquo_snapshot "${timeout:-2}")
+    status=$(condition_status "$json" "$PROVIDER" "$threshold") || status=error
     case "$status" in
-      healthy) sleep "$interval"; continue ;;
-      low|exhausted) : ;;
-      *) status=error ;;
+      healthy) consecutive_failures=0; sleep "$interval"; continue ;;
+      error)
+        consecutive_failures=$((consecutive_failures + 1))
+        if command -v subquo >/dev/null 2>&1 && [ "$consecutive_failures" -lt "$MAX_CONSECUTIVE_READ_FAILURES" ]; then
+          sleep "$interval"
+          continue
+        fi
+        ;;
     esac
     detail=$(details "$json" "$PROVIDER")
     printf 'quota: %s\n' "$CANONICAL_SOURCE_ID"

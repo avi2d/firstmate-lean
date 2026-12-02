@@ -792,7 +792,7 @@ An unknown key, a repeated single key, or a malformed value makes the whole file
 A pressure file is any producer of the `lookout.beat` 1.x shape, read by its own file age on this machine; a missing, stale, or unreadable one is skipped with its reason and the host's own probes stand in, so a broken beat never blocks anything.
 `captain-idle` reads input idle time locally and publishes only `present` or `idle`, never the idle time itself.
 `quota-provider` reads the [quota snapshot](#quota-snapshot) first.
-If it needs a fallback or a runway projection, it runs a quota-axi read bounded to five seconds.
+It reports `exhausted_now` for a known zero in an account-wide window and `unknown` otherwise.
 
 While the file exists, the watcher runs `bin/fm-capacity.sh --publish` detached at most every 30 seconds, writing this home's lane facts to `state/lane-capacity.json`: its lanes, its cap and limits, its machine's pressure and boots, its watcher's freshness, and its own admission verdict.
 Publishing is best-effort and never changes what the watcher does; no spawn reads the verdict.
@@ -1232,14 +1232,14 @@ Models on other providers refuse `claude_account`.
 ### How resolution reads an account
 
 [Typed dispatch resolution](#typed-dispatch-resolution-env-fm_dispatch_provider-fm_dispatch_model) reads the named Claude account from the [quota snapshot](#quota-snapshot).
-Without a current subquo reading, the account is unverified rather than measured from the ambient quota-axi `claude` row.
+Without a current subquo reading for that account, the account is unverified.
 
 - `all_models` remaining is 100 minus the larger of the 5-hour and 7-day utilization, and a per-model weekly window such as `7d fable` adds `model:fable`.
 - A profile `floor`, such as `{ "scope": "all_models", "min_percent": 30 }`, makes the account ineligible below 30% remaining, and 0% remaining is exhausted.
   A floor can be skipped only when every window holding it below the floor resets within 24 hours and none is exhausted.
 - An account is ineligible if the home does not map it, an `ordinary` login is not active in clauth, or the account has no current subquo reading.
   An unverifiable account is never treated as available.
-- Subquo does not supply `spendPriority` for a named Claude account.
+- Subquo does not rank accounts by spending priority.
   Use `"array_order": "preference"` to order named accounts.
 - A chosen account rides on the profile line as `--claude-account <name>`.
 
@@ -1535,7 +1535,7 @@ Firstmate resolves the rule's profile object or array under `AGENTS.md` section 
 
 - When the file exists, `fm-spawn.sh` enforces that contract by refusing worker and scout spawns that lack an explicit harness (`--harness`, a positional adapter, or a raw launch command).
 - An explicit harness alone is not proof the rules were read, so the same spawn also refuses when the task data directory holds neither the resolver output saved as `data/<id>/dispatch-resolve.out` with a clear status whose profile line matches the launch nor the selection record at `data/<id>/dispatch-selection.md`.
-- The selection record names the matched rule by index such as `rule_1` or `default` for the default array, carries exactly one candidate line per entry of that rule's `use` array with each line naming its harness and model plus provider and remaining or spendPriority quota reading, and chooses a profile that is one of those candidates and equals the launch, so an unknown rule, a missing candidate, a candidate with no quota reading, or a chosen profile outside the candidates is refused.
+- The selection record names the matched rule by index such as `rule_1` or `default` for the default array, carries exactly one candidate line per entry of that rule's `use` array with each line naming its harness and model plus `provider=` and either numeric `remaining=<percent>%` or an explicit `quota=unavailable`, `quota=unmeasured`, or `quota=shared`, and chooses a profile that is one of those candidates and equals the launch, so an unknown rule, a missing candidate, a candidate with no quota reading, or a chosen profile outside the candidates is refused.
 - A resolver clear result satisfies the check on its own.
 - An explicit per-task user override stays possible with the stated reason recorded on an `override` line in that same selection record.
 - A stated override keeps the full candidate accounting and waives only the requirement that the chosen profile is one of those candidates.
@@ -1555,16 +1555,16 @@ This section is the single owner of the canonical schema and its per-field seman
 ```json
 {
   "array_order": "preference",
-  "preferred_provider": "<optional quota-axi provider family to spend first>",
+  "preferred_provider": "<optional subquo provider family to spend first>",
   "shared_quota": false,
   "rules": [
     {
       "when": "<natural-language condition describing a kind of task>",
       "approval": "captain",
       "min_confidence": 0.85,
-      "floor": { "scope": "<quota-axi scope>", "min_percent": 20, "provider": "<quota-axi provider>" },
+      "floor": { "scope": "<quota scope>", "min_percent": 20, "provider": "<subquo provider>" },
       "use": [
-        { "harness": "<adapter>", "model": "<optional model>", "effort": "<low|medium|high|xhigh|max|ultra, optional>", "provider": "<optional quota-axi provider>", "quota_scope": "<optional quota-axi scope>", "claude_account": "<optional clauth profile>", "floor": { "scope": "<quota-axi scope>", "min_percent": 50 } }
+        { "harness": "<adapter>", "model": "<optional model>", "effort": "<low|medium|high|xhigh|max|ultra, optional>", "provider": "<optional subquo provider>", "quota_scope": "<optional quota scope>", "claude_account": "<optional clauth profile>", "floor": { "scope": "<quota scope>", "min_percent": 50 } }
       ],
       "why": "<optional rationale that helps firstmate choose>"
     }
@@ -1580,7 +1580,7 @@ This section is the single owner of the canonical schema and its per-field seman
 | Field | Requirement |
 | --- | --- |
 | `rules` | May be absent or empty for a default-only configuration. |
-| Top-level `array_order` | Optional, with `"preference"` as its only value. Absence keeps `spendPriority` ranking (see "Array order" below). |
+| Top-level `array_order` | Optional, with `"preference"` as its only value. Without it, typed dispatch selects only a sole measured eligible candidate. |
 | Rule `when` and `use` | Required for each rule. |
 | `use` and optional top-level `default` | Accept one profile object or a non-empty array of profile objects; the single-object form remains fully backward-compatible. |
 | Profile `harness` | Required in every profile. |
@@ -1591,9 +1591,8 @@ This section is the single owner of the canonical schema and its per-field seman
 
 **Array order**
 
-Without `array_order`, every profile array is ranked by `spendPriority` after the gates `quota-array-dispatch` owns.
+Without `array_order`, typed dispatch selects the sole measured eligible candidate, if there is one.
 With `"array_order": "preference"`, every profile array, in rules and in `default`, is an ordered preference instead: the first candidate that passes those same gates against the current [quota reading](#quota-snapshot) is chosen.
-`spendPriority` does not rank the array.
 The resolver skips exhausted candidates and candidates that fail a floor.
 It discloses unknown quota.
 Any other value is a configuration error, and so is a rule `select` in a file that declares `array_order`, because the two would disagree about how that rule's array is chosen.
@@ -1605,12 +1604,12 @@ For example, `"preferred_provider": "codex"` prefers the OpenAI subscription fam
 Both bootstrap and the enabled resolver reject malformed values, including null, empty strings, uppercase letters, and whitespace.
 Bootstrap validates this field even without a resolver key because the agent-owned intake also honors it.
 An absent field preserves the existing routing behavior.
-The [profile-array procedure](../.agents/skills/quota-array-dispatch/SKILL.md#rank-by-spendpriority) owns family preference, uncertainty, and fallback after the existing gates.
+The [profile-array procedure](../.agents/skills/quota-array-dispatch/SKILL.md#2-selection) owns family preference, uncertainty, and fallback after the existing gates.
 
 **Shared-quota opt-out**
 
 An optional top-level `"shared_quota": true` declares this home draws every provider's usage from one single shared budget, such as one workplace AI spend line, so per-provider quota rows do not describe what is left.
-With it set, typed dispatch resolution makes no `quota-axi` call, applies no quota floor or runway gate, ranks nothing by `spendPriority`, and resolves the matched rule's `use` profiles in declared order; every candidate line still prints, stating quota ranking is off by home declaration.
+With it set, typed dispatch resolution reads no quota, applies no quota gate, and resolves the matched rule's `use` profiles in declared order; every candidate line still prints, stating quota ranking is off by home declaration.
 `preferred_provider` is a separate home preference, not a quota signal, so it still applies: `preferred_provider` still narrows the pool; declared order then picks within it.
 Firstmate's own `quota-array-dispatch` intake honors the same declaration.
 Without the setting, or with `"shared_quota": false`, behavior is unchanged.
@@ -1629,14 +1628,14 @@ Set it high when a wrong pick is costly and low when the rule is a safe runner-u
 
 **Rule quota floors**
 
-- A rule `floor` names the quota-axi `provider` and `scope` whose `effectivePercentRemaining` must be at least `min_percent` for the rule's profiles to apply.
+- A rule `floor` names the subquo `provider` and `scope` whose `effectivePercentRemaining` must be at least `min_percent` for the rule's profiles to apply.
 - A provider-only rule floor on an expanded provider binds to its `default` account row.
 - An absent or unknown row or unmeasured provider makes the floor unverifiable and escalates without authorizing default routing.
 - A known percentage below the floor makes the tool resolve among `default` profiles instead.
 
 **Provider identifiers and mappings**
 
-A profile `provider` optionally names the quota-axi provider family whose rows apply to that profile; when present, profile and rule-floor provider IDs must match the strict whole-string pattern `^[a-z0-9]+(-[a-z0-9]+)*\z`.
+A profile `provider` optionally names the subquo provider family whose rows apply to that profile; when present, profile and rule-floor provider IDs must match the strict whole-string pattern `^[a-z0-9]+(-[a-z0-9]+)*\z`.
 Bootstrap's resolver-only validation gate is described under "Validation and diagnostics" below.
 
 Pi can use multiple providers, so each profile needs an explicit `provider` when typed resolution is enabled.
@@ -1644,7 +1643,7 @@ A model name alone does not select the quota source.
 
 **Profile quota scope**
 
-- A profile `quota_scope` is a non-empty string naming one quota-axi row of that profile's provider and matched account, such as an Antigravity tier scope (`gemini` or `claude_gpt`) that no model-name rule can bind.
+- A profile `quota_scope` is a non-empty string naming one quota row of that profile's provider and matched account, such as `product:code-review`.
 - The named row joins the candidate's applicable rows by exact scope match, so a known zero or `exhausted_now` row makes the candidate ineligible and a healthy row ranks it.
 - A named row absent from the snapshot leaves the candidate eligible but unranked and is reported as disclosed uncertainty, never as a block.
 - Firstmate never derives the scope from a model name and never falls back to a profile or rule `floor` scope; a profile without `quota_scope` resolves exactly as before.
@@ -1786,47 +1785,43 @@ Firstmate does not collect or refresh credentials through subquo.
 
 For a named Claude profile, match its `claude_account` to the subquo label, for example `example-claude`.
 For a Pi lane, use the lane's provider ID, for example `openai-codex-work`.
-Use `codex-home` for native Codex.
+Use `codex` for native Codex.
 When no lane is named, Firstmate looks for a matching provider's account labeled `default` or with the provider's name, such as `opencode-go`.
 It never picks an account by position or combines headroom across accounts.
 
-If a reading is missing, unreadable, stale, or unavailable, a named Claude account is unverified; Firstmate falls back to quota-axi for other profiles.
-Dispatch prints the source and fallback reason beside each candidate, plus the applicable window names, remaining percentages, and reset times when it uses subquo.
-Subquo does not report `spendPriority`, projected runway, or monthly pace.
-Firstmate still reads those fields from quota-axi when the decision needs them.
-A current subquo window decides whether it is exhausted, not a legacy projection.
+Firstmate reports missing, unreadable, stale, or unavailable quota without substituting another account or a number.
+Dispatch prints the source beside each candidate, along with the applicable windows, remaining percentages, and reset times.
+Subquo reports observed headroom, not a cross-provider rank, projected runway, or monthly pace.
 
 Pass a captured subquo JSON snapshot to `bin/fm-quota-choose.sh` with `--provider <family>` when every candidate uses the same provider.
 The helper checks for known positive headroom without making another read.
-It also accepts quota-axi TOON or JSON.
 Use typed dispatch for mixed-provider arrays or when a candidate lacks a current reading.
 
 **Checks performed after the answer**
 
-After the answer, code applies all remaining checks and ranking:
+After the answer, code applies all remaining checks and selection:
 
 - The confidence floor and the matched rule's `approval` and `floor`.
 - Each candidate's `provider`, `quota_scope`, and `floor`.
-- Every applicable account-wide and model or product row from the [quota snapshot](#quota-snapshot) or its fallback.
-- The optional `preferred_provider` restriction under the [profile-array procedure](../.agents/skills/quota-array-dispatch/SKILL.md#rank-by-spendpriority).
-- The numeric `spendPriority` argmax within that candidate pool, using each candidate's limiting row, or, when the file declares `array_order` preference, the first eligible candidate of that pool in array order.
-- With the home's `shared_quota: true` declaration ("Crew dispatch profiles"), the quota snapshot, floors, runway gates, and `spendPriority` argmax are skipped entirely; resolution is the matched rule's declared profile order (`preferred_provider` still narrows the pool; declared order then picks within it).
+- Every applicable account-wide and model or product row from the [quota snapshot](#quota-snapshot).
+- The optional `preferred_provider` restriction under the [profile-array procedure](../.agents/skills/quota-array-dispatch/SKILL.md#2-selection).
+- The first eligible candidate with declared preference order, or the sole measured eligible candidate without it.
+- With the home's `shared_quota: true` declaration ("Crew dispatch profiles"), the resolver skips quota reads and gates and uses the matched rule's declared profile order (`preferred_provider` still narrows the pool; declared order then picks within it).
 
 The resolver prints its preferred-family decision while retaining evidence for every candidate.
-If preferred candidates remain eligible but none is rankable, it escalates instead of selecting another family.
+If preferred candidates remain eligible without enough evidence to choose among them, it escalates instead of selecting another family.
 It never introduces candidates outside the matched rule or its existing default fallback.
 
-Before ranking, the resolver applies the Haiku-first promotion to the matched candidate array.
+Before selection, the resolver applies the Haiku-first promotion to the matched candidate array.
 The promotion moves a Haiku candidate directly ahead of a Muse candidate when both are present and the quota snapshot shows a short Go allowance with a comfortable Claude allowance.
-A short Go allowance means the Go monthly window runs ahead of pace with `reservePercentPoints` at or below -15, or the Go weekly or rolling window has under 10 percent left.
+Go is short when its weekly or rolling window has less than 10 percent left.
 A comfortable Claude allowance means the seven-day window has at least 25 percent left and the five-hour window has at least 30 percent left.
 Unknown or missing window readings leave the default order unchanged.
 The per-window readings come from the snapshot `windows` entries, since the effective-availability scopes carry only the limiting percent.
 
-The [shared quota library](../bin/fm-quota-axi-lib.sh) accepts schema 5 and schema 6 and implements the [account-matching contract](../.agents/skills/quota-array-dispatch/SKILL.md#1-eligibility).
 
 - An expanded provider with no matching account row leaves the candidate eligible but unranked.
-- Known applicable rows from a provider with partial quota semantics remain rankable; rows whose own status is not known remain unrankable.
+- A candidate whose applicable headroom is unknown is not measured.
 
 **Confidence and fallback rules**
 
@@ -1843,7 +1838,7 @@ No qualifying option, or two equally probable qualifying options, produces `ambi
 **Candidate eligibility and evidence**
 
 - Any applicable `exhausted_now` row or known zero bound makes that candidate ineligible, and a known profile-floor shortfall not skipped near its reset does the same before unrelated quota uncertainty is considered.
-- Missing or nonnumeric `spendPriority` evidence is never ranked, and every candidate is printed beside its evidence or the reason it was not rankable, including on ambiguous and approval-gated outcomes that emit no profile.
+- The resolver prints the quota evidence or a reason it is unavailable for every candidate, including on outcomes that emit no profile.
 - Under preference order, the first eligible candidate is chosen even when its quota is unknown, with that uncertainty printed as a note.
   An unverifiable profile floor on it escalates instead, because the floor can be proven neither met nor missed.
 - On the opted-in path, duplicate concrete profiles with the same harness, model, and effort inside one rule or the default array are configuration errors rather than ties.
@@ -1854,8 +1849,8 @@ No qualifying option, or two equally probable qualifying options, produces `ambi
 | --- | --- |
 | `clear` | A `profile:` line ready for `fm-spawn.sh`. |
 | `ambiguous` | Confidence below the floor with no runner-up taken. |
-| `escalate` | An approval-gated rule, unverifiable rule floor, nothing rankable, or a genuine tie. Under preference order, no eligible candidate or an unverifiable profile floor on the first eligible one. |
-| `error` | API, network, malformed response metadata, rendering, quota-axi failure, or a declared credential source that cannot supply its key. |
+| `escalate` | An approval-gated rule, unverifiable rule floor, no measured eligible candidate, or multiple measured eligible candidates without a declared order. Under preference order, no eligible candidate or an unverifiable profile floor on the first eligible one. |
+| `error` | API, network, malformed response metadata, rendering, or a declared credential source that cannot supply its key. |
 
 Every result above exits 0.
 
@@ -1972,12 +1967,11 @@ Every home requires:
 - Compatible gh-axi.
 - chrome-devtools-axi.
 - Compatible tasks-axi, as specified in "Backlog backend" above.
-- Compatible quota-axi.
 
-[`bin/fm-bootstrap.sh`](../bin/fm-bootstrap.sh) owns the axi-family floor policy and the gh-axi and lavish-axi floors, while [`bin/fm-tasks-axi-lib.sh`](../bin/fm-tasks-axi-lib.sh) and [`bin/fm-quota-axi-lib.sh`](../bin/fm-quota-axi-lib.sh) hold their own tools' floor constants.
+[`bin/fm-bootstrap.sh`](../bin/fm-bootstrap.sh) owns the axi-family floor policy and the gh-axi and lavish-axi floors, while [`bin/fm-tasks-axi-lib.sh`](../bin/fm-tasks-axi-lib.sh) holds its tool's floor constant.
 This section is the single owner of that universal toolchain list; backend guides' prerequisites point here and add only their backend-specific tools.
 
-In that list, no-mistakes runs the validation pipeline, gh-axi and chrome-devtools-axi cover GitHub and browser operations, and tasks-axi plus quota-axi back backlog mutations and quota-aware array dispatch.
+In that list, no-mistakes runs the validation pipeline, gh-axi and chrome-devtools-axi cover GitHub and browser operations, and tasks-axi backs backlog mutations.
 Lavish is a presentation-only dependency for visual decisions and reports; nonvisual work can proceed with plain text when it is unavailable.
 
 **Backend requirements**
@@ -1992,7 +1986,7 @@ An unknown resolved backend emits `BACKEND_INVALID` and blocks dispatch.
 
 **Missing and outdated tool diagnostics**
 
-`tasks-axi` and `quota-axi` are essential bootstrap tools in every profile.
+`tasks-axi` is an essential bootstrap tool in every profile.
 An absent required tool with an automated install path reports `MISSING:` with its install command, while a present required tool below its floor or missing a required capability reports `OUTDATED:` with its installed version (or `unparseable`), requirement, and upgrade command; manual-only and presentation-only dependencies retain their dedicated diagnostics, and [`bin/fm-bootstrap.sh`](../bin/fm-bootstrap.sh)'s header owns these exact line formats.
 
 - An absent `treehouse` reports `MISSING:` with its install command, while an installed build without `treehouse get --lease` support reports `OUTDATED:` with the `treehouse update` upgrade.
@@ -2000,7 +1994,6 @@ An absent required tool with an automated install path reports `MISSING:` with i
 - An absent `tasks-axi` reports `MISSING: tasks-axi (install: npm install -g tasks-axi)` and a below-floor or feature-incompatible one reports `OUTDATED:` with its required version and any missing feature-probe capability, while retaining that same `npm install -g tasks-axi` upgrade; when `config/backlog-backend` is not `manual`, a home with a configured non-markdown adapter or a markdown backlog refuses lifecycle mutation until compatible `tasks-axi` is on `PATH`, while a manual-backend home keeps its backlog hand-edited.
 - An absent `gh-axi` reports `MISSING: gh-axi (install: npm install -g gh-axi && gh-axi setup hooks)` and an outdated one reports `OUTDATED:` with its `gh-axi update` upgrade.
 - An absent or board-incompatible `lavish-axi` reports `PRESENTATION_UNAVAILABLE` with the 0.1.77 compatibility floor, install command, and explicit text fallback; compatible versions below 0.1.80 retain legacy board replies and report an upgrade recommendation for synchronous acceptance.
-- An absent `quota-axi` reports `MISSING: quota-axi (install: npm install -g quota-axi)` and an incompatible one reports `OUTDATED:` with its `quota-axi update` upgrade; firstmate cannot resolve a profile array without a compatible binary.
 
 **Checkout diagnostics**
 
@@ -2209,7 +2202,7 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 
 `config/usage-warner` is an optional local, gitignored set of Claude usage-window thresholds.
 It is opt-in and load-bearing: an unconfigured home sees no behaviour change, and [`bin/fm-usage-warner.sh`](../bin/fm-usage-warner.sh) refuses to arm without at least one valid threshold.
-The warner reads the default Claude account from the [quota snapshot](#quota-snapshot) or from quota-axi with `--no-credential-refresh`.
+The warner reads the default Claude account from the [quota snapshot](#quota-snapshot).
 It sends one notification for all windows that cross a threshold in the same read.
 A window re-arms when it next reads below the threshold.
 Warnings post through macOS Notification Center.
@@ -2222,7 +2215,7 @@ This section is the single owner of the canonical schema.
 ```
 
 One directive per non-empty, non-comment line, split on the last colon so a per-model window id such as `model:fable` still parses.
-Keep the quota-axi window ID in `<window-id>`.
+Use the usage warner window ID in `<window-id>`.
 For example, `five_hour` and `seven_day` still match the subquo `five-hour` and `weekly` windows.
 `<percent>` is how much of that window has been CONSUMED, a whole number from 1 to 100, compared against the window's own `percentUsed`: `seven_day:90` warns once the weekly window is 90% used, with 10% of it left.
 See [`usage-warner.md`](usage-warner.md) for the full behaviour reference and [`docs/examples/usage-warner`](examples/usage-warner) for a starting point to copy into local `config/usage-warner`.

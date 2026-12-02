@@ -12,18 +12,16 @@ case "${1:-}" in
   --reset-epoch)
     provider=${2:-} lane=${3:-}
     [[ "$provider" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || exit 2
-    saved=$(fm_subquo_row "$(fm_subquo_snapshot)" "$provider" "$lane") || exit 1
-    epoch=$(jq -r "$(fm_quota_assessment_jq)"'
-      [.windows[]? | select(.scope == "all" and .percentRemaining == 0) | .resetsAt | quota_reset_epoch]
-      | if length > 0 and all(.[]; . != null and . > now) then max else empty end
-    ' <<< "$saved") || exit 1
-    if [ -n "$epoch" ]; then
-      printf '%s\n' "$epoch"
-    else
-      fm_run_timed 5 quota-axi --provider "$provider" --json --no-credential-refresh 2>/dev/null </dev/null |
-        jq -er --arg provider "$provider" "$(fm_quota_assessment_jq)"'
-          first(.providers[]? | select(.provider == $provider)) | .resetsAt | quota_reset_epoch | values'
+    saved=$(fm_subquo_lookup "$(fm_subquo_snapshot)" "$provider" "$lane") || exit 1
+    reason=$(jq -r '.unavailable // empty' <<< "$saved")
+    if [ -n "$reason" ]; then
+      printf '%s: %s\n' "$provider" "$reason" >&2
+      exit 1
     fi
+    jq -er "$(fm_quota_assessment_jq)"'
+      [.windows[] | select(.scope == "all" and .percentRemaining == 0) | .resetsAt | quota_reset_epoch]
+      | select(length > 0 and all(.[]; . != null and . > now)) | max
+    ' <<< "$saved"
     ;;
   *) exit 2 ;;
 esac
