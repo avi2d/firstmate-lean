@@ -413,8 +413,10 @@ The other half is processing, because a blocker, a decision, or a ready PR needs
 3. Main closes it only by calling `fm_branch_processed` with the highest sequence the request listed.
    That call advances a processed marker, which `bin/fm-branch-outcome.sh` keeps separately from the read cursor and never moves past it or backwards.
    When a row is marked terminal, main supplies a typed handoff for that sequence with an exact excerpt of its captain-facing reply.
-   Use `reported` or `blocker-routed` for the reply alongside the tool call.
-   If main reported the result earlier, use `already-reported` and quote the earlier reply without repeating it.
+   For `reported` or `blocker-routed`, write the visible report before the tool call in the same assistant message, including when calling through codemode.
+   If the report is a separate final reply, wait for the next processing request and use `already-reported` to quote that reply without repeating it.
+   The tool checks assistant text on the current session branch, not a future final reply or the contents of a tool call.
+   Omit handoffs for rows not marked terminal.
    The branch note and a closed backlog item are not evidence of main's reply.
 
 A lower listed user sequence is accepted only as a partial acknowledgement and leaves every newer user sequence open.

@@ -1057,8 +1057,9 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 const home = process.env.FM_HOME;
 const pkg = resolve(process.env.PI_PACKAGE_DIR);
-const { DefaultResourceLoader, ModelRegistry, ModelRuntime, SessionManager, SettingsManager, createAgentSession, initTheme } =
+const { DefaultResourceLoader, ModelRegistry, ModelRuntime, SessionManager, SettingsManager, createAgentSession, createCodemodeExtension, initTheme } =
   await import(pathToFileURL(`${pkg}/dist/index.js`).href);
+const checkCodemode = process.env.RETRY_CASE === "repeated" && typeof createCodemodeExtension === "function";
 const { AssistantMessageComponent } = await import(pathToFileURL(`${pkg}/dist/modes/interactive/components/assistant-message.js`).href);
 initTheme("dark");
 writeFileSync(`${home}/state/.lock`, `${process.pid}\n`);
@@ -1094,7 +1095,7 @@ const settings = SettingsManager.create(home, agentDir);
 const loader = new DefaultResourceLoader({
   cwd: home, agentDir, settingsManager: settings,
   additionalExtensionPaths: [process.env.BRANCH_PLUGIN],
-  extensionFactories: [{ name: "retry-probe", factory: (pi) => {
+  extensionFactories: [...(checkCodemode ? [createCodemodeExtension()] : []), { name: "retry-probe", factory: (pi) => {
     pi.on("agent_settled", () => { settled += 1; });
   } }],
   noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
@@ -1136,6 +1137,35 @@ if (assistantText(entries.filter((entry) => entry.type === "message").map((entry
   throw new Error("persisted finals do not match the retained handling outcomes");
 }
 unsubscribe();
+if (checkCodemode) {
+  const earlier = Number(outcome("append", "--task", "chart", "--verdict", "captain", "--summary", "Measurements complete", "--terminal"));
+  const current = Number(outcome("append", "--task", "graph", "--verdict", "captain", "--summary", "Rendering complete", "--terminal"));
+  const visible = "The graph displays all measured points.";
+  const handoffs = [{ seq: earlier, disposition: "already-reported", proof: original }, { seq: current, disposition: "reported", proof: visible }];
+  const code = `text(await tools.fm_branch_processed(${JSON.stringify({ through: current, handoffs })}))`;
+  session.setActiveToolsByName(["codemode", "fm_branch_processed"]);
+  let turns = 0;
+  globalThis.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.startsWith("https://fm-live-stream.invalid/")) throw new Error("unexpected provider");
+    const report = ++turns === 2;
+    const delta = report ? { role: "assistant", content: visible, tool_calls: [{
+      index: 0, id: "outer-report", type: "function", function: { name: "codemode", arguments: JSON.stringify({ code }) },
+    }] } : { role: "assistant", content: "Checking the reports." };
+    const frame = (delta, finish_reason) => `data: ${JSON.stringify({ id: "probe", model: "fm-live-stream-model", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+    return new Response(frame(delta, null) + frame({}, report ? "tool_calls" : "stop") + "data: [DONE]\n\n", {
+      headers: { "content-type": "text/event-stream" },
+    });
+  };
+  await session.prompt("Check the measurement reports.");
+  for (let i = 0; i < 600 && !session.messages.some((m) => m.role === "toolResult" && m.toolName === "codemode"); i++) {
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  const result = session.messages.find((m) => m.role === "toolResult" && m.toolName === "codemode");
+  if (!result?.nestedCalls?.calls.some((c) => c.name === "fm_branch_processed" && c.status === "ok") || outcome("unprocessed")) {
+    throw new Error(`real codemode receipt failed: ${JSON.stringify(result)}`);
+  }
+}
 session.dispose();
 console.log("RETRY_OK");
 process.exit(0);
