@@ -1765,6 +1765,61 @@ EOF
   pass "Pi: an abbreviated processing request points to the full outcome and instructs main to read it first"
 }
 
+test_terminal_receipts_reject_tool_arguments_and_accept_visible_reports() {
+  local repo home out status
+  repo="$TMP_ROOT/terminal-receipt-root"
+  home="$TMP_ROOT/terminal-receipt-home"
+  mkdir -p "$home/state" "$home/config"
+  install_pi_branch_extension_fixture "$repo"
+  PLUGIN="$repo/.pi/extensions/fm-branch-supervision.ts" FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
+    DRIVER_PRELUDE="$DRIVER_PRELUDE" node --input-type=module > "$TMP_ROOT/node-output" 2>&1 <<'EOF'
+const prelude = process.env.DRIVER_PRELUDE;
+await eval(`(async () => { ${prelude}; globalThis.__t = { fire, mainEntries, mainTools, outcomeScript, defaultSessionCtx }; })()`);
+const { fire, mainEntries, mainTools, outcomeScript, defaultSessionCtx } = globalThis.__t;
+const ctx = { ...defaultSessionCtx, sessionManager: { ...defaultSessionCtx.sessionManager, getBranch: () => mainEntries } };
+const pushMessage = (role, content) => mainEntries.push({ type: "message", message: { role, content } });
+const prose = (text) => ({ type: "text", text });
+const url = "https://example.test/project/pull/11";
+const report = `The measurements are ready for review: ${url}`;
+const summary = `Finished the analysis. Review ${url}`;
+const first = Number(outcomeScript(["append", "--task", "analysis", "--verdict", "captain", "--summary", summary, "--terminal"]));
+const second = Number(outcomeScript(["append", "--task", "review", "--verdict", "captain", "--summary", summary, "--terminal"]));
+const third = Number(outcomeScript(["append", "--task", "review", "--verdict", "captain", "--summary", summary]));
+await fire("session_start", {}, ctx);
+const tool = mainTools.find((entry) => entry.name === "fm_branch_processed");
+const ack = (id, seq, disposition, proof) => tool.execute(id, { through: seq, handoffs: [{ seq, disposition, proof }] }, undefined, undefined, ctx);
+const refuse = async (reply, seq, advice) => {
+  const result = await reply;
+  if (!result.isError || !result.content[0].text.includes(advice)) throw new Error(JSON.stringify(result));
+  if (JSON.parse(outcomeScript(["unprocessed"]).split("\n")[0]).seq !== seq) throw new Error("refusal consumed the outcome");
+};
+const accept = async (reply, seq) => {
+  const result = await reply;
+  if (result.structuredContent?.through !== seq) throw new Error(JSON.stringify(result));
+  if (outcomeScript(["unprocessed"]).split("\n").filter(Boolean).some((line) => JSON.parse(line).seq === seq)) throw new Error("accepted report still pending");
+};
+pushMessage("user", [prose(report)]);
+const call = (id) => ({ type: "toolCall", id, name: "codemode", arguments: { code: report } });
+pushMessage("assistant", [call("before-final")]);
+await refuse(ack("before-final/1", first, "reported", report), first, "before the tool call");
+pushMessage("assistant", [prose(report)]);
+await refuse(ack("next/1", first, "already-reported", summary), first, "earlier assistant message");
+await refuse(ack("next/1", first, "already-reported", "The measurements are ready for review"), first, url);
+await accept(ack("next/1", first, "already-reported", report), first);
+const routed = `Review cannot continue until the chart is approved: ${url}`;
+pushMessage("assistant", [prose(routed), call("with-report")]);
+await refuse(ack("with-report/1", second, "already-reported", routed), second, "earlier assistant message");
+await accept(ack("with-report/1", second, "blocker-routed", routed), second);
+await refuse(ack("extra/1", third, "already-reported", report), third, "omit its handoff");
+await accept(tool.execute("through-only", { through: third }, undefined, undefined, ctx), third);
+process.exit(0);
+EOF
+  status=$?
+  out=$(cat "$TMP_ROOT/node-output")
+  expect_code 0 "$status" "terminal handoffs must quote the visible report in the right message: $out"
+  pass "terminal receipts reject tool arguments and accept earlier and accompanying reports"
+}
+
 test_large_unprocessed_backlog_replays_in_batches() {
   local repo home out status
   repo="$TMP_ROOT/large-backlog-root"
@@ -5711,6 +5766,7 @@ test_requested_healthy_outcome_and_unsolicited_routine_outcome_settlement
 test_captain_outcome_is_exactly_once_across_crash_reload_and_unrelated_response
 test_captain_outcome_processing_turn_is_sequence_keyed_and_re_presented
 test_abbreviated_processing_request_points_to_full_outcome
+test_terminal_receipts_reject_tool_arguments_and_accept_visible_reports
 test_large_unprocessed_backlog_replays_in_batches
 test_undated_unprocessed_outcome_surfaces_and_stays_unprocessed
 test_branch_dispatch_classifies_main_only_rows_and_writes_the_eligible_snapshot

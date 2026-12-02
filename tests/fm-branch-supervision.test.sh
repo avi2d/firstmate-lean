@@ -1537,7 +1537,7 @@ test_before_agent_start_legacy_shape_keeps_the_prompt_path() {
 }
 
 test_terminal_handoff_cannot_be_consumed_by_backlog_closure_or_a_noop() {
-  local home outcome unprocessed
+  local home outcome unprocessed receipt
   home="$TMP_ROOT/store-terminal-handoff"
   mkdir -p "$home/state"
   outcome="$ROOT/bin/fm-branch-outcome.sh"
@@ -1553,9 +1553,10 @@ test_terminal_handoff_cannot_be_consumed_by_backlog_closure_or_a_noop() {
   unprocessed=$(FM_HOME="$home" "$outcome" unprocessed) || fail "could not replay the terminal result"
   printf '%s\n' "$unprocessed" | jq -e '.seq == 1 and .terminal == true' >/dev/null \
     || fail "the terminal result was not carried forward exactly: $unprocessed"
-  FM_HOME="$home" "$outcome" mark-processed --through 1 --handoffs \
-    '[{"seq":1,"disposition":"already-reported","proof":"The artifact matched the baseline. Live rendering was not verified."}]' \
+  receipt=$(FM_HOME="$home" "$outcome" mark-processed --through 1 --handoffs \
+    '[{"seq":1,"disposition":"already-reported","proof":"The artifact matched the baseline. Live rendering was not verified."}]') \
     || fail "prior report receipt was refused"
+  [ "$receipt" = "processed through seq 1" ] || fail "CLI did not confirm the processed sequence: $receipt"
   [ -z "$(FM_HOME="$home" "$outcome" unprocessed)" ] || fail "a prior report was requested again"
   pass "terminal handoff survives a bare acknowledgement and stops replaying after a receipt"
 }
