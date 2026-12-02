@@ -270,18 +270,18 @@ test_check_absent_window_keeps_its_crossing_recorded() {
   notify_log="$TMP_ROOT/absent-window/notify.log"
   : > "$notify_log"
   fake_osascript_recorder "$fakebin" "$notify_log"
-  printf 'model:opus:80\n' > "$home/config/usage-warner"
+  printf 'seven_day_opus:80\n' > "$home/config/usage-warner"
 
-  fake_subquo "$fakebin" '{"id":"model:opus","percentUsed":85}'
+  fake_subquo "$fakebin" '{"id":"seven_day_opus","percentUsed":85}'
   out=$(run_check "$home" "$fakebin")
-  assert_contains "$out" "model:opus at 85% (>=80%)" "the first crossing is reported"
+  assert_contains "$out" "seven_day_opus at 85% (>=80%)" "the first crossing is reported"
 
   fake_subquo "$fakebin" '{"id":"five_hour","percentUsed":10}'
   out=$(run_check "$home" "$fakebin")
   [ -z "$out" ] || fail "a read that omits the window must stay quiet: $out"
 
   : > "$notify_log"
-  fake_subquo "$fakebin" '{"id":"model:opus","percentUsed":86}'
+  fake_subquo "$fakebin" '{"id":"seven_day_opus","percentUsed":86}'
   out=$(run_check "$home" "$fakebin")
   [ -z "$out" ] || fail "a window absent from one read is not a below-threshold reading, so it must not re-warn: $out"
   [ ! -s "$notify_log" ] || fail "an absent window must not cause a second notification"

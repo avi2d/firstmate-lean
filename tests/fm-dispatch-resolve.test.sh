@@ -1815,7 +1815,7 @@ assert_contains "$_out" 'account=main  provider=claude  quota=unmeasured  -> not
 reset_log
 printf '%s\n' 'main ordinary' > "$HOME_DIR/config/claude-accounts"
 FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
-assert_contains "$out" 'account=second  provider=claude  quota=unavailable  -> not eligible: config/claude-accounts declares no login for account second' "an account this home cannot launch is ineligible"
+assert_contains "$out" 'account=second  provider=claude  quota=unmeasured  -> not eligible: config/claude-accounts declares no login for account second' "an account this home cannot launch is ineligible"
 rm "$HOME_DIR/config/claude-accounts"
 FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
 assert_contains "$out" 'account=main  provider=claude  quota=unmeasured  -> not eligible: config/claude-accounts declares no login for account main' "a home without the account map launches no account"
