@@ -1226,8 +1226,7 @@ test_worker_hooks_refuse_nested_merges_without_home_config_access() {
     out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness "$harness")
     expect_code 0 "$?" "$harness should launch with its owner policy: $out"
     rm -- "$HOME_DIR/config/merge-denied-owners"
-    EXT_PATH="$HOME_DIR/state/$id.pi-ext.ts" WORKER_CWD="$WT_DIR" node --input-type=module <<'JS' ||
-      fail "$harness worker nested merge guard did not enforce the launch policy"
+    if ! EXT_PATH="$HOME_DIR/state/$id.pi-ext.ts" WORKER_CWD="$WT_DIR" node --input-type=module <<'JS'
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 const extension = await import(pathToFileURL(process.env.EXT_PATH));
@@ -1250,6 +1249,9 @@ assert.equal(denied?.block, true);
 assert.match(denied.reason, /refused for owner qutraDev/);
 assert.equal(await call(bash("gh pr merge -R allowed-owner/x 1"), context), undefined);
 JS
+    then
+      fail "$harness worker nested merge guard did not enforce the launch policy"
+    fi
     pass "$harness worker cannot merge a denied owner through nested Bash"
   done
 }
