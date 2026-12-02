@@ -750,6 +750,7 @@ case "$CMD" in
     fi
     write_processed "$THROUGH"
     fm_lock_release "$LOCK"
+    printf 'processed through seq %s\n' "$THROUGH"
     ;;
   processed-init)
     HELD_LOCK=0

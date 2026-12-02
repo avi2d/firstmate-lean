@@ -1155,6 +1155,14 @@ ok - real Pi SDK 0.84.3 immediately renders appendEntry in the active transcript
 The live probe loads the extension through Pi's real resource loader and AgentSession, subscribes a stock InteractiveMode, verifies `ExtensionAPI.appendEntry` synchronously inserts the exact registered custom row into its active chat once, reopens the resulting session file to verify exact structured data, and verifies the entry is absent from `buildSessionContext().messages`.
 The focused regression recreates the incident topology with stale compaction framing and an immediately preceding unrelated assistant response, then covers idle and busy delivery, cold startup with late fleet-lock acquisition, the crash boundary after entry persistence but before cursor advancement, and repeated reload without duplication.
 
+### 2026-12-02 terminal reports through codemode
+
+Pi 1.6.0 recorded the outer codemode call as `outer_ack` and its `fm_branch_processed` call as `outer_ack/1`.
+With a quote from the assistant text accompanying the outer call, the nested result returned `{"through":1,"unprocessed":[]}`.
+A quote from a separate earlier reply produced the same result, even when the outcome was recorded after that reply.
+A report written only after the call left the sequence unprocessed.
+On SDKs that expose codemode, `FM_PI_BRANCH_LIVE_E2E=1 tests/fm-pi-branch-live-e2e.test.sh` checks both accepted reports through one nested call.
+
 ### 2026-09-01 sequence-keyed captain-outcome processing
 
 The focused extension suite, store suite, strict typecheck, and credential-free live guard were run against a locally installed `@earendil-works/pi-coding-agent` 0.84.4 package selected with `FM_PI_PACKAGE_DIR`, on macOS 26.5.0 arm64, Node v24.13.1.

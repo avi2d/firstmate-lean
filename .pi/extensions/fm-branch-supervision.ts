@@ -180,7 +180,8 @@ const PROCESSING_INSTRUCTION =
   "Your reply to the captain covers only the still-open outcomes: give a visible response where one is due, answer or escalate a decision, or act on a blocker or failure, writing as if the settled outcomes had never been listed. " +
   "When every outcome is processed, call fm_branch_processed with through={N} exactly once. " +
   "For each row marked terminal, add a handoff with its sequence and a verbatim excerpt of your captain-facing message. " +
-  "Use reported or blocker-routed with your message alongside the tool call, or already-reported with proof from an earlier assistant message. " +
+  "For reported or blocker-routed, write the visible report before the tool call in the same assistant message. " +
+  "If you send the report as a separate reply, use already-reported on the next request and quote that reply. Omit handoffs for rows not marked terminal. " +
   "A done backlog item or a branch transcript entry is not proof that main reported the result. " +
   "Until that call they stay open and are presented again; an answer without that call never counts as processing.";
 type MirrorItem = { tag: "captain" | "main"; text: string };
@@ -2405,20 +2406,29 @@ ${context.command}
           const messages = ctx.sessionManager.getBranch().flatMap((entry) =>
             entry.type === "message" && entry.message.role === "assistant" ? [entry.message.content] : [],
           );
+          const refuse = (seq: number, remedy: string) => ({
+            content: [{ type: "text" as const, text: `acknowledgement refused: seq ${seq}: ${remedy}` }],
+            details: undefined,
+            isError: true,
+          });
+          const parentCallId = toolCallId.replace(/\/[1-9]\d*$/, "");
           for (const receipt of handoffs) {
             const outcome = outcomes.find((row) => row?.seq === receipt.seq);
-            const url = outcome?.summary.match(/https:\/\/[^\s)>]+\/pull\/[0-9]+/)?.[0];
-            const verified = outcome?.terminal && (!url || receipt.proof.includes(url)) && messages.some((content) => {
-              const current = content.some((part) => part.type === "toolCall" && part.id === toolCallId);
-              if (current === (receipt.disposition === "already-reported")) return false;
+            if (!outcome) return refuse(receipt.seq, "could not read this outcome; look up the sequence before retrying");
+            if (!outcome.terminal) return refuse(receipt.seq, "not marked terminal; omit its handoff and keep through unchanged");
+            const url = outcome.summary.match(/https:\/\/[^\s)>]+\/pull\/[0-9]+/)?.[0];
+            if (url && !receipt.proof.includes(url)) return refuse(receipt.seq, `quote report text that includes the full PR URL ${url}`);
+            const earlier = receipt.disposition === "already-reported";
+            const verified = messages.some((content) => {
+              const current = content.some((part) => part.type === "toolCall" &&
+                (part.id === toolCallId || (part.name === "codemode" && part.id === parentCallId)));
+              if (earlier === current) return false;
               return content.some((part) => part.type === "text" && part.text.includes(receipt.proof));
             });
             if (!verified) {
-              return {
-                content: [{ type: "text", text: `acknowledgement refused: seq ${receipt.seq} needs an exact excerpt from the captain-facing report, not backlog state or the branch note` }],
-                details: undefined,
-                isError: true,
-              };
+              return refuse(receipt.seq, earlier
+                ? "quote exact visible text from an earlier assistant message on this session branch, not the branch note or backlog"
+                : "write the visible report before the tool call in the same assistant message, or send it as your final reply and quote it as already-reported on the next request");
             }
           }
         }
