@@ -36,6 +36,7 @@ resolve_file() { # <relative-path>
   parent_real=$(CDPATH='' cd -- "$FM_HOME/$parent" 2>/dev/null && pwd -P) || die "file parent is unavailable: $rel"
   case "$parent_real" in "$home_real"|"$home_real"/*) ;; *) die "file escapes FM_HOME: $rel" ;; esac
   path="$parent_real/$base"
+  [ "$path" = "$home_real/$rel" ] || die "file parent is not canonical: $rel"
   [ -f "$path" ] && [ ! -L "$path" ] || die "file is not a non-symlink regular file: $rel"
   printf '%s\n' "$path"
 }
