@@ -120,7 +120,7 @@ if [ -e "$PROVISION_LOCK_STATE" ] || [ -L "$PROVISION_LOCK_STATE" ]; then
   [ -d "$PROVISION_LOCK_STATE" ] && [ ! -L "$PROVISION_LOCK_STATE" ] \
     || die "remote provisioning lock root is unsafe"
 else
-  mkdir "$PROVISION_LOCK_STATE" 2>/dev/null || true
+  mkdir -m 700 "$PROVISION_LOCK_STATE" 2>/dev/null || true
   [ -d "$PROVISION_LOCK_STATE" ] && [ ! -L "$PROVISION_LOCK_STATE" ] \
     || die "cannot create remote provisioning lock root"
 fi
@@ -188,15 +188,7 @@ else
   CREATED_HOME=1
   rm -f -- "$FM_HOME/$STAGE_SENTINEL" || die "cannot clear the remote home staging sentinel"
 fi
-for operational_dir in data state config projects; do
-  operational_path="$FM_HOME/$operational_dir"
-  if [ -e "$operational_path" ] || [ -L "$operational_path" ]; then
-    [ -d "$operational_path" ] && [ ! -L "$operational_path" ] \
-      || die "remote home has unsafe operational directory: $operational_dir"
-  else
-    mkdir "$operational_path" || die "cannot create remote operational directory: $operational_dir"
-  fi
-done
+python3 "$SCRIPT_DIR/fm-exec-home-dirs.py" "$FM_HOME"
 if [ -e "$FM_HOME/data/backlog.md" ] || [ -L "$FM_HOME/data/backlog.md" ]; then
   [ -f "$FM_HOME/data/backlog.md" ] && [ ! -L "$FM_HOME/data/backlog.md" ] \
     || die "remote backlog is not a safe regular file"

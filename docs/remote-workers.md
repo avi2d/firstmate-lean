@@ -33,6 +33,8 @@ This home keeps the backlog, the task records, the status stream, and every deci
 Run `bin/fm-update.sh --remote <route-id>` from the supervisor's home.
 The route's code root must point its `origin` at the published Firstmate repository it follows.
 The command fast-forwards that root from its origin, then fast-forwards the seeded execution home from the root.
+Even when the checkout is current, the update sets the execution home's `data/`, `state/`, `config/`, and `projects/` directories to mode `0700`.
+It does not change permissions on their contents.
 It leaves the supervisor's checkout, project clones, task worktrees, and local settings alone.
 
 A dirty checkout, a checkout off its default branch, or a history that cannot fast-forward stops the update at that checkout.

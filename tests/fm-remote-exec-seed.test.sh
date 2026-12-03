@@ -126,6 +126,12 @@ assert_not_contains "$(cat "$TMP_ROOT/seed.out")" "session: fm-remote" \
   "the healthy seed reported the fleet session"
 pass "fm-remote-exec-seed: --exec seeds the route and reports the provisioned home"
 
+for dir in data state config projects; do
+  [ "$(perl -e 'printf "%o", (stat $ARGV[0])[2] & 07777' "$REMOTE_HOME/$dir")" = 700 ] \
+    || fail "seed left $dir accessible to another user"
+done
+pass "seed does not expose private execution-home directories"
+
 [ -s "$FM_FAKE_DOCTOR_ARGV" ] || fail "the seed ran no readiness doctor"
 if grep -v -e '--session lab-x' "$FM_FAKE_DOCTOR_ARGV" >/dev/null; then
   fail "a readiness doctor run did not ask about session lab-x: $(cat "$FM_FAKE_DOCTOR_ARGV")"

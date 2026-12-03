@@ -445,7 +445,7 @@ new_remote_update_world() {
   local w
   w=$(new_world "$1")
   cp "$ROOT/.gitignore" "$w/seed/.gitignore"
-  cp "$ROOT/bin/fm-update.sh" "$ROOT/bin/fm-ff-lib.sh" "$w/seed/bin/"
+  cp "$ROOT/bin/fm-update.sh" "$ROOT/bin/fm-ff-lib.sh" "$ROOT/bin/fm-exec-home-dirs.py" "$w/seed/bin/"
   printf '#!/bin/bash\nexit 0\n' > "$w/seed/bin/fm-procevent-when.sh"
   chmod +x "$w/seed/bin/fm-procevent-when.sh"
   bump_origin "$w" updater
@@ -510,7 +510,10 @@ test_remote_update_refreshes_stale_code_root_before_execution_home() {
   assert_equals "$(cat "$w/exec/config/preferences")" "local settings" "the settings changed"
   [ -L "$w/exec/worktrees/task-name" ] || fail "the update removed a worktree link"
 
+  chmod 775 "$w/exec/state"
   out=$(run_remote_update "$w") || fail "$out"
+  assert_equals "$(perl -e 'printf "%o", (stat $ARGV[0])[2] & 07777' "$w/exec/state")" 700 \
+    "an already-current update left the state directory group-writable"
   assert_contains "$out" "execution home: already current" "the same command did not converge"
   pass "a routed update refreshes the stale origin before advancing its seeded home"
 }

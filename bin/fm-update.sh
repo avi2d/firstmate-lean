@@ -86,10 +86,11 @@ update_execution_home() {
   [ "$(git -C "$FM_HOME" rev-parse --verify "$home_ref")" = "$root_tip" ] \
     || die "code root changed during the update; rerun the same command"
   ff_target "$FM_HOME" "execution home" "$root_tip"
+  [ "$FF_STATUS" != skipped ] || return 1
+  python3 "$SCRIPT_DIR/fm-exec-home-dirs.py" "$FM_HOME" || return 1
   if ff_target_updated; then
     FM_ROOT_OVERRIDE="$FM_HOME" "$SCRIPT_DIR/fm-procevent-when.sh" rebind-all || true
   fi
-  [ "$FF_STATUS" != skipped ]
 }
 
 reconcile_redundant_root=no
