@@ -135,6 +135,7 @@ file_reads_reject_nonreports_and_writes() {
   allowed '' fm-remote-file.sh get data/task-1/report.md
   allowed '' fm-remote-file.sh get data/task-1/review/answer.md 262144
   allowed '' fm-remote-file.sh get data/task-1/nm-42-findings-final.txt 262144
+  refused 'arguments are not allowed' fm_on agents fm-remote-file.sh get data/task-1/board.html 1048576
   refused 'arguments are not allowed' fm_on agents fm-remote-file.sh get config/backlog-backend
   refused 'arguments are not allowed' fm_on agents fm-remote-file.sh get data/task-1/../other/report.md
   refused 'arguments are not allowed' fm_on agents fm-remote-file.sh put state/handoff/task-1.outbox.md
