@@ -541,6 +541,105 @@ test_remote_update_refuses_a_diverged_home_and_mismatched_origin() {
   pass "a routed update refuses unlanded commits and origins outside the selected route"
 }
 
+prepare_local_updates() {
+  local w=$1
+  cp "$ROOT/.gitignore" "$w/seed/.gitignore"
+  bump_origin "$w" seed
+  git -C "$w/main" pull -q --ff-only origin main
+  git clone -q "$w/origin.git" "$w/owner home"
+  git clone -q "$w/origin.git" "$w/unlisted"
+  mkdir -p "$w/main/state" "$w/owner home/state"
+  printf 'one %s\ntwo %s\n' "$w/owner home" "$w/owner home" > "$w/owners"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$w/fakebin/gh"
+  chmod +x "$w/fakebin/gh"
+}
+
+run_update_bootstrap() {
+  local w=$1
+  printf '%s\n' "$$" > "$w/main/state/.lock"
+  PATH="$w/fakebin:$PATH" FM_BOOTSTRAP_NETWORK=only FM_BOOTSTRAP_NETWORK_LOCK_PID=$$ \
+    FM_HOME="$w/main" FM_ROOT_OVERRIDE="$w/main" FM_PROJECT_OWNERS_FILE="$w/owners" \
+    "$ROOT/bin/fm-bootstrap.sh"
+}
+
+test_startup_updates_all_listed_homes_but_does_not_replace_local_work() {
+  local w out tip old pending diverged
+  w=$(new_world auto-startup)
+  prepare_local_updates "$w"
+  old=$(git -C "$w/main" rev-parse HEAD)
+  printf 'preserve this edit\n' >> "$w/owner home/AGENTS.md"
+  git clone -q "$w/origin.git" "$w/diverged"
+  git -C "$w/diverged" commit -q --allow-empty -m local
+  diverged=$(git -C "$w/diverged" rev-parse HEAD)
+  printf 'three %s\n' "$w/diverged" >> "$w/owners"
+  bump_origin "$w" instr
+  tip=$(git -C "$w/seed" rev-parse HEAD)
+  out=$(PATH="$w/fakebin:$PATH" FM_BOOTSTRAP_NETWORK=only FM_HOME="$w/main" FM_ROOT_OVERRIDE="$w/main" \
+    FM_PROJECT_OWNERS_FILE="$w/owners" "$ROOT/bin/fm-bootstrap.sh") || fail "$out"
+  assert_equals "$old" "$(git -C "$w/main" rev-parse HEAD)" "unlocked bootstrap moved the checkout"
+  out=$(run_update_bootstrap "$w") || fail "$out"
+  assert_equals "$tip" "$(git -C "$w/main" rev-parse HEAD)" "startup did not update its own checkout"
+  assert_equals "$old" "$(git -C "$w/owner home" rev-parse HEAD)" "startup moved a dirty owner checkout"
+  assert_equals "$old" "$(git -C "$w/unlisted" rev-parse HEAD)" "startup moved an unlisted clone"
+  assert_equals "$diverged" "$(git -C "$w/diverged" rev-parse HEAD)" "startup moved a diverged checkout"
+  pending=$(FM_HOME="$w/diverged" "$ROOT/bin/fm-inbox.sh" list)
+  assert_contains "$pending" "skipped: diverged from origin/main" "the diverged home received no refusal"
+  assert_grep 'preserve this edit' "$w/owner home/AGENTS.md" "startup lost local instructions"
+  pending=$(FM_HOME="$w/owner home" "$ROOT/bin/fm-inbox.sh" list)
+  assert_contains "$pending" "skipped: dirty working tree" "the affected supervisor received no refusal"
+  pending=$(FM_HOME="$w/main" "$ROOT/bin/fm-inbox.sh" list)
+  assert_not_contains "$pending" "skipped: dirty working tree" "the refusal went to the wrong home"
+  git -C "$w/owner home" restore AGENTS.md
+  run_update_bootstrap "$w" >/dev/null || fail "the next update sweep failed"
+  assert_equals "$tip" "$(git -C "$w/owner home" rev-parse HEAD)" "startup never caught up the listed owner"
+  pass "the startup sweep advances registered clean checkouts and leaves local work alone"
+}
+
+test_idle_heartbeat_updates_a_home_without_a_supervisor_turn() {
+  local w tip pid i=0
+  w=$(new_world auto-heartbeat)
+  prepare_local_updates "$w"
+  fm_test_track_watcher_state "$w/main/state"
+  cp "$w/fakebin/gh" "$w/fakebin/herdr"
+  bump_origin "$w" readme
+  tip=$(git -C "$w/seed" rev-parse HEAD)
+  PATH="$w/fakebin:$PATH" FM_HOME="$w/main" FM_ROOT_OVERRIDE="$w/main" FM_STATE_OVERRIDE="$w/main/state" \
+    FM_PROJECT_OWNERS_FILE="$w/owners" FM_BACKEND=herdr FM_POLL=1 FM_CHECK_INTERVAL=999999 \
+    FM_HEARTBEAT=1 FM_HEARTBEAT_MAX=1 "$ROOT/bin/fm-watch.sh" > "$w/heartbeat.out" 2>&1 &
+  pid=$!
+  while [ "$i" -lt 200 ]; do
+    if [ -s "$w/main/state/.heartbeat-streak" ] \
+      && [ "$(git -C "$w/owner home" rev-parse HEAD)" = "$tip" ] \
+      && [ "$(git -C "$w/main" rev-parse HEAD)" = "$tip" ]; then
+      break
+    fi
+    kill -0 "$pid" 2>/dev/null || fail "watcher exited: $(cat "$w/heartbeat.out")"
+    sleep 0.1
+    i=$((i + 1))
+  done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  assert_equals "$tip" "$(git -C "$w/main" rev-parse HEAD)" "idle heartbeat left its own checkout behind"
+  assert_equals "$tip" "$(git -C "$w/owner home" rev-parse HEAD)" "idle heartbeat left the owning home behind"
+  [ -s "$w/main/state/.heartbeat-streak" ] || fail "the test did not observe an idle heartbeat"
+  pass "the absorbed heartbeat still updates both home checkouts"
+}
+
+test_automatic_update_visits_registered_execution_routes() {
+  local w out tip
+  w=$(new_remote_update_world route-auto)
+  bump_origin "$w" instr
+  tip=$(git -C "$w/seed" rev-parse HEAD)
+  out=$(FM_HOME="$w/home" FM_ROOT_OVERRIDE="$ROOT" FM_PROJECT_OWNERS_FILE="$w/owners" \
+    FM_SSH_BIN="$w/fakebin/ssh" "$ROOT/bin/fm-auto-update.sh") || fail "$out"
+  assert_equals "$tip" "$(git -C "$w/main" rev-parse HEAD)" "the sweep left the code root behind"
+  assert_equals "$tip" "$(git -C "$w/exec" rev-parse HEAD)" "the sweep left the seeded execution home behind"
+  pass "the automatic sweep refreshes the registered remote root and execution checkout"
+}
+
+test_startup_updates_all_listed_homes_but_does_not_replace_local_work
+test_idle_heartbeat_updates_a_home_without_a_supervisor_turn
+test_automatic_update_visits_registered_execution_routes
 test_updates_main_by_single_parent_fast_forward
 test_reread_gate_is_instruction_only
 test_bin_only_advance_rereads

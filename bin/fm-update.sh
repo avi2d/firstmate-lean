@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: fm-update.sh [--reconcile-redundant-root] | --remote <route-id> | --help
+# Usage: fm-update.sh [--automatic | --reconcile-redundant-root] | --remote <route-id> | --help
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,7 +10,8 @@ FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 
 usage() {
   cat >&2 <<'EOF'
-usage: fm-update.sh [--reconcile-redundant-root] | --remote <route-id> | --help
+usage: fm-update.sh [--automatic | --reconcile-redundant-root] | --remote <route-id> | --help
+  --automatic                  local fast-forward only; a refusal exits 1
   --remote <route-id>          fast-forward the route's code root from origin,
                               then fast-forward the seeded execution home
                               from that root; leave this checkout alone
@@ -94,6 +95,7 @@ update_execution_home() {
 }
 
 reconcile_redundant_root=no
+automatic=no
 case "${1:-}" in
   --help|-h) usage; exit 0 ;;
   --remote)
@@ -106,6 +108,7 @@ case "${1:-}" in
     update_execution_home "$2"
     exit 0
     ;;
+  --automatic) automatic=yes; shift ;;
   --reconcile-redundant-root) reconcile_redundant_root=yes; shift ;;
 esac
 [ $# -eq 0 ] || { usage; exit 1; }
@@ -117,11 +120,16 @@ if [ "${FM_REMOTE_JOB_ACTIVE:-}" = 1 ]; then
   exit 0
 fi
 
-"$SCRIPT_DIR/fm-guard.sh" || true
+before=
+if [ "$automatic" = yes ]; then
+  before=$(git -C "$FM_ROOT" rev-parse --verify HEAD) || exit 1
+else
+  "$SCRIPT_DIR/fm-guard.sh" || true
+fi
 
 # --- self-update source ----------------------------------------------------
 
-SELF_UPDATE_SOURCE_FILE="$FM_HOME/config/self-update-source"
+SELF_UPDATE_SOURCE_FILE="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}/self-update-source"
 SELF_UPDATE_REMOTE=""
 SELF_UPDATE_BRANCH=""
 
@@ -198,4 +206,10 @@ if ff_target_instructions_changed; then
   echo "reread-firstmate: yes"
 else
   echo "reread-firstmate: no"
+fi
+if [ "$automatic" = yes ]; then
+  [ "$FF_STATUS" != skipped ] || exit 1
+  if ff_target_updated && ! git -C "$FM_ROOT" diff --quiet "$before" HEAD -- .pi/extensions .agents/skills runtime; then
+    echo "restart-firstmate: yes"
+  fi
 fi
