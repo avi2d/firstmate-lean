@@ -41,7 +41,7 @@ Coordinate any workflow rollback with its required-check names so a retired chec
   `.agents/skills/` holds agent-loaded skills that assume a live firstmate home and carry `metadata.internal: true` so installers such as [skills.sh](https://skills.sh) hide them from discovery; `skills/` holds standalone, installer-facing public skills with no firstmate dependency (see the README's "Two-tier skill layout").
   Everything personal to one user's fleet (`.env`, `data/`, `state/`, `config/`, `projects/`, `.no-mistakes/`) is gitignored; never commit it.
   The root `.tasks.toml` is tracked `tasks-axi` config for `data/backlog.md`; compatible `tasks-axi` is the default backend for routine backlog mutations, with the compatibility definition owned by [`docs/configuration.md`](docs/configuration.md) ("Backlog backend").
-  A local `config/backlog-backend=manual` opt-out forces firstmate's routine backlog updates to hand-editing and stays gitignored; validated secondmate handoffs still delegate through `tasks-axi mv`.
+  A local `config/backlog-backend=manual` opt-out forces firstmate's routine backlog updates to hand-editing and stays gitignored.
   A local `config/backend` file stays gitignored; [runtime backend configuration](docs/configuration.md#runtime-backend-configbackend--fm_backend) owns supported values, selection, and limits.
   It does not make `data/` tracked.
 - Shell helpers in `bin/` are plain bash.
@@ -117,7 +117,7 @@ Those sleeps look like recoverable overhead - the watch-triage suite (`fm-watch-
 Sampling less often does not remove that wait, it only delays detection: raising the interval to 0.5s and charging each sample proportionally measured the unsplit suite at 435s and 440s against 390s and 393s for the unchanged script, back to back on 2026-09-03, because each of its ~40 poll-cycle waits and ~73 process-exit waits paid up to half a second more.
 Some of those loops are also catching a transient rather than waiting for a settled condition, so a coarser sample can step over the state they assert on.
 Discover tests by listing `tests/*.test.sh`: each is a self-contained bash script named `<subject>.test.sh`, and its header comment describes what it covers, so pass one to `bin/fm-test-run.sh` to focus on a subject with canonical timing output.
-Shared test helpers live in `tests/lib.sh`, `tests/fixtures.sh`, `tests/wake-helpers.sh`, `tests/secondmate-helpers.sh`, `tests/watch-triage-helpers.sh`, `tests/fm-captain-hold-helpers.sh`, and `tests/git-config-helpers.sh`.
+Shared test helpers live in `tests/lib.sh`, `tests/fixtures.sh`, `tests/wake-helpers.sh`, `tests/watch-triage-helpers.sh`, `tests/fm-captain-hold-helpers.sh`, and `tests/git-config-helpers.sh`.
 `tests/lib.sh` holds reporters, temp roots, and git fixtures.
 `tests/fixtures.sh` holds fake toolchain and spawn-world builders.
 `tests/watch-triage-helpers.sh` holds shared fixtures for the split watch-triage suites.

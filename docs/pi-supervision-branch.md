@@ -41,7 +41,6 @@ Some wakes stay on main:
 
 - Ordinary main-only rows remain on main even when eligible task-local rows share their queue.
 - A decision-owned stale trigger, or a decision-owned signal trigger for a single-task log, keeps its entire coalesced trigger batch on main.
-- A second-mate signal trigger never forces main by itself: the branch claims its routine spans while the excluded decision rows stay queued for main.
 - An unresolvable row makes the scan unsafe and returns the whole wake to main.
 - Every watcher-failure alarm also stays on main.
 
@@ -102,16 +101,8 @@ A decision-owned event surfaced by `bin/fm-watch.sh`'s signal path gets the same
 
 - A newly surfaced `needs-decision`.
 - A `captain-held` declaration surfaced through the no-verb fallback.
-- A pending-reply second-mate escalation.
 
-`scopeForUnreadWake` excludes every marked row from what the branch may claim, as well as second-mate signals classified by the span rule below.
-
-A secondary worker's status log is one shared channel carrying many independently keyed decisions, so its signal row is judged by the lines presented since the last drain rather than by the whole log.
-The row is excluded when one of those lines is a decision, blocked, or captain-held line, resolves a decision open just before it, or declares, in the status parser's key positions, the key of a decision still open in that log.
-A resolution that closes nothing, key-less beside only keyed decisions or keyed for a key never open, stays routine.
-A key-less line otherwise falls back to its verb; an unrelated open decision alone leaves a routine span eligible, while a mixed span goes wholly to main.
-The status-presentation cursor bounds that span, and a missing or unmatched cursor falls back to the whole log.
-Single-task worker signals keep their existing Pi payload and attended-host whole-log rules, except that the TypeScript decision fold now ignores bare transition words without a colon or complete key token, matching `bin/fm-classify-lib.sh` on both worker and second-mate logs.
+`scopeForUnreadWake` excludes every marked row from what the branch may claim.
 
 For a stale row, `scopeForUnreadWake` folds the mapped task's status log.
 It excludes the row when any `needs-decision` remains open or the current meaningful declaration is `captain-held`.
@@ -243,7 +234,7 @@ The guards are wired into these scripts:
 | Scripts | Guard behavior |
 | --- | --- |
 | `fm-send.sh`, `fm-control.sh`, and `fm-teardown.sh` | Overlap, lease-checked, with claim serialization retained through the mutation. |
-| `fm-pr-merge.sh`, `fm-merge-local.sh`, `fm-spawn.sh`, `fm-send.sh --resolve-key` for a decision key, and `fm-teardown.sh` for a secondary worker | Main-owned; branch refused. |
+| `fm-pr-merge.sh`, `fm-merge-local.sh`, `fm-spawn.sh`, `fm-send.sh --resolve-key` for a decision key | Main-owned; branch refused. |
 
 A relaunch through `fm-control` stays branch-legal recovery.
 
@@ -561,11 +552,10 @@ The generated prompt includes the [scout-completion](../.agents/skills/scout-com
 - Post-construction provider-error and no-report fallback, the consecutive-error latch, cooldown probe, exponential backoff, report-plus-settlement recovery, and report-before-error re-latch.
 - Cache key, and model and effort selection.
 - In `test_branch_dispatch_classifies_main_only_rows_and_writes_the_eligible_snapshot`: decision-owned signal and stale rows' exclusion from `eligibleSeqs`, their presence in `needsDecisionKeys`, task alias resolution, reserved-key configuration, status-log race and symlink refusal, non-vetoing behavior for unrelated eligible rows, and decision-only queues reading as ordinary main-only absence.
-- In `test_branch_dispatch_routes_secondmate_signal_by_new_span`: second-mate signal routing by new span on the Pi and attended-host paths, including an unrelated open hold, mixed, same-key, stamped-key, key-less blocked, and resolution spans, the whole-log fallback, stale-row isolation, and worker routing.
 
 `tests/fm-branch-supervision.test.sh` covers:
 
-- Prompt stability, including the landed-work cleanup instruction and the second-mate relay, signal-span, and stale-liveness rules.
+- Prompt stability, including the landed-work cleanup instruction.
 - The emitted completed-scout cleanup instructions and verbatim completion policies, including incomplete-work boundaries and refusal reporting; these assertions verify prompt delivery, not a model's adherence.
 - Store append-only behavior, the user cursor barrier, processed-marker sequence bounds and absent-marker safety, and captain-only recorded ages.
 - Leases, guards, and non-branch-home invariance.
@@ -583,9 +573,8 @@ The generated prompt includes the [scout-completion](../.agents/skills/scout-com
 
 Other tests remain where they were:
 
-- The branch-offer, heartbeat-offer, heartbeat-not-ridden-by-main-only-rows, main-only-check-class, captain-held-stale-stays-on-main, mixed-signal-routing, second-mate-routine-span, and second-mate-batch-split tests remain in `tests/fm-pi-watch-extension.test.sh`.
+- The branch-offer, heartbeat-offer, heartbeat-not-ridden-by-main-only-rows, main-only-check-class, captain-held-stale-stays-on-main, mixed-signal-routing tests remain in `tests/fm-pi-watch-extension.test.sh`.
   The last two routing classes exercise `offerWakeToBranch`'s trigger-key cross-reference end to end.
-  The second-mate routine-span and batch-split classes pin the per-mate exemption.
   Routine spans stay claimable beside unread decision rows while decision spans stay excluded and queued.
 - The recovery test remains in `tests/fm-session-start.test.sh`.
 - The per-actor consume regression remains in `tests/fm-wake-queue.test.sh`.
@@ -599,7 +588,7 @@ Other tests remain where they were:
 
 `tests/fm-watch-triage.test.sh` covers `bin/fm-watch.sh`'s side of the contract end to end:
 
-- Needs-decision, no-verb captain-held, and pending-reply second-mate escalation signal rows are marked `needs-decision:`.
+- Needs-decision and no-verb captain-held signal rows are marked `needs-decision:`.
 - A needs-decision whose key transition was rejected by the reserved-key vocabulary (`fm-classify-lib.sh`'s `reconciliation-required:` wrapper) is still marked.
 - Ordinary blocked or captain-relevant signals stay unmarked.
 

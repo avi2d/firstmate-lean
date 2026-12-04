@@ -5,8 +5,7 @@ Status: accepted.
 
 ## Context
 
-bin/fm-send.sh is the data plane: conversational text for the agent to read, always routing-marked for a secondmate target so the reply returns through the status path.
-That marking is right for a message and wrong for a lifecycle command, because a marked `/quit` arrives as chat the agent reasons about instead of executing.
+bin/fm-send.sh delivers conversational text rather than lifecycle commands.
 
 `resume` is not deterministic across the verified adapters, and docs/agent-control.md owns the per-adapter resume facts.
 

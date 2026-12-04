@@ -5,11 +5,8 @@ The 2026-09-05 lint-cost audit measured the seven roots from the missed-reply in
 ```text
 bin/fm-brief.sh
 bin/fm-parent-channel-lib.sh
-bin/fm-pending-reply-lib.sh
-bin/fm-secondmate-report.sh
 tests/fm-brief.test.sh
 tests/fm-classify-corr-token.test.sh
-tests/fm-pending-reply.test.sh
 ```
 
 Three of those roots no longer exist on main, so the measurement and its reproduction hold only at that commit.
@@ -35,11 +32,8 @@ set -eu
 roots=(
   bin/fm-brief.sh
   bin/fm-parent-channel-lib.sh
-  bin/fm-pending-reply-lib.sh
-  bin/fm-secondmate-report.sh
   tests/fm-brief.test.sh
   tests/fm-classify-corr-token.test.sh
-  tests/fm-pending-reply.test.sh
 )
 rm -rf .lint-option-a-measurement
 mkdir .lint-option-a-measurement

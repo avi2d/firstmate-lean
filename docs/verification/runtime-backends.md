@@ -28,22 +28,9 @@ Pi SDK 1.6.0 worker: nested denied merge refused; allowed control reached Bash
 ## Pi project trust
 
 [`fm-spawn.sh --help`](../../bin/fm-spawn.sh) owns the project-trust approval contract and compatibility fallback.
-The historical run below isolated Pi project trust across seeded homes and ordinary task copies.
-Portable launch-command coverage separately verifies that spawn selects the flag for the intended launches.
-
-Verified 2026-10-02 on Pi 0.82.0 with a disposable `PI_CODING_AGENT_DIR` and `HOME`.
-The live script has since been removed.
-
-```
-# live pi version: 0.82.0
-ok - fresh seeded Pi secondmate-shaped home stalls on Trust project folder? without --approve
-ok - seeded home with --approve starts past the trust dialog without rewriting trust.json
-ok - unseeded path without --approve still prompts on Trust project folder?
-# all fm-pi-seeded-home-trust-live-e2e checks passed (3)
-```
 
 Portable launch-command coverage lives in `tests/fm-spawn-dispatch-profile.test.sh`.
-The covering tests are `test_pi_seeded_secondmate_preapproves_project_trust`, `test_pi_worker_launch_preapproves_project_trust`, and `test_pi_approve_probe_omits_unsupported_flag`.
+The covering tests are `test_pi_worker_launch_preapproves_project_trust` and `test_pi_approve_probe_omits_unsupported_flag`.
 
 ## Launch-prompt backstop signatures
 
@@ -370,8 +357,6 @@ ok - real herdr E2E: the duplicate-labeled sibling workspace is left entirely un
 ok - real herdr E2E: with a duplicated home label, a projected worker still hangs off the launcher's exact workspace and the sibling stays untouched
 ok - real herdr E2E: an ambiguous home label with no launcher identity refuses before any worker endpoint exists
 ok - real herdr E2E: a launcher pane that no longer exists refuses before any worker endpoint exists
-ok - real herdr E2E: a secondmate launching its own worker gets the same exact-workspace guarantee, and its same-labeled sibling is untouched
-ok - real herdr E2E: a --secondmate launch still stands up that secondmate's own workspace instead of inheriting the launcher's
 ok - real herdr E2E: teardown closes only the worker's own pane and leaves the launcher, its workspace, and the same-labeled sibling intact
 ```
 
@@ -379,10 +364,6 @@ That suite's headline case runs `bin/fm-spawn.sh` inside a real Herdr pane, so t
 Cross-session and contradictory bindings are covered deterministically in `tests/fm-backend-herdr.test.sh`, which can script a second server's socket without provisioning one.
 
 ### Per-home and presentation topology
-
-The per-home lab driver for this run is no longer shipped.
-
-Observed guarantee: the primary and secondmate used distinct home workspaces, a child launched by the secondmate stayed in that secondmate workspace, list-live remained home-scoped, and exact cleanup did not affect sibling homes.
 
 The complete projection suite ran on 2026-07-21 against Herdr 0.7.4 protocol 16:
 
@@ -394,10 +375,7 @@ HERDR_LAB_HELPER=bin/fm-herdr-lab.sh \
 Observed guarantees included:
 
 ```text
-ok - real Herdr lab: primary and two secondmate homes each own a top-level contiguous child block
 ok - real Herdr lab: concurrent primary/A/B spawns stay session-locked with zero focus drift
-ok - real Herdr lab: session lock contention from a secondmate home falls back flat with no journal
-ok - real Herdr lab: legacy projection labels and flat secondmate tabs are left unmigrated
 ok - real Herdr lab: multi-home exact-pane teardowns restore captain focus without workspace close authority
 ok - real Herdr lab validation completed on Herdr 0.7.4 with the default-session tripwire intact
 ```
@@ -415,7 +393,6 @@ Observed restart-reclaim guarantees:
 
 ```text
 ok - real Herdr lab: Hi Bit and Wheelhouse-style same-identity restarts reclaim one nested space with exact focus and idempotence
-ok - real Herdr lab: secondmate restart binding and reclaim stay isolated to the exact child home and parent
 ok - real Herdr lab: concurrent cross-home recoveries replace exact husks under one session lock with no focus drift
 ok - real Herdr lab: missing, renamed, and duplicate tokens trigger zero destructive or adoptive calls, and live duplicate risk refuses launch
 ok - real Herdr lab validation completed on Herdr 0.7.5 with the default-session tripwire intact
@@ -433,7 +410,6 @@ Observed default and opt-out guarantees:
 ```text
 ok - real Herdr lab: an opted-out spawn retains the Stage 1 Herdr command sequence with zero ordering calls
 ok - real Herdr lab: a home that configured nothing is projected by default
-ok - real Herdr lab: the primary presentation setting inherits into real secondmate homes
 ok - real Herdr lab validation completed on Herdr 0.8.0 with the default-session tripwire intact
 ```
 
@@ -441,7 +417,7 @@ The projected spawn in that run used the historical empty opt-in file, so a home
 One concurrent cross-home recovery case refused under contention on a loaded machine and passed on an immediate rerun; recovery-path presentation lock contention remains a deliberate hard refusal by default rather than a flat fallback, which default-on makes reachable from any Herdr home.
 Callers that need concurrent recoveries to serialize can pass `fm-spawn.sh --herdr-resume-lock-wait`.
 The flag applies to a fresh ship or scout spawn, and the multi-task path forwards it to each per-pair spawn.
-It has no effect on `--relaunch` and `--secondmate`, because those paths take no exact-resume presentation-order lock.
+It has no effect on `--relaunch`, because that path takes no exact-resume presentation-order lock.
 That run measured the default-on projection on Herdr 0.8.0 only, while the focus-flash regression below was last run on 0.7.5 before the flip, so neither run covered a defective release under default-on projection; the version floor and the focus-flash suite's Part C close that gap.
 
 The restored-shell session-start cleanup ran on 2026-07-24 against Herdr 0.7.5 protocol 17:
@@ -598,16 +574,6 @@ tests/fm-backend-herdr.test.sh
 Observed guarantees: a contended presentation lock refused the teardown before the isolated copy was returned, with the task branch, every durable record, and the endpoint intact and no pane close attempted; the retry after the contention cleared returned the copy, closed the pane under the lock, and removed the records; an unknown structured-presence result after an attempted projected close retained the journal and every record with a nonzero exit; and every presence-gate mode accepted only a structured not-found as gone.
 
 The same fixtures verified three further boundaries on 2026-07-29: missing or malformed endpoint identity and an unparseable pane presence refused record removal with everything retained; the SIGKILL escalation re-read the exact pane's process information and refused to signal when a different shell pid owned the pane, falling back to the plain close with the original process untouched; and a reposition whose removal then failed on every path restored the exact original workspace order through a second verified move and reported the close as failed.
-
-The teardown fixture was re-run on 2026-07-31 after extending the same fail-closed boundary through forced secondmate cleanup, including recursive cleanup of a nested secondmate whose Herdr grandchild close remains unconfirmed.
-
-Observed output:
-
-```text
-ok - forced secondmate teardown preflights every Herdr child before cleanup mutation
-ok - forced secondmate teardown retains Herdr child identity until exact pane disappearance
-ok - forced teardown retains a nested secondmate home and its grandchild's Herdr identity when the grandchild close is unconfirmed
-```
 
 ### Composer and operational input
 
@@ -893,7 +859,7 @@ ok - real herdr 0.9.3 + pi 1.0.3: a launched worker in its worktree is not flagg
 ok - real herdr 0.9.3 + pi 1.0.3: a worker resumed by a server restart reads as an unsafe blocked worker
 ```
 
-`tests/fm-backend-herdr.test.sh` pins the verdict over real processes with canned `process-info` bodies, and `tests/fm-crew-state.test.sh` pins the blocked state, the task-marker read through a `/proc` fixture, and the secondmate exemption.
+`tests/fm-backend-herdr.test.sh` pins the verdict over real processes with canned `process-info` bodies, and `tests/fm-crew-state.test.sh` pins the blocked state and the task-marker read through a `/proc` fixture.
 
 ### Fullscreen Pi scrollbar and the stale hash
 
@@ -988,15 +954,15 @@ ok - real herdr 0.9.5 + pi 1.5.1: bounded captures, fm-peek, fm-crew-state, and 
 ok - real herdr 0.9.5 + pi 1.5.1: fm-peek --scrollback reads above the viewport
 ```
 
-### Fullscreen Pi workers and second mates
+### Fullscreen Pi workers
 
-Pi workers and second mates launch in Pi's default fullscreen TUI ([`fm-spawn.sh --help`](../../bin/fm-spawn.sh) owns the launch).
+Pi workers launch in Pi's default fullscreen TUI ([`fm-spawn.sh --help`](../../bin/fm-spawn.sh) owns the launch).
 Measured 2026-10-05 on Darwin arm64 against Herdr 0.9.3 and Pi 1.0.2, in an isolated `fm-lab-` session with a lab home.
-A fullscreen scout and a fullscreen seeded second mate, each spawned by `bin/fm-spawn.sh`, ran beside a control of the same kind launched with `--tui-mode regular`, with turns from a scripted faux provider extension so no model token was spent.
-Every check below gave the same answer in both modes, for the scout and for the second mate:
+A fullscreen scout spawned by `bin/fm-spawn.sh` ran beside a scout launched with `--tui-mode regular`, with turns from a scripted provider extension.
+Every check below gave the same answer in both modes:
 
 - `bin/fm-crew-state.sh` while idle, mid-turn, after a finished turn, and after exit.
-- Busy classification while idle, mid-turn, and stalled mid-turn, from the Pi extension for the scout and from Herdr's native state for the second mate.
+- Busy classification while idle, mid-turn, and stalled mid-turn, from the Pi extension.
 - Composer state while empty, while holding typed text, after clearing, and after relaunch.
 - A `bin/fm-send.sh` steer read and moved to `handled/` when sent mid-turn, when idle, and after relaunch, and the doorbell skipped over a typed draft without touching it.
 - `bin/fm-control.sh` interrupt (`cancel=unconfirmed` in both), relaunch, and exit.

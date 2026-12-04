@@ -33,7 +33,6 @@ A null mergeable reads as neither clean nor conflicting and never clears a repor
 The rollup judges each check name by its newest run because the forge keeps a cancelled run beside the passing rerun that replaced it.
 Ownership outlives the worker through enrollment, so the open pull request on a live task copy current branch stays owned.
 Retirement ends ownership even while the copy stays on that branch.
-A secondmate copy is never looked up because its pull request belongs to the secondmate home.
 Another home pull request is dropped without a forge read or a wake.
 When no reported check is required, any failing reported check counts, matching the unprotected stacked base rule.
 Branch discovery and owned pull request reads fan out in one concurrent wave with no rotating backlog.

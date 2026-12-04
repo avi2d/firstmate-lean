@@ -12,7 +12,7 @@ The fleet already runs one daily job, the session reset, as a registered watcher
 
 Schedule the review as a second registered watcher check with its own time and zone, separate from the session reset.
 The check compares the current instant in the configured IANA zone, so a host clock in another zone still fires at the configured local time.
-The main home collects every second mate, remote ones through the tracked remote command path, and renders one board.
+The review reads the current home's records and renders one board.
 
 ## Consequences
 
