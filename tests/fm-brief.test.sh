@@ -170,11 +170,22 @@ exit 0;
 PERL
 }
 
-test_help_includes_entire_header() {
+test_help_reports_overwrite_refusal() {
   local help
   help=$("$ROOT/bin/fm-brief.sh" --help)
-  assert_contains "$help" "Refuses to overwrite an existing brief." "fm-brief.sh --help omitted its header terminator"
-  pass "fm-brief.sh: --help renders the complete header"
+  assert_contains "$help" "Refuses to overwrite an existing brief." "fm-brief.sh --help omitted the overwrite policy"
+  pass "fm-brief.sh: --help reports that it refuses to overwrite a brief"
+}
+
+test_unknown_option_cannot_become_repo_name() {
+  local home="$TMP_ROOT/unknown-option" err
+  mkdir -p "$home/data"
+  if err=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" unknown-option --unknown-option --mode direct-PR 2>&1); then
+    fail "fm-brief.sh accepted an unknown flag as the repository name"
+  fi
+  assert_contains "$err" "unknown option '--unknown-option'" "fm-brief.sh did not name the invalid option"
+  [ ! -e "$home/data/unknown-option" ] || fail "fm-brief.sh wrote a brief for an invalid command"
+  pass "fm-brief.sh: an unknown option cannot become the repository name"
 }
 
 # Registry with one project per delivery mode. fm-brief.sh no longer reads it -
@@ -1912,7 +1923,8 @@ test_remote_brief_marks_task_for_host_scaffold
 test_simulator_guidance_does_not_leak_to_linux_or_drop_from_mac
 test_script_parses
 test_no_heredoc_in_command_substitution
-test_help_includes_entire_header
+test_help_reports_overwrite_refusal
+test_unknown_option_cannot_become_repo_name
 test_ship_modes_generate_clean_briefs
 test_forge_selection_renders_correct_cli
 test_forge_external_renders_the_review_rail
