@@ -38,10 +38,10 @@ jobs:
   test-scope:
     name: Select test scope
     runs-on: ubuntu-24.04
-    # Fast tier: one shell comparison.
     timeout-minutes: 5
     outputs:
       scope: ${{ steps.ref.outputs.scope }}
+      runtime_changed: ${{ steps.runtime.outputs.changed }}
     steps:
       - name: Select the scope of this run
         id: ref
@@ -60,6 +60,22 @@ jobs:
               exit 1
               ;;
           esac
+      - uses: actions/checkout@v7
+        if: steps.ref.outputs.scope == 'changed'
+        with:
+          fetch-depth: 0
+      - name: Detect runtime changes
+        id: runtime
+        if: steps.ref.outputs.scope == 'changed'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          changed=$(git diff --name-only "$BASE...$HEAD" -- runtime/ package.json bun.lock tsconfig.json)
+          if [ -n "$changed" ]; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
 
   lint:
     name: Lint ${{ matrix.shard }}
@@ -151,7 +167,7 @@ jobs:
     name: Effect runtime
     runs-on: ubuntu-24.04
     needs: test-scope
-    if: ${{ needs.test-scope.outputs.scope == 'full' }}
+    if: ${{ needs.test-scope.outputs.scope == 'full' || needs.test-scope.outputs.runtime_changed == 'true' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -161,9 +177,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test runtime
       - run: bun run build
+        if: needs.test-scope.outputs.scope == 'full'
       - name: Compare the built command with its source
+        if: needs.test-scope.outputs.scope == 'full'
         run: bin/fm-effect-shadow.sh runtime/cli.ts bin/fm-effect-run.sh --help
       - name: Run the share guard through its shell command
+        if: needs.test-scope.outputs.scope == 'full'
         run: |
           bin/fm-test-run.sh tests/fm-share-guard-pretool-check.test.sh \
             --fail-on-gate-skip 'policy runtime unavailable' \

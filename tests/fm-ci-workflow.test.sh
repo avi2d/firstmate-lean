@@ -145,11 +145,12 @@ context = {
   "github.event_name" => ARGV[1],
   "vars.FM_CI_SKIP_MACOS" => ARGV[2],
   "needs.test-scope.outputs.scope" => ARGV[3],
+  "needs.test-scope.outputs.runtime_changed" => ARGV[4],
 }
 YAML.load_file(ARGV[0]).fetch("jobs").each do |name, job|
   puts name if Expression.condition(job["if"], context)
 end
-' "$CI_WORKFLOW" "$1" "$2" "$3"
+' "$CI_WORKFLOW" "$1" "$2" "$3" "${4:-}"
 }
 
 # Print true or false: whether one job's job-level `if` resolves true under one
@@ -161,6 +162,7 @@ context = {
   "github.event_name" => ARGV[2],
   "vars.FM_CI_SKIP_MACOS" => ARGV[3],
   "needs.test-scope.outputs.scope" => ARGV[4],
+  "needs.test-scope.outputs.runtime_changed" => "",
   "needs.status" => ARGV[5],
 }
 puts Expression.condition(YAML.load_file(ARGV[0]).fetch("jobs").fetch(ARGV[1])["if"], context)
@@ -251,6 +253,14 @@ test_each_scope_runs_exactly_its_jobs() {
     [ "$actual" = "$want" ] || fail "$event ($scope scope) must run exactly these jobs"$'\n'"ran: $(printf '%s' "$actual" | tr '\n' ' ')"$'\n'"wanted: $(printf '%s' "$want" | tr '\n' ' ')"
   done
   pass "each scope runs exactly its jobs: the full suite on a scheduled or manual run, the checks on a push to main, and the changed shards on a pull request"
+}
+
+test_runtime_changes_do_not_skip_bun_tests_on_pull_requests() {
+  local actual expected
+  expected=$(printf '%s\n' ci-summary effect-runtime lint tests-changed test-scope | LC_ALL=C sort)
+  actual=$(jobs_running_under pull_request '' changed true | LC_ALL=C sort) || fail "could not resolve the job conditions"
+  [ "$actual" = "$expected" ] || fail "a runtime change must add only the Effect runtime job, got: $actual"
+  pass "runtime changes add the Effect runtime job to pull request checks"
 }
 
 test_no_job_starts_before_test_scope_has_passed() {
@@ -596,6 +606,7 @@ test_scan_version_pin_matches_the_documented_local_command() {
 test_ci_matrices_match_executable_partitions
 test_triggers_omit_pushes_to_branches_other_than_main
 test_each_scope_runs_exactly_its_jobs
+test_runtime_changes_do_not_skip_bun_tests_on_pull_requests
 test_no_job_starts_before_test_scope_has_passed
 test_scope_step_selects_the_scope_of_each_run
 test_scope_step_fails_a_dispatch_on_a_branch_instead_of_testing_it

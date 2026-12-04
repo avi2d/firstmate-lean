@@ -1426,10 +1426,8 @@ families_for_unmapped_bin() {
 families_for_changed_path() {
   local path=$1 fixture_ref capture_ref
   case "$path" in
-    bin/fm-remote*)
+    runtime/*|package.json|bun.lock|tsconfig.json)
       ;;
-  esac
-  case "$path" in
     tests/fm-backend-herdr-eventwait.test.py)
       printf '%s\n' real-herdr-gated
       printf '%s\n' backend-dispatch
