@@ -97,7 +97,7 @@ test_captain_override_ignores_event_time() {
   for line in "done [build=preview]: literal [at=1700000000]" \
     "done [at=1700000000] [build=preview]: literal [at=1700000000]" \
     "done [build=preview] [at=1700000000]: literal [at=1700000000]"; do
-    FM_CAPTAIN_RE="^done \\[corr=$CORR\\]: literal \\[at=1700000000\\]$" status_is_captain_relevant "$line" || fail "normalization changed other metadata or note: $line"
+    FM_CAPTAIN_RE='^done \[build=preview\]: literal \[at=1700000000\]$' status_is_captain_relevant "$line" || fail "normalization changed other metadata or note: $line"
   done
   pass "captain regex overrides preserve timed and legacy relevance and event bytes"
 }
