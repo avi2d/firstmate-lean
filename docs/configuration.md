@@ -1492,7 +1492,9 @@ A tier orders dispatch only, and dependencies, holds, time gates, and [project c
 
 ## Project ownership
 
-When one machine runs more than one Firstmate home, the ownership record says which home owns each project.
+Each Firstmate home has its own projects and backlog.
+When one machine runs more than one home, the ownership record says which home owns each project.
+A home does not file or start new work for a project owned by another home.
 The record lives outside every home, so all homes on the machine read the same file:
 `$XDG_CONFIG_HOME/firstmate/project-owners`, which is `~/.config/firstmate/project-owners` when `XDG_CONFIG_HOME` is unset.
 `FM_PROJECT_OWNERS_FILE` names a different file, for tests and lab homes.
@@ -1521,9 +1523,19 @@ The session-start digest lists the other homes and the projects each owns, and r
 
 To hand work to the owning home, run `bin/fm-handoff.sh <project> "<title>" --body-file <file>`.
 It saves the proposal as a note in the owning home's inbox with `bin/fm-inbox.sh`, and never writes that home's backlog.
-The owning home files the proposal into its own backlog when it handles the note.
+In the owning home, read the proposal with `bin/fm-inbox.sh drain` and file its title and body with `bin/fm-tasks-axi.sh add`.
+Acknowledge the note with `bin/fm-inbox.sh drain --ack <id>` after the backlog shows the queued task.
 A retry of the same proposal replays the note already saved instead of saving a second one.
 [`bin/fm-project-owner-lib.sh`](../bin/fm-project-owner-lib.sh) owns the record's parse and the refusals.
+
+To split a home:
+
+1. Set up a separate Firstmate checkout with its own backlog and register the projects it will take.
+2. Point the selected projects' ownership rows at the receiving home so the original home no longer files or starts their work.
+3. Hand off the queued items with their notes, priority, and dependencies, then verify them in the receiving backlog before removing them from the original queue.
+   Update dependencies and links if the receiving backlog assigned different task IDs.
+4. Let in-flight tasks finish under their existing records.
+   Keep the original project clones and routes until that work has landed and been cleaned up.
 
 ## Crew dispatch profiles (config/crew-dispatch.json)
 

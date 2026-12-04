@@ -146,7 +146,29 @@ test_handoff_delivers_to_the_owners_inbox_not_its_backlog() {
   pass "handoff saves one replay-safe note in the owner's inbox and never touches its backlog"
 }
 
+test_owner_can_file_and_acknowledge_a_handoff_without_changing_the_senders_backlog() {
+  local dir note id sender_backlog filed
+  dir=$(make_pair handoff-filing)
+  write_record "$dir"
+  sender_backlog=$(cat "$dir/mine/data/backlog.md")
+  in_home "$dir" mine "$HANDOFF" shared-site "Keep the footer" --body "Keep the existing links." >/dev/null \
+    || fail "sending the proposal failed"
+  note=$(in_home "$dir" theirs "$INBOX" drain)
+  id=${note%%$'\n'*}
+  assert_contains "$note" 'add "<title>" --mint --repo shared-site --body-file <file>' "the note gave no filing command"
+  in_home "$dir" theirs "$TASKS" add "Keep the footer" --mint --repo shared-site --body "Keep the existing links." >/dev/null \
+    || fail "the owning home could not file the proposal"
+  filed=$(in_home "$dir" theirs "$TASKS" show shared-site-1) || fail "cannot read the filed task"
+  assert_contains "$filed" "Keep the footer" "the owning home did not file the title"
+  assert_contains "$filed" "Keep the existing links." "the owning home did not file the body"
+  in_home "$dir" theirs "$INBOX" drain --ack "$id" >/dev/null || fail "the owner could not acknowledge the note"
+  assert_absent "$dir/theirs/state/inbox/$id.note" "the acknowledged note stayed pending"
+  assert_equals "$sender_backlog" "$(cat "$dir/mine/data/backlog.md")" "filing the handoff changed the sending backlog"
+  pass "only the owning home can file and acknowledge a delivered task"
+}
+
 if command -v tasks-axi >/dev/null 2>&1; then
+  test_owner_can_file_and_acknowledge_a_handoff_without_changing_the_senders_backlog
   test_add_does_not_file_a_project_another_home_owns
   test_ready_does_not_offer_another_homes_project_for_dispatch
 else

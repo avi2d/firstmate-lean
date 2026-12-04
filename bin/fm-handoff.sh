@@ -14,8 +14,9 @@ Usage: fm-handoff.sh <project> "<title>" [--body-file <path> | --body <text> | -
 
 Deliver a task proposal for <project> to the inbox of the Firstmate home that
 owns it, per the project ownership record (docs/configuration.md "Project
-ownership"). The owning home files the proposal into its own backlog when it
-handles the inbox note; this never writes another home's backlog.
+ownership"). This never writes the owner's backlog. In the owning home, run
+fm-inbox.sh drain, file the title and body with fm-tasks-axi.sh add, and
+acknowledge the note only after the add succeeds.
 "-" reads the body from stdin. A retry of the same proposal replays the note
 already delivered instead of queueing a second one.
 
@@ -48,7 +49,7 @@ case "${1:-}" in
   --body-file)
     [ "$#" -eq 2 ] || usage_error "--body-file takes one path"
     [ -f "$2" ] && [ -r "$2" ] || die "cannot read the body file $2"
-    body=$(cat -- "$2"; printf .) || die "cannot read the body file $2"
+    body=$(cat -- "$2" && printf .) || die "cannot read the body file $2"
     body=${body%.}
     ;;
   --body)
@@ -57,7 +58,7 @@ case "${1:-}" in
     ;;
   -)
     [ "$#" -eq 1 ] || usage_error "- takes no further argument"
-    body=$(cat; printf .)
+    body=$(cat && printf .) || die "cannot read the body from stdin"
     body=${body%.}
     ;;
   *) usage_error "unexpected argument: $1" ;;
@@ -84,7 +85,8 @@ self=$(fm_project_owner_home_identity "$FM_HOME")
 proposal=$(
   printf 'Task handoff for project %s: %s\n' "$key" "$title"
   printf 'From the Firstmate home at %s, which does not own %s.\n' "$self" "$key"
-  printf 'File it into this home'"'"'s backlog if it belongs here, for example: bin/fm-tasks-axi.sh add "<title>" --mint --prefix %s\n' "$key"
+  printf 'File this title and the proposal body in your backlog: bin/fm-tasks-axi.sh add "<title>" --mint --repo %q --body-file <file>\n' "$key"
+  printf 'After filing it, acknowledge this inbox note with bin/fm-inbox.sh drain --ack <id>.\n'
   if [ -n "$body" ]; then
     printf '\n%s' "$body"
   fi
