@@ -847,7 +847,7 @@ tests/fm-watch-ready-capacity.test.sh 20313
 tests/fm-watch-recovery-loop.test.sh 59092
 tests/fm-watch-triage-pause.test.sh 466750
 tests/fm-watch-triage-wedge-defer.test.sh 526980
-tests/fm-watch-triage.test.sh 592950
+tests/fm-watch-triage.test.sh 863102
 tests/fm-watch-wedge-cap.test.sh 374225
 tests/fm-watch-wedge-cap-unconfigured-parity.test.sh 27763
 tests/fm-watcher-lock.test.sh 72022
