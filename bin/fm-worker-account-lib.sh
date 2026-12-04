@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fm-worker-account-lib.sh - the single owner of the opt-in per-home worker
-# and per-secondmate account pins: which runners can be pinned, how a pin file
+# account pins: which runners can be pinned, how a pin file
 # is parsed and resolved, the launch-time sign-in check under it, and the
 # environment credentials a pinned Claude launch sheds.
 #
@@ -234,7 +234,7 @@ fm_worker_account_check() {
   return 0
 }
 
-# fm_worker_account_select <harness> <config-dir> <model> <executable> [<raw-command>] [<secondmate-id>]
+# fm_worker_account_select <harness> <config-dir> <model> <executable> [<raw-command>]
 # The whole launch-time decision. Prints nothing for an unpinned runner, so
 # the caller keeps today's launch unchanged. For a pinned one prints
 # "declared<TAB>root<TAB>provider", where provider is the Pi launch model's

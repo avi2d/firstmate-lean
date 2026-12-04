@@ -465,7 +465,6 @@ test_watcher_retries_pending_close_on_heartbeat() {
   FM_HERDR_PS_BIN="$case_dir/fakebin/ps" \
   FM_BACKEND_HERDR_DEATH_CLOSE_POLLS=1 \
   FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 \
-  FM_SECONDMATE_LIVENESS_SECS=99999999 \
     "$WATCH" > "$case_dir/watch.out" 2> "$case_dir/watch.err" &
   pid=$!
   while [ "$waited" -lt 200 ]; do

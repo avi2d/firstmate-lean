@@ -132,7 +132,7 @@ test_signal_annotation_surfaces_every_unread_note_not_only_the_newest() {
 }
 
 
-# The watcher's pending-reply close goes through the self-announced append, so
+# The supervisor's resolution goes through the self-announced append, so
 # it records its bytes as this home's own and never wakes. The drain must still
 # present that reserved-key resolution in UNREAD STATUS, its only guaranteed
 # presentation.

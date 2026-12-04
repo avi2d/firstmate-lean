@@ -60,21 +60,21 @@ test_reserved_key_namespace_is_owned_by_its_library() {
   state="$dir/state"
   out="$dir/drain.out"
   # No namespace is reserved by default, so this opts one in.
-  printf 'blocked [key=pending-reply-abcdef0123456789]: pending-reply-missed: task=ios pending-reply-id=abcdef0123456789 request=ship it\n' > "$state/task9.status"
-  printf 'blocked [key=pending-reply-abcdef0123456789]: shipping is blocked on infra\n' >> "$state/task9.status"
-  printf 'resolved [key=pending-reply-abcdef0123456789]: all good now\n' >> "$state/task9.status"
+  printf 'blocked [key=monitor-abcdef0123456789]: monitor-missed: task=ios monitor-id=abcdef0123456789 request=ship it\n' > "$state/task9.status"
+  printf 'blocked [key=monitor-abcdef0123456789]: shipping is blocked on infra\n' >> "$state/task9.status"
+  printf 'resolved [key=monitor-abcdef0123456789]: all good now\n' >> "$state/task9.status"
 
-  FM_CLASSIFY_RESERVED_KEY_PREFIXES=pending-reply- FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed on reserved-key lines"
+  FM_CLASSIFY_RESERVED_KEY_PREFIXES=monitor- FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed on reserved-key lines"
 
-  grep -F 'pending-reply-id=abcdef0123456789' "$out" >/dev/null \
+  grep -F 'monitor-id=abcdef0123456789' "$out" >/dev/null \
     || fail "a foreign resolution cleared a reserved decision it does not own: $(cat "$out")"
   if grep -F 'shipping is blocked on infra' "$out" >/dev/null; then
     fail "a foreign line took over a reserved decision key: $(cat "$out")"
   fi
 
   # The owner's own resolution, which speaks that namespace's vocabulary, closes it.
-  printf 'resolved [key=pending-reply-abcdef0123456789]: pending-reply-resolved: task=ios pending-reply-id=abcdef0123456789 via=status\n' >> "$state/task9.status"
-  FM_CLASSIFY_RESERVED_KEY_PREFIXES=pending-reply- FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed after the owner closed its decision"
+  printf 'resolved [key=monitor-abcdef0123456789]: monitor-resolved: task=ios monitor-id=abcdef0123456789 via=status\n' >> "$state/task9.status"
+  FM_CLASSIFY_RESERVED_KEY_PREFIXES=monitor- FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed after the owner closed its decision"
   if grep -F 'OPEN DECISIONS' "$out" >/dev/null; then
     fail "the owner's own resolution did not close its reserved decision: $(cat "$out")"
   fi

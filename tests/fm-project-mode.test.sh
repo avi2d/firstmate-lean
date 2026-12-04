@@ -6,9 +6,8 @@
 # external add: forgejo binds in any token order, keeps +yolo (unlike gerrit),
 # and is refused on local-only like every forge; external binds, reports
 # yolo=off with a refusal like gerrit, and is refused on local-only; and the
-# plain (no --forge/--raw) output stays exactly two words, because tests/fm-secondmate-safety.test.sh and
-# tests/fm-secondmate-lifecycle-e2e.test.sh assert that shape with strict
-# string equality.
+# The default output is two words.
+
 set -u
 
 # shellcheck source=tests/lib.sh

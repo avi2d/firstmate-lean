@@ -37,7 +37,7 @@
 # Logic, numbered for reference; rules 2b and 3 each record that rule 3's
 # status-log reconciliation is applied before rule 2b:
 #   1. Resolve worktree + backend target + kind from state/<id>.meta. A meta
-#      recording remote_host= is a remote secondmate: its worktree and endpoint
+#      recording remote_host= is a remote worker: its worktree and endpoint
 #      live on that host, so the local worktree and pane reads are skipped and
 #      the remote host is asked for the endpoint's recovery-grade state
 #      (through fm-on.sh). alive falls through
@@ -326,7 +326,7 @@ fi
 [ -n "$KIND" ] || KIND=ship
 
 # A torn-down (or never-created) worktree has no current state to read. A
-# remote secondmate's recorded worktree is a path on ITS host, so the local
+# remote worker's recorded worktree is a path on ITS host, so the local
 # probe proves nothing for it - the remote arm below reads the true source.
 if [ -z "$REMOTE_HOST" ] && { [ -z "$WT" ] || [ ! -d "$WT" ]; }; then
   emit unknown none "worktree gone (torn down?)"
@@ -368,10 +368,7 @@ map_log_state() {  # <line>
 LOG_LINE=$(status_current_line "$LOG" "$KIND")
 LOG_VERB=$(status_line_verb "$LOG_LINE")
 
-# --- remote secondmate: the true source is the remote endpoint ---------------
-# A remote mate's recorded worktree and backend target live on its own host, so
-# the local worktree probe above and the local pane reads below would misreport
-# a healthy remote mate as gone or dead. Ask the remote host for the endpoint's
+# A local path probe cannot prove liveness on a remote host.
 if [ -n "$REMOTE_HOST" ]; then
   [ -n "$(fm_meta_get "$META" remote_route)" ] || emit unknown remote-endpoint "task has no execution-home route"
     FM_CREW_STATE_REMOTE_BUDGET=${FM_CREW_STATE_REMOTE_BUDGET:-120}
@@ -420,8 +417,7 @@ crew_busy_verdict() {  # <target>
 }
 
 # Checked before the run-step, because a live validation run says nothing about
-# where the agent editing this task's files is running. A secondmate runs in
-# its own home with no task marker, so it is never judged here.
+# where the agent editing this task's files is running.
 if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
   ISOLATION_REMEDY="so it is not the agent firstmate launched (a Herdr server restart resumes agents without their launch); relaunch it with bin/fm-control.sh $ID relaunch"
   ISOLATION=$(fm_backend_task_isolation "$TASK_BACKEND" "$BACKEND_TARGET" "$WT" "$ID")
@@ -1099,7 +1095,7 @@ NM_DAEMON_ANSWER=""
 RUN_DEAD_DAEMON=""
 COARSE_STATUS=""
 SELECTED_RUN_ID=""
-# Scouts and secondmates never drive a no-mistakes validation of their own
+# Scouts never drive a no-mistakes validation of their own
 # worktree, so skip the lookup for them and read state from pane/log directly.
 if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/null 2>&1; then
   RUN_OUT=$(nm_run axi status)
@@ -1604,9 +1600,7 @@ esac
 # FM_CLASSIFY_RESOLVE_VERB), and any future decision-only sibling - is NOT a state:
 # it exists solely to CLOSE a keyed decision in the durable fold, so a trailing
 # resolved: must never become the current state or leak its resolution prose as the
-# detail. Skipping it lets a just-resolved idle crew (typically a secondmate, which
-# has no busy check above) fall through to the idle default instead of rendering
-# `unknown` with the resolution note as `doing`. map_log_state is the single owner of
+# detail. map_log_state owns
 # the verb->state mapping (including the configurable paused verb), so reusing its
 # `unknown` verdict as the "not a state" test needs no second verb list here.
 if [ -n "$LOG_VERB" ]; then

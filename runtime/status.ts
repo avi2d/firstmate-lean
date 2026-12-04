@@ -34,12 +34,8 @@ function trimStart(line: string): string {
 function statusVerb(line: string): string {
   const [head = ""] = line.split(/[:\[]/, 1);
   const prefix = trimStart(head).replace(/[ \t\r\v\f]+$/, "");
-  const words = prefix.split(/[ \t\r\v\f]+/);
-  const stripped = prefix.includes("corr=")
-    ? words.filter((word, i) => i === 0 || !/^corr=[0-9a-fA-F]{16}$/.test(word)).join(" ")
-    : prefix;
-  const bareEpoch = /^[0-9]+[ \t\r\v\f]+(.*)$/.exec(stripped)?.[1];
-  return bareEpoch !== undefined && isVerb(bareEpoch.split(/[ \t\r\v\f]+/)[0]) ? bareEpoch : stripped;
+  const bareEpoch = /^[0-9]+[ \t\r\v\f]+(.*)$/.exec(prefix)?.[1];
+  return bareEpoch !== undefined && isVerb(bareEpoch.split(/[ \t\r\v\f]+/)[0]) ? bareEpoch : prefix;
 }
 
 function withoutStatusStamps(raw: string): string {
@@ -60,15 +56,7 @@ function hasUnrecognizedPrefix(unstamped: string): boolean {
   const colon = unstamped.indexOf(":");
   if (colon < 0 || !/^(?:[ \t\r\v\f]|$)/.test(unstamped.slice(colon + 1))) return false;
   const verb = statusVerb(unstamped);
-  if (isVerb(verb)) return false;
-  const [first = "", ...rest] = verb.split(/[ \t\r\v\f]+/);
-  if (rest.length === 0) return /^[a-z][a-z-]*$/.test(first);
-  const isBadCorrelation = (word: string) => /^corr(?:=|$)/.test(word);
-  if (isBadCorrelation(first)) {
-    const [next, ...remaining] = rest;
-    return isVerb(next) && remaining.every(isBadCorrelation);
-  }
-  return isVerb(first) && rest.every(isBadCorrelation);
+  return !isVerb(verb) && /^[a-z][a-z-]*$/.test(verb);
 }
 
 function decisionFields(unstamped: string) {

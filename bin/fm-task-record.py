@@ -402,8 +402,6 @@ def task_record(task: str, paths: list[Path], state: Path, data: Path,
     kind = archived.get("kind") or meta.get("kind") or (backlog.kind if backlog else None)
     if not kind:
         kind = "scout" if "\nThis is a SCOUT task:" in setup else "ship" if mode else None
-    if kind == "secondmate":
-        return None
 
     measured = events[:stop + 1] if stop is not None else []
     end = measured[-1] if measured else None

@@ -20,10 +20,7 @@
 # bin/fm-fleet-snapshot.sh's classifier stays defense in depth, not the
 # primary mechanism.
 #
-# SCOPE. fm_backlog_transition_applies is the single gate. It excludes
-# secondmates (persistent agents are never backlog items, AGENTS.md section 10),
-# homes whose configured backlog backend is manual and markdown homes that keep
-# no backlog file. Those return-1 exemptions are never errors; an
+# Manual backlogs and markdown homes without a backlog file are exempt. An
 # unresolvable configured data directory, a backend resolution error, or
 # incompatible tasks-axi instead returns 2 so callers refuse before mutation.
 #

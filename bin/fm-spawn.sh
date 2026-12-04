@@ -1159,7 +1159,7 @@ spawn_herdr_create_flat_task() {  # <cwd> <session> <launcher-pane>
     fi
   fi
   HERDR_PANE_ID=$launcher_pane fm_backend_herdr_container_ensure \
-    "$workspace_cwd" launcher-home "$session" "$task_workspace_label" >/dev/null || return 1
+    "$workspace_cwd" "$session" "$task_workspace_label" >/dev/null || return 1
   HERDR_SES=$session
   HERDR_WORKSPACE_ID=$FM_BACKEND_HERDR_WS_ID
   HERDR_ABORT_SEEDED_PANE=$(fm_backend_herdr_workspace_created_seed_pane)
@@ -1317,21 +1317,7 @@ if [ "$RELAUNCH" -eq 0 ]; then
     echo "error: spawn refused: $FM_BACKLOG_TRANSITION_ERROR" >&2
     exit 1
   }
-  # A FRESH spawn changes which tasks this home has, so it must not interleave
-  # with a forced teardown that has already enumerated that set: a record
-  # published inside the enumerate-then-remove window is invisible to the
-  # teardown's per-task preflight but visible to its cleanup, and gets mutated
-  # while never lifecycle-locked (bin/fm-wake-lib.sh's fm_task_set_lock_path
-  # owns the evidence; bin/fm-teardown.sh holds the same lock from enumeration
-  # through cleanup). Taken before this task's own locks, matching the
-  # acquisition order documented there, and held through publication.
-  #
-  # A relaunch is exempt: it republishes a task that already exists, so it is
-  # already covered by that task's control lock, which the teardown preflight
-  # tests.
-  #
-  # Refusing rather than waiting is the fail-closed direction: the home may be
-  # moments from removal, so there is nothing worth waiting for.
+  # Fresh spawns serialize task publication within one home.
   SPAWN_TASK_SET_LOCK=$(fm_task_set_lock_path "$STATE") || {
     echo "error: could not resolve the task-set lock for $STATE" >&2
     exit 1
@@ -1340,9 +1326,6 @@ if [ "$RELAUNCH" -eq 0 ]; then
     case "$(fm_lock_role "$SPAWN_TASK_SET_LOCK" 2>/dev/null || true)" in
       task-spawn)
         echo "error: this home's task set is locked by another spawn; refusing to create task $ID rather than racing it" >&2
-        ;;
-      forced-teardown)
-        echo "error: this home's task set is locked by a forced teardown; refusing to create task $ID rather than racing it" >&2
         ;;
       *)
         echo "error: this home's task set is locked by another operation; refusing to create task $ID rather than racing it" >&2
@@ -2243,7 +2226,7 @@ if [ "$KIND" = ship ]; then
   # never reaches this gate.
   if [ "$MODE" != local-only ]; then
     gate_rc=0
-    fm_role_gate_self_publish "$FM_HOME" "$CONFIG" "$PROJ_ABS" "$FM_ROOT" "$UPSTREAM_CONSENT" || gate_rc=$?
+    fm_role_gate_self_publish "$CONFIG" "$PROJ_ABS" "$FM_ROOT" "$UPSTREAM_CONSENT" || gate_rc=$?
     case $gate_rc in
     0 | 2) ;;
     *)

@@ -603,7 +603,7 @@ else
   EMPTY_SHA=$(: | sha256sum | awk '{print $1}')
 fi
 mkdir -p "$REMOTE_HOME/state"
-REPLY_LOG_REL=state/parent-replies.status
+REPLY_LOG_REL=state/example.status
 PREEMPT_SIDE_EFFECT="$TMP_ROOT/preempt-side-effect"
 FM_REMOTE_JOB_QUEUE_TIMEOUT=60
 FM_REMOTE_JOB_TIMEOUT=40

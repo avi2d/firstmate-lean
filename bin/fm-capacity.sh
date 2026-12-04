@@ -19,14 +19,12 @@
 # Report: the first line is machine-readable, one space-separated key=value
 # list in this fixed order:
 #   capacity: free_lanes=<N|unknown> reason=<reason> lanes=<N> target=<N|none|invalid>
-#     secondmates=<N> load1=<X|unknown> cores=<N|unknown>
+#     load1=<X|unknown> cores=<N|unknown>
 #     mem_free_pct=<N|unknown> disk_free_mb=<N|unknown>
 # (one physical line). A short human summary follows it. load1, cores,
 # mem_free_pct and disk_free_mb are always this host's own probes.
 #
-# lanes counts task metadata records whose kind is not secondmate (ship and
-# scout work, including records not yet reconciled after an endpoint died).
-# secondmates counts persistent secondmates separately; they hold no lane.
+# lanes counts task metadata records, including unreconciled dead endpoints.
 #
 # target is the cap from config/lane-capacity. Absent means no target, so
 # free_lanes=unknown reason=no-target and the counts are still printed. A
@@ -72,9 +70,7 @@
 # come from getconf with a sysctl fallback; disk comes from df -Pk.
 #
 # --json prints one fm-lane-capacity.v1 object (needs jq):
-#   schema, generated_epoch (this host's clock), home ("main", or the id in
-#   .fm-secondmate-home), machine (the first readable beat's host, else the
-#   short host name),
+#   schema, generated_epoch (this host's clock), home, machine,
 #   lanes {count, pr_ready (records with a pr= line), ids},
 #   cap {target (number or null), status ok|none|invalid},
 #   projects (clone directory names under projects/),

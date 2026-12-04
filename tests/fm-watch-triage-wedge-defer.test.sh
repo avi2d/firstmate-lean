@@ -605,7 +605,7 @@ blocked: need the API key for the staging account | owner=ci | recheck=2099-01-0
 working: resumed without it' \
     'blocked: need the API key for the staging account | owner=ci | recheck=2099-01-01T00:00Z
 resolved: firstmate supplied the key' \
-    'blocked [key=remote-reply-continuity-mate1]: the remote reply mirror stopped | owner=ci | recheck=2099-01-01T00:00Z' \
+    'blocked [key=remote-service]: the remote service stopped | owner=ci | recheck=2099-01-01T00:00Z' \
     'blocked: need the API key for the staging account | owner=ci | recheck=2099-01-01T00:00Z|handled'; do
     dir=$(wedge_threshold_fixture worker-blocker-ended "${case_log%|handled}" 2000 600)
     arm_worker_wait "$dir"

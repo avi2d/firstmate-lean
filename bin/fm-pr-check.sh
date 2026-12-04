@@ -26,7 +26,7 @@
 # scan records every task whose status reports a PR that nobody recorded, so
 # merge monitoring never depends on the supervisor remembering this command.
 # bin/fm-watch.sh runs it at the start of each check sweep. A candidate is a
-# task record that is not a secondmate or scout and has no pr= line, or has the
+# ship record and has no pr= line, or has the
 # reported pr= but no valid published poll; its PR is
 # the first "PR <url>" token in the newest done: line that names a supported PR
 # URL, whatever the rest of the line says. A URL without the "PR " prefix is
@@ -180,11 +180,6 @@ if [ ! -f "$META" ] || [ -L "$META" ] || [ "$(fm_pr_file_link_count "$META")" !=
   exit 1
 fi
 
-# A secondmate is a persistent worker, not a delivery lane: it never owns a
-# pull request of its own. A URL reported on its routed status channel belongs
-# to a task inside the mate's own home, which records and watches it there;
-# arming a merge watch here would queue the mate itself for teardown as landed
-# work once that pull request merges.
 KIND=$(grep '^kind=' "$META" | tail -1 | cut -d= -f2- || true)
 case "${KIND:-ship}" in ship) ;; *) echo "error: $ID is not a delivery task" >&2; exit 1 ;; esac
 

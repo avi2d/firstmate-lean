@@ -59,7 +59,6 @@ const firstLines = {
   watcher: "FIRSTMATE WATCHER WAKE: signal: probe done",
   "turn-end-guard": "TURN WOULD END BLIND - supervision is off.",
   "away-supervisor": "Away digest headline",
-  "from-firstmate": "Steer headline",
   "branch-outcome": "Supervision processing request headline",
 };
 for (const [kind, headline] of Object.entries(firstLines)) {

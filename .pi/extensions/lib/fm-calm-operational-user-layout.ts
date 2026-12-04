@@ -62,7 +62,6 @@ const OPERATIONAL_ROW_LABELS = {
   watcher: "watcher wake",
   "turn-end-guard": "turn-end guard",
   "away-supervisor": "away supervisor",
-  "from-firstmate": "from firstmate",
   "launch-brief": "launch brief",
   "branch-outcome": "supervision request",
   "steering-doorbell": "steering doorbell",

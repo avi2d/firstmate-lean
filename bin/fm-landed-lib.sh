@@ -3,10 +3,6 @@
 # Usage: . bin/fm-landed-lib.sh; splice "$FM_LANDED_JQ_DEFS" ahead of a jq
 # program, then select backlog rows with `landed_record`.
 #
-# ONE OWNER for the landed selector: bin/fm-fleet-snapshot.sh projects each
-# secondmate home's Done rows into Recently Landed through it, answering "is
-# this closed row a delivery the captain should see".
-#
 # A closed row is never actively held: tasks-axi clears the held flag when a
 # task closes, but a non-release answer keeps hold-kind and the hold reason.
 # Merge approval removes those annotations through the release contract before
@@ -30,17 +26,13 @@
 # hold-kind captain.
 # That preserves kindless rows closed before artifact-aware selection without
 # admitting answered captain calls or explicit reportless scouts.
-# Already-selected v1 secondmate landed rows may omit kind. For those rows,
-# landed_artifact preserves a report_path with a reported completion; this
-# display compatibility does not admit kindless reports from raw backlog rows.
-
 # shellcheck disable=SC2034 # Output global, read by the sourcing caller.
 FM_LANDED_JQ_DEFS='
   def scout_report:
     .kind == "scout"
     and (.report_path // null) != null;
   def landed_artifact:
-    if scout_report or (.kind == null and .completion.verb == "reported") then (.report_path // null)
+    if scout_report then (.report_path // null)
     elif .completion.verb == "merged" then (.pr_url // null)
     elif .completion.verb == "done" then (.local_note // null)
     else null

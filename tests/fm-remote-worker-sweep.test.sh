@@ -70,7 +70,7 @@ remote_worker_poll || fail "the sweep refused a healthy remote worker"
 want=$(fm_task_inbox_doorbell_line "$STATE/w1.inbox/001.msg") || fail "doorbell refused"
 got=$(head -1 "$FM_TEST_RING_LOG")
 [ "$got" = "$want" ] || fail "the re-ring carried [$got] instead of the record doorbell [$want]"
-pass "a sweep does not miss an overdue inbox entry that has no pending-reply record"
+pass "a sweep finds an overdue inbox entry from the inbox alone"
 : > "$FM_TEST_RING_LOG"
 remote_worker_poll || fail "the second sweep refused"
 [ ! -s "$FM_TEST_RING_LOG" ] || fail "the sweep re-rang inside its own grace window"

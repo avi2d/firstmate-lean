@@ -34,7 +34,7 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 
 case ${1:-} in
 report)
-  fm_role_resolve "$FM_HOME" "$CONFIG"
+  fm_role_resolve "$CONFIG"
   line="fm-role: $FM_ROLE"
   [ -z "$FM_ROLE_SCOPE" ] || line="$line $FM_ROLE_SCOPE"
   case $FM_ROLE_SOURCE in
@@ -58,7 +58,7 @@ check)
   if [ "${3:-}" = upstream-consent ]; then
     consent=${4:-}
   fi
-  if fm_role_gate_self_publish "$FM_HOME" "$CONFIG" "$proj" "$FM_ROOT" "$consent"; then
+  if fm_role_gate_self_publish "$CONFIG" "$proj" "$FM_ROOT" "$consent"; then
     printf 'authorized: %s\n' "$FM_ROLE_PUB_AUTHORITY"
     exit 0
   else

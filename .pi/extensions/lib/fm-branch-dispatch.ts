@@ -118,9 +118,8 @@ const UNSAFE_SCOPE: UnreadWakeScope = {
 // (fm-primary-pi-watch.ts forces every check-kind TRIGGER to main), so nothing
 // starves by being left behind.
 //
-// A signal row marked "needs-decision:" by the watcher, a second-mate signal
-// whose presented span owns a decision (spanIsDecisionOwned), or a stale row
-// for a task with an open needs-decision or a current captain-held declaration
+// A signal row marked "needs-decision:", a signal span that owns a decision,
+// or a stale row for a task with an open decision or captain-held declaration
 // gets the identical treatment: excluded from eligibleSeqs, never a scan veto,
 // and forced to main on its own triggering close (fm-primary-pi-watch.ts's
 // offerWakeToBranch). Heartbeat handling remains independent.
@@ -143,10 +142,7 @@ const UNSAFE_SCOPE: UnreadWakeScope = {
 // scan - that is queue corruption, not an everyday mixed queue.
 //
 function statusLineVerb(line: string): string {
-  const beforeColon = line.split(":", 1)[0].split("[", 1)[0].trim();
-  const words = beforeColon.split(/\s+/);
-  if (!words.some((word) => word.startsWith("corr="))) return beforeColon;
-  return words.filter((word, index) => index === 0 || !/^corr=[0-9a-f]{16}$/i.test(word)).join(" ");
+  return line.split(":", 1)[0].split("[", 1)[0].trim();
 }
 
 // bin/fm-classify-lib.sh's _fm_status_unstamped: drop every time-tag-shaped
@@ -411,11 +407,7 @@ export interface BranchOfferVerdict {
 // main-only treatment as a check-kind trigger. The cross-reference
 // deliberately includes every unread decision row: until that row is read, a
 // later stale trigger, or a later signal for the same single-task log, stays
-// on main. A signal trigger naming a second mate never forces main by
-// itself: that mate's decision rows are already excluded per row, its
-// routine spans stay claimable, and whatever stays queued wakes main on its
-// own cycle. Other tasks remain independently eligible.
-//
+// on main. Other tasks remain independently eligible.
 export function branchOfferForWake(state: string, message: string, attendedHost = false): BranchOfferVerdict {
   const heartbeat = /^heartbeat($|:)/.test(message);
   const isCheckTrigger = /^check:/.test(message);

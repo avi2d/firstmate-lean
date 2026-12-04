@@ -10,9 +10,7 @@
 #
 # The landed U+2063 + "FIRSTMATE_OP: " prefix is permanent compatibility.
 # The version and kind header make current inputs structurally typed without
-# deriving provenance from body prose. The established from-firstmate routing
-# marker remains a current compatibility carrier because already-running
-# secondmates have its leading label in their charter context.
+# deriving provenance from body prose.
 #
 # Record-backed carrier. Some harnesses remove invisible characters, U+2063
 # included, from every submitted prompt (Claude Code 2.1.280 does so for typed,
@@ -61,12 +59,6 @@ FM_OPERATIONAL_KINDS='session-start watcher turn-end-guard away-supervisor launc
 # Compatibility name retained for the away-mode owner and its tests.
 # shellcheck disable=SC2034 # Public source-library variable used by callers.
 
-# The from-firstmate carrier stays byte-compatible with live secondmate charter
-# context while this owner supplies its construction and structural kind.
-FM_FROMFIRST_LABEL='[fm-from-firstmate]'
-FM_FROMFIRST_SEPARATOR=$FM_OPERATIONAL_MARK
-FM_FROMFIRST_MARK="${FM_FROMFIRST_LABEL}${FM_FROMFIRST_SEPARATOR}"
-
 fm_operational_kind_is_current() {  # <kind>
   case " $FM_OPERATIONAL_KINDS " in
     *" $1 "*) return 0 ;;
@@ -82,17 +74,7 @@ fm_operational_input_encode() {  # <generic-kind> <body> <result-var>
   printf -v "$result_var" '%s%s: %s' "$FM_OPERATIONAL_HEADER_PREFIX" "$kind" "$body"
 }
 
-fm_operational_input_construct() {  # <kind> <body> <result-var>
-  local kind=${1-} body=${2-} result_var=${3-}
-  [ -n "$result_var" ] && [ -n "$body" ] || return 2
-  if [ "$kind" = from-firstmate ]; then
-    fm_message_mark_from_firstmate "$body" "$result_var"
-    return
-  fi
-  fm_operational_input_encode "$kind" "$body" "$result_var"
-}
-
-fm_operational_generic_kind() {  # <message> <result-var>
+fm_operational_input_kind() {  # <message> <result-var>
   local message=${1-} result_var=${2-} remainder parsed_kind body
   [ -n "$result_var" ] || return 2
   case "$message" in
@@ -107,38 +89,11 @@ fm_operational_generic_kind() {  # <message> <result-var>
   printf -v "$result_var" '%s' "$parsed_kind"
 }
 
-fm_operational_input_kind() {  # <message> <result-var>
+fm_operational_input_body() {  # <current-message> <result-var>
   local message=${1-} result_var=${2-} current_kind
   [ -n "$result_var" ] || return 2
-  if fm_operational_generic_kind "$message" current_kind; then
-    printf -v "$result_var" '%s' "$current_kind"
-    return 0
-  fi
-  case "$message" in
-    "$FM_FROMFIRST_MARK"?*)
-      printf -v "$result_var" '%s' from-firstmate
-      return 0
-      ;;
-  esac
-  return 1
-}
-
-fm_operational_input_body() {  # <current-message> <result-var>
-  local message=${1-} result_var=${2-} current_kind parsed_body
-  [ -n "$result_var" ] || return 2
-  if fm_operational_generic_kind "$message" current_kind; then
-    parsed_body=${message#"${FM_OPERATIONAL_HEADER_PREFIX}${current_kind}: "}
-    printf -v "$result_var" '%s' "$parsed_body"
-    return 0
-  fi
-  case "$message" in
-    "$FM_FROMFIRST_MARK"?*)
-      parsed_body=${message#"$FM_FROMFIRST_MARK"}
-      printf -v "$result_var" '%s' "$parsed_body"
-      return 0
-      ;;
-  esac
-  return 1
+  fm_operational_input_kind "$message" current_kind || return 1
+  printf -v "$result_var" '%s' "${message#"${FM_OPERATIONAL_HEADER_PREFIX}${current_kind}: "}"
 }
 
 # Historical payload literals are intentionally isolated below this line.
@@ -195,22 +150,6 @@ fm_operational_input_classify() {  # <message> <result-var>
     return 0
   fi
   return 1
-}
-
-fm_message_from_firstmate() {  # <message>
-  local kind
-  fm_operational_input_kind "${1-}" kind && [ "$kind" = from-firstmate ]
-}
-
-fm_message_mark_from_firstmate() {  # <message> <result-var>
-  local message=${1-} result_var=${2-} transformed
-  [ -n "$result_var" ] || return 2
-  if fm_message_from_firstmate "$message"; then
-    transformed=$message
-  else
-    transformed="${FM_FROMFIRST_MARK}${message}"
-  fi
-  printf -v "$result_var" '%s' "$transformed"
 }
 
 # --- record-backed carrier (see header) ---------------------------------------
@@ -308,7 +247,7 @@ fm_operational_record_kind() {  # <record-path> <result-var>
   [ -n "$result_var" ] || return 2
   [ -f "$record" ] || return 1
   record_content=$(cat "$record" 2>/dev/null && printf x) || return 1
-  fm_operational_generic_kind "${record_content%x}" "$result_var"
+  fm_operational_input_kind "${record_content%x}" "$result_var"
 }
 
 # A doorbell whose named record exists and holds a current generic envelope.
@@ -359,10 +298,9 @@ Usage:
   bin/fm-operational-input.sh open <path>    # this home's record; prints its body
 
 Current construction kinds:
-  session-start watcher turn-end-guard away-supervisor from-firstmate launch-brief
+  session-start watcher turn-end-guard away-supervisor launch-brief
   branch-outcome
 
-The from-firstmate kind uses its established live-charter-compatible carrier.
 A record-backed doorbell counts as operational input only when the record it
 names holds a current generic envelope; `open` also requires that record to be
 in this home's own state/operational-inbox.
@@ -378,7 +316,7 @@ fm_operational_main() {
     encode)
       [ "$#" -eq 2 ] || return 2
       fm_operational_read_stdin input || return 2
-      fm_operational_input_construct "$argument" "$input" output || return 2
+      fm_operational_input_encode "$argument" "$input" output || return 2
       printf '%s' "$output"
       ;;
     kind)
