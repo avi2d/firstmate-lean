@@ -73,7 +73,7 @@ is_checkout_root() {
 }
 
 update_home() (
-  local local_home=$1 update_lock
+  local local_home=$1 update_lock update_local=no registry
   if [ "$local_home" != "$self" ]; then
     if ! is_checkout_root "$local_home" || ! fm_role_self_repo "$local_home" "$FM_ROOT"; then
       update_notice "Firstmate update refused: $local_home in the project ownership record is not a Firstmate checkout."
@@ -86,10 +86,11 @@ update_home() (
   export FM_HOME FM_ROOT_OVERRIDE="$FM_ROOT"
   export FM_STATE_OVERRIDE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 
-  # A state-only home does not own its shared scripts' checkout.
-  if ! [ "$FM_HOME" -ef "$FM_ROOT" ] && ! [ -e "${FM_DATA_OVERRIDE:-$FM_HOME/data}/remote-homes.md" ]; then
-    return 0
+  if [ "$FM_HOME" -ef "$FM_ROOT" ] && is_checkout_root "$FM_ROOT"; then
+    update_local=yes
   fi
+  registry="${FM_DATA_OVERRIDE:-$FM_HOME/data}/remote-homes.md"
+  [ "$update_local" = yes ] || [ -e "$registry" ] || [ -L "$registry" ] || return 0
   # shellcheck source=bin/fm-wake-lib.sh
   . "$SCRIPT_DIR/fm-wake-lib.sh"
   update_lock="$STATE/.automatic-update.lock"
@@ -97,7 +98,7 @@ update_home() (
   trap 'fm_lock_release "$update_lock"' EXIT
   trap 'exit 1' HUP INT TERM
 
-  if [ "$FM_HOME" -ef "$FM_ROOT" ] && is_checkout_root "$FM_ROOT"; then
+  if [ "$update_local" = yes ]; then
     update_checkout
   fi
   update_routes

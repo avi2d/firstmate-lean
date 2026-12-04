@@ -556,8 +556,10 @@ prepare_local_updates() {
 
 run_update_bootstrap() {
   local w=$1
-  PATH="$w/fakebin:$PATH" FM_BOOTSTRAP_NETWORK=only FM_HOME="$w/main" FM_ROOT_OVERRIDE="$w/main" \
-    FM_PROJECT_OWNERS_FILE="$w/owners" "$ROOT/bin/fm-bootstrap.sh"
+  printf '%s\n' "$$" > "$w/main/state/.lock"
+  PATH="$w/fakebin:$PATH" FM_BOOTSTRAP_NETWORK=only FM_BOOTSTRAP_NETWORK_LOCK_PID=$$ \
+    FM_HOME="$w/main" FM_ROOT_OVERRIDE="$w/main" FM_PROJECT_OWNERS_FILE="$w/owners" \
+    "$ROOT/bin/fm-bootstrap.sh"
 }
 
 test_startup_updates_all_listed_homes_but_does_not_replace_local_work() {
@@ -572,6 +574,9 @@ test_startup_updates_all_listed_homes_but_does_not_replace_local_work() {
   printf 'three %s\n' "$w/diverged" >> "$w/owners"
   bump_origin "$w" instr
   tip=$(git -C "$w/seed" rev-parse HEAD)
+  out=$(PATH="$w/fakebin:$PATH" FM_BOOTSTRAP_NETWORK=only FM_HOME="$w/main" FM_ROOT_OVERRIDE="$w/main" \
+    FM_PROJECT_OWNERS_FILE="$w/owners" "$ROOT/bin/fm-bootstrap.sh") || fail "$out"
+  assert_equals "$old" "$(git -C "$w/main" rev-parse HEAD)" "unlocked bootstrap moved the checkout"
   out=$(run_update_bootstrap "$w") || fail "$out"
   assert_equals "$tip" "$(git -C "$w/main" rev-parse HEAD)" "startup did not update its own checkout"
   assert_equals "$old" "$(git -C "$w/owner home" rev-parse HEAD)" "startup moved a dirty owner checkout"

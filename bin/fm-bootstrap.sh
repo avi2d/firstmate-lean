@@ -837,7 +837,9 @@ if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ]; then
     cat "$fleet_sync_out"
     rm -f "$fleet_sync_out"
   fi
-  if network_phase && [ -x "$SCRIPT_DIR/fm-auto-update.sh" ] \
+  if [ "$FM_BOOTSTRAP_NETWORK_PHASE" = only ] \
+    && [ -n "${FM_BOOTSTRAP_NETWORK_LOCK_PID:-}" ] \
+    && [ -x "$SCRIPT_DIR/fm-auto-update.sh" ] \
     && network_sweep_authorized 'Firstmate checkout updates'; then
     __fm_timing_stamp=$(fm_timing_now_ms)
     FM_HOME="$FM_HOME" FM_ROOT_OVERRIDE="$FM_ROOT" "$SCRIPT_DIR/fm-auto-update.sh"
