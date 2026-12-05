@@ -5,20 +5,6 @@
 # workers commonly write the colon first (needs-decision: [key=x] note); that
 # stated key must be honored, never silently folded into the shared "default"
 # bucket where an answer can close the wrong record. Also covers
-# status_line_verb's bracket-tag stripping: a remote secondmate reply prepends
-# a "[corr=...]" correlation tag before (or without) "[key=...]", and every
-# such tag before the colon must be stripped so the leading word is the bare
-# verb, regardless of order or count. These tests drive the REAL
-# status_line_verb / status_open_decisions / status_open_decisions_incremental
-# functions over crafted status files and assert their folded output, never the
-# fold's own source text. Also covers status_event_recorded: a recorded line
-# stays recorded across a later resolved line for its key. Also covers
-# status_key_closing_verb, which reports how
-# the status side currently reads one key so a consumer can tell a settled key
-# from one handed to a durable captain-held task (bin/fm-captain-hold.sh
-# diverged). Cross-drain cursor persistence and the incremental
-# cost bound live in tests/fm-wake-drain-open-decisions-cursor.test.sh; the
-# drain wiring lives in tests/fm-wake-drain-open-decisions.test.sh.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -157,31 +143,23 @@ test_malformed_stated_key_never_collapses_to_default() {
   pass "a malformed stated key is rejected in both positions, never folded as default"
 }
 
-# A remote secondmate reply routinely prepends a "[corr=<hex>]" correlation
-# tag ahead of "[key=...]" (issue: a remote reply's "needs-decision
-# [corr=d448ea86afa4bf67] [key=x]: ..." folded to no open decision at all,
-# because the verb parser only stripped a leading "[key=...]" token and left
-# the corr tag glued onto the returned verb word). These cases drive the real
-# status_line_verb directly, over every bracket-tag shape that precedes the
-# colon, to pin the general fix: strip EVERY "[name=value]" tag there, not
-# just "[key=...]", regardless of order or count.
 test_status_line_verb_strips_every_bracket_tag_before_colon() {
   local v
 
-  v=$(status_line_verb 'needs-decision [corr=d448ea86afa4bf67] [key=loan-installment-cadence-amount]: fill in the terms')
-  [ "$v" = "needs-decision" ] || fail "corr-then-key tag order: got '$v'"
+  v=$(status_line_verb 'needs-decision [build=preview] [key=loan-installment-cadence-amount]: fill in the terms')
+  [ "$v" = "needs-decision" ] || fail "build-then-key tag order: got '$v'"
 
-  v=$(status_line_verb 'needs-decision [key=loan-installment-cadence-amount] [corr=d448ea86afa4bf67]: fill in the terms')
-  [ "$v" = "needs-decision" ] || fail "key-then-corr tag order: got '$v'"
+  v=$(status_line_verb 'needs-decision [key=loan-installment-cadence-amount] [build=preview]: fill in the terms')
+  [ "$v" = "needs-decision" ] || fail "key-then-build tag order: got '$v'"
 
-  v=$(status_line_verb 'needs-decision [corr=d448ea86afa4bf67]: fill in the terms')
-  [ "$v" = "needs-decision" ] || fail "corr-only tag: got '$v'"
+  v=$(status_line_verb 'needs-decision [build=preview]: fill in the terms')
+  [ "$v" = "needs-decision" ] || fail "build-only tag: got '$v'"
 
-  v=$(status_line_verb 'blocked [corr=aaaa1111bbbb2222] [key=creds]: waiting on the deploy token')
-  [ "$v" = "blocked" ] || fail "blocked with corr+key: got '$v'"
+  v=$(status_line_verb 'blocked [build=preview] [key=creds]: waiting on the deploy token')
+  [ "$v" = "blocked" ] || fail "blocked with build+key: got '$v'"
 
-  v=$(status_line_verb 'resolved [corr=aaaa1111bbbb2222] [key=creds]: answered: rotated')
-  [ "$v" = "resolved" ] || fail "resolved with corr+key: got '$v'"
+  v=$(status_line_verb 'resolved [build=preview] [key=creds]: answered: rotated')
+  [ "$v" = "resolved" ] || fail "resolved with build+key: got '$v'"
 
   pass "status_line_verb strips every bracket tag before the colon, in any order, and recovers the bare verb"
 }
@@ -197,37 +175,37 @@ test_leading_bare_epoch_word_does_not_hide_the_verb() {
   pass "a leading bare epoch reads as the stamp, so done stays done in either stamp shape"
 }
 
-test_corr_and_key_tags_open_and_close_under_the_stated_key() {
+test_build_and_key_tags_open_and_close_under_the_stated_key() {
   local dir expected
-  dir=$(case_dir corr-and-key)
-  printf 'needs-decision [corr=d448ea86afa4bf67] [key=loan-installment-cadence-amount]: pick the cadence\n' \
+  dir=$(case_dir build-and-key)
+  printf 'needs-decision [build=preview] [key=loan-installment-cadence-amount]: pick the cadence\n' \
     > "$dir/t.status"
   expected=$(printf 'loan-installment-cadence-amount\tneeds-decision\tpick the cadence\n')
-  assert_fold "$dir/t.status" "$expected" "corr-then-key opens under the stated key"
+  assert_fold "$dir/t.status" "$expected" "build-then-key opens under the stated key"
 
-  printf 'resolved [corr=d448ea86afa4bf67] [key=loan-installment-cadence-amount]: answered: monthly\n' \
+  printf 'resolved [build=preview] [key=loan-installment-cadence-amount]: answered: monthly\n' \
     >> "$dir/t.status"
-  assert_fold "$dir/t.status" "" "corr-then-key resolution closes the same stated key"
-  pass "a [corr=...] tag ahead of [key=...] no longer swallows the verb: opens and closes under the stated key"
+  assert_fold "$dir/t.status" "" "build-then-key resolution closes the same stated key"
+  pass "a [build=...] tag ahead of [key=...] no longer swallows the verb: opens and closes under the stated key"
 }
 
-test_corr_only_tag_opens_as_default_like_a_bare_line() {
-  local dir bare corred
-  dir=$(case_dir corr-only)
+test_build_only_tag_opens_as_default_like_a_bare_line() {
+  local dir bare tagged
+  dir=$(case_dir build-only)
   printf 'needs-decision: which vendor\n' > "$dir/bare.status"
-  printf 'needs-decision [corr=d448ea86afa4bf67]: which vendor\n' > "$dir/corred.status"
+  printf 'needs-decision [build=preview]: which vendor\n' > "$dir/tagged.status"
 
   bare=$(status_open_decisions "$dir/bare.status")
-  corred=$(status_open_decisions "$dir/corred.status")
-  [ "$corred" = "$bare" ] \
-    || fail "a corr-only tag folded differently than the bare line: '$corred' vs '$bare'"
-  assert_fold "$dir/corred.status" "$(printf 'default\tneeds-decision\twhich vendor\n')" "corr-only tag"
-  pass "a [corr=...] tag with no stated key opens under 'default', exactly like a bare needs-decision line"
+  tagged=$(status_open_decisions "$dir/tagged.status")
+  [ "$tagged" = "$bare" ] \
+    || fail "a build-only tag folded differently than the bare line: '$tagged' vs '$bare'"
+  assert_fold "$dir/tagged.status" "$(printf 'default\tneeds-decision\twhich vendor\n')" "build-only tag"
+  pass "a [build=...] tag with no stated key opens under 'default', exactly like a bare needs-decision line"
 }
 
 test_key_only_before_colon_still_opens_no_regression() {
   local dir
-  dir=$(case_dir key-only-no-corr)
+  dir=$(case_dir key-only-no-build)
   printf 'needs-decision [key=loan-installment-cadence-amount]: pick the cadence\n' > "$dir/t.status"
   assert_fold "$dir/t.status" \
     "$(printf 'loan-installment-cadence-amount\tneeds-decision\tpick the cadence\n')" \
@@ -238,17 +216,17 @@ test_key_only_before_colon_still_opens_no_regression() {
 test_blocked_and_resolved_are_tag_order_independent() {
   local dir
   dir=$(case_dir blocked-tag-order)
-  printf 'blocked [corr=aaaa1111bbbb2222] [key=creds]: waiting on the deploy token\n' > "$dir/a.status"
+  printf 'blocked [build=preview] [key=creds]: waiting on the deploy token\n' > "$dir/a.status"
   assert_fold "$dir/a.status" "$(printf 'creds\tblocked\twaiting on the deploy token\n')" \
-    "blocked corr-then-key"
+    "blocked build-then-key"
 
-  printf 'blocked [key=creds] [corr=aaaa1111bbbb2222]: waiting on the deploy token\n' > "$dir/b.status"
+  printf 'blocked [key=creds] [build=preview]: waiting on the deploy token\n' > "$dir/b.status"
   assert_fold "$dir/b.status" "$(printf 'creds\tblocked\twaiting on the deploy token\n')" \
-    "blocked key-then-corr"
+    "blocked key-then-build"
 
-  printf 'blocked [corr=aaaa1111bbbb2222] [key=creds]: waiting on the deploy token\n' > "$dir/c.status"
-  printf 'resolved [corr=aaaa1111bbbb2222] [key=creds]: answered: rotated\n' >> "$dir/c.status"
-  assert_fold "$dir/c.status" "" "blocked/resolved corr+key close together regardless of tag order"
+  printf 'blocked [build=preview] [key=creds]: waiting on the deploy token\n' > "$dir/c.status"
+  printf 'resolved [build=preview] [key=creds]: answered: rotated\n' >> "$dir/c.status"
+  assert_fold "$dir/c.status" "" "blocked/resolved build+key close together regardless of tag order"
   pass "blocked/resolved parse their bare verb with any bracket-tag order preceding the colon"
 }
 
@@ -284,8 +262,8 @@ test_mid_note_prose_mention_is_not_a_stated_key
 test_malformed_stated_key_never_collapses_to_default
 test_status_line_verb_strips_every_bracket_tag_before_colon
 test_leading_bare_epoch_word_does_not_hide_the_verb
-test_corr_and_key_tags_open_and_close_under_the_stated_key
-test_corr_only_tag_opens_as_default_like_a_bare_line
+test_build_and_key_tags_open_and_close_under_the_stated_key
+test_build_only_tag_opens_as_default_like_a_bare_line
 test_key_only_before_colon_still_opens_no_regression
 test_blocked_and_resolved_are_tag_order_independent
 test_incremental_agrees_with_full_fold_across_appends
@@ -380,19 +358,19 @@ test_closing_verb_filters_unrelated_history_without_subshell_growth() {
   local dir f want tag size i level small large
   dir=$(case_dir closing-verb-processes)
   f="$dir/task.status"
-  printf 'kind=secondmate\n' > "$dir/task.meta"
+  printf 'kind=ship\n' > "$dir/task.meta"
   for want in route default; do
     tag="[key=$want]"
     [ "$want" != default ] || tag=''
     for size in 1 1000; do
-      printf 'blocked corr=0123456789abcdef %s: waiting\n' "$tag" > "$f"
+      printf 'blocked %s: waiting\n' "$tag" > "$f"
       for ((i = 0; i < size; i++)); do
-        printf 'note: routine reply\nworking: mentions [key=%s] in prose\ndone: another task finished\nfailed: unrelated work\nPR ready https://example.com/pull/1\n\n' "$want" >> "$f"
+        printf 'note: routine reply\nworking: mentions [key=%s] in prose\nnote: unrelated work\nPR ready https://example.com/pull/1\n\n' "$want" >> "$f"
         if [ "$want" != default ]; then
           printf 'blocked [key=other]: another question\nresolved [key=other]: answered\n' >> "$f"
         fi
       done
-      printf 'resolved corr=0123456789abcdef: %s answered\nnote: cleanup complete\n' "$tag" >> "$f"
+      printf 'resolved: %s answered\nnote: cleanup complete\n' "$tag" >> "$f"
       : > "$dir/children-$size"
       (
         level=$BASH_SUBSHELL
@@ -413,7 +391,7 @@ test_closing_verb_filter_preserves_terminal_chronology() {
   local dir f kind want tag terminal expected
   dir=$(case_dir closing-verb-terminals)
   f="$dir/task.status"
-  for kind in ship scout secondmate; do
+  for kind in ship scout; do
     printf 'kind=%s\n' "$kind" > "$dir/task.meta"
     for want in access default; do
       tag="[key=$want]"
@@ -422,18 +400,17 @@ test_closing_verb_filter_preserves_terminal_chronology() {
         printf 'blocked %s: waiting\n' "$tag" > "$f"
         case "$terminal" in
           done) printf 'done: report saved\n' >> "$f" ;;
-          failed) printf 'failed corr=0123456789abcdef [key=other]: task failed\n' >> "$f" ;;
+          failed) printf 'failed [key=other]: task failed\n' >> "$f" ;;
         esac
         printf 'note: cleanup complete\n' >> "$f"
         expected=$terminal
-        [ "$kind" != secondmate ] || expected=blocked
         [ "$(status_key_closing_verb "$f" "$want")" = "$expected" ] || fail "$kind/$want lost $terminal chronology"
         printf 'needs-decision: [key=%s] reopened\nnote: more cleanup\n' "$want" >> "$f"
         [ "$(status_key_closing_verb "$f" "$want")" = needs-decision ] || fail "$kind/$want lost a post-terminal reopening"
       done
     done
   done
-  pass "per-key filtering retains ship/scout terminals, reopenings, and secondmate blockers"
+  pass "per-key filtering retains ship and scout terminals and reopenings"
 }
 
 test_closing_verb_filters_unrelated_history_without_subshell_growth
@@ -584,20 +561,20 @@ test_recorded_line_stays_recorded_across_a_resolve() {
   local dir f line
   dir=$(case_dir episode)
   f="$dir/task.status"
-  line='blocked [key=pending-reply-abc]: pending-reply-delivery-unknown: task=mate pending-reply-id=abc request=wake'
+  line='blocked [key=monitor-abc]: monitor-delivery-unknown: task=mate monitor-id=abc request=wake'
   printf '%s\n' "$line" > "$f"
   status_event_recorded "$f" "$line" \
     || fail "the open blocker was not recorded"
   status_event_recorded "$f" \
-    "blocked [key=pending-reply-abc] [at=1700000000]: pending-reply-delivery-unknown: task=mate pending-reply-id=abc request=wake" \
+    "blocked [key=monitor-abc] [at=1700000000]: monitor-delivery-unknown: task=mate monitor-id=abc request=wake" \
     || fail "a stamp made the recorded blocker look new"
   printf '%s\n' 'resolved [key=other]: answered elsewhere' >> "$f"
   status_event_recorded "$f" "$line" \
     || fail "another key's resolve made the blocker look new"
-  printf '%s\n' 'resolved [key=pending-reply-abc]: answered: not this library' >> "$f"
+  printf '%s\n' 'resolved [key=monitor-abc]: answered: not this library' >> "$f"
   status_event_recorded "$f" "$line" \
     || fail "a reserved-key resolve outside the vocabulary made the blocker look new"
-  printf '%s\n' 'resolved [key=pending-reply-abc] [at=1700000001]: pending-reply-resolved: task=mate pending-reply-id=abc via=operator-resolve-key dismiss' >> "$f"
+  printf '%s\n' 'resolved [key=monitor-abc] [at=1700000001]: monitor-resolved: task=mate monitor-id=abc via=operator-resolve-key dismiss' >> "$f"
   [ -z "$(status_open_decisions "$f")" ] \
     || fail "the resolve did not close the decision: $(status_open_decisions "$f")"
   status_event_recorded "$f" "$line" \
@@ -608,9 +585,9 @@ test_recorded_line_stays_recorded_across_a_resolve() {
   status_event_recorded "$dir/note.status" \
     'note: remote document did not transfer for ios: data/reply/missing.md - absent' \
     || fail "a resolve made a note look new"
-  printf '%s\n' 'done [corr=abcd]: shipped' > "$dir/done.status"
+  printf '%s\n' 'done [build=preview]: shipped' > "$dir/done.status"
   printf '%s\n' 'resolved [key=default]: closed' >> "$dir/done.status"
-  status_event_recorded "$dir/done.status" 'done [corr=abcd]: shipped' \
+  status_event_recorded "$dir/done.status" 'done [build=preview]: shipped' \
     || fail "a resolve made a done line look new"
   pass "a recorded line stays recorded across a later resolve"
 }

@@ -51,7 +51,6 @@ write_meta k-ship-quick ship direct-PR
 write_meta k-ship-local ship local-only
 write_meta k-ship-bare ship ""
 write_meta k-scout scout ""
-write_meta k-mate secondmate ""
 
 OUT="$TMP_ROOT/out.json"
 bash "$REPORT" >"$OUT" 2>"$TMP_ROOT/stderr.log" || { cat "$TMP_ROOT/stderr.log"; fail "report exits non-zero"; }
@@ -66,7 +65,6 @@ kind_of() {
 [ "$(kind_of k-ship-quick)" = "quick fix" ] || fail "ship mode=direct-PR reports quick fix"
 [ "$(kind_of k-ship-local)" = "local only" ] || fail "ship mode=local-only reports local only"
 [ "$(kind_of k-scout)" = "scout" ] || fail "scout reports scout"
-[ "$(kind_of k-mate)" = "secondmate" ] || fail "secondmate keeps its raw kind"
 [ "$(kind_of k-ship-bare)" = "ship" ] || fail "ship without a recorded mode keeps its raw kind"
 
 pass "tasks report names each task kind in the orc-dash stage vocabulary"

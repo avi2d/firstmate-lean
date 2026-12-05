@@ -9,8 +9,7 @@
 # batched probe per FM_REMOTE_FLEET_CACHE_SECS. A failed probe leaves the
 # previous cache untouched and fails, so a transport blip never reads as an
 # empty fleet (an empty fleet would misreport every worker on the host
-# missing). Only remote-worker fleet lines are consumed here; remote
-# secondmates keep their own recovery path.
+# missing).
 remote_worker_fleet() {  # <route>
   local route=$1 safe cache age
   [ -n "$route" ] || return 1

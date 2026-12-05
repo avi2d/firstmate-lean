@@ -16,7 +16,7 @@ trap 'rm -rf -- "$TMP_ROOT"' EXIT
 DATA="$TMP_ROOT/data"
 mkdir -p "$DATA"
 
-legacy="- winbox - Owns winbox delivery (skills, checks) (host: winwsl; root: ${TMP_ROOT}/firstmate; home: ${TMP_ROOT}/fm-winbox; scope: Owns winbox delivery; judges scope questions; projects: secondmate-ops; added 2026-09-30)"
+legacy="- winbox - Owns winbox delivery (skills, checks) (host: winwsl; root: ${TMP_ROOT}/firstmate; home: ${TMP_ROOT}/fm-winbox; scope: Owns winbox delivery; judges scope questions; projects: sample-ops; added 2026-09-30)"
 fm_remote_registry_parse_line "$legacy" || fail "a legacy remote record without a session stopped parsing"
 [ "$FM_REMOTE_REGISTRY_SESSION" = fm-remote ] || fail "a legacy remote record defaulted to '$FM_REMOTE_REGISTRY_SESSION' instead of fm-remote"
 [ "$FM_REMOTE_REGISTRY_HOST" = winwsl ] || fail "legacy host misparsed: $FM_REMOTE_REGISTRY_HOST"

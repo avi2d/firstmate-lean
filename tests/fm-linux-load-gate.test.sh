@@ -195,7 +195,7 @@ test_load_sixteen_defers_then_clear_admits() {
   pass "a five-minute average of 16 defers a heavy start, and the same start launches once it clears"
 }
 
-test_handed_off_and_secondmate_records_do_not_count() {
+test_handed_off_records_do_not_count() {
   local case_dir home_a out rc=0
   case_dir=$(make_case holders task-c)
   home_a="$case_dir/home-a"
@@ -204,11 +204,10 @@ test_handed_off_and_secondmate_records_do_not_count() {
   write_live "$case_dir/home-b" live-b1 "$case_dir/project"
   write_live "$case_dir/home-b" live-b2 "$case_dir/project"
   write_live "$case_dir/home-b" handed "$case_dir/project" "pr=https://example.invalid/o/r/pull/2"
-  fm_write_meta "$case_dir/home-b/state/mate-x.meta" "kind=secondmate" "project=$case_dir/project"
   out=$(spawn_ship_load 1.0 "$case_dir" task-c) || rc=$?
-  expect_code 0 "$rc" "a handed-off or secondmate record counted as a heavy worker: $out"
+  expect_code 0 "$rc" "a handed-off record counted as a heavy worker: $out"
   assert_contains "$out" "spawned task-c" "the spawn did not launch"
-  pass "handed-off and secondmate records hold no heavy-worker place across homes"
+  pass "handed-off records hold no heavy-worker place across homes"
 }
 test_malformed_sibling_refuses() {
   local case_dir home_a out rc=0
@@ -255,5 +254,5 @@ test_remote_records_across_homes_hold_no_heavy_place
 test_six_across_two_homes_defer_a_seventh_then_release_admits
 test_waiting_holders_free_shared_places_then_resume_retakes_them
 test_load_sixteen_defers_then_clear_admits
-test_handed_off_and_secondmate_records_do_not_count
+test_handed_off_records_do_not_count
 test_malformed_sibling_refuses

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fm-remote-entrypoint.sh installs as a PATH symlink under ~/.local/bin
-# (docs/remote-secondmates.md). SCRIPT_DIR must resolve to the real bin/
+# (docs/remote-workers.md). SCRIPT_DIR must resolve to the real bin/
 # directory so it can source its sibling fm-remote-job-lib.sh, not to the
 # symlink's own directory.
 set -u

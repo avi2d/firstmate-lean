@@ -29,9 +29,6 @@ A plain, non-worktree checkout has `git rev-parse --git-dir` equal to `git rev-p
 A worker task worktree - the shape `bin/fm-spawn.sh` always hands out - is a linked git worktree where the two differ, so the guard is inert there.
 The checkout must also carry `AGENTS.md` and `bin/`, and any failure to confirm the primary is treated as inert, never as a block.
 
-The cd-guard does not inspect `.fm-secondmate-home`.
-It therefore applies in a git-cloned secondmate home where git-dir equals git-common-dir, but remains inert in a treehouse-leased secondmate home that is itself a linked worktree.
-Secondmate child worker worktrees are likewise inert under the linked-worktree test.
 
 ## Block vs allow
 
@@ -126,7 +123,7 @@ The cd-guard runs alongside the watcher-arm seatbelt; the two are independent ch
 `tests/fm-cd-pretool-check.test.sh` owns the acceptance matrix.
 Every block and allow case runs through the `--command` entry form.
 The suite also proves the home exemption: a literal absolute `cd` or `pushd` to the primary checkout, with and without a symlink, is allowed, and a child, sibling, parent, `popd`, option-bearing, unexpanded, or glob target is denied.
-It also proves the end-to-end cwd-leak regression, where a firstmate-owned backlog write leaks into a project clone and is then denied at the exact command, the checkout scoping, which fires in a git-cloned secondmate fixture and stays inert in a worker linked worktree, outside a firstmate checkout, and outside a git repo, the usage error without `--command`, the fail-open runtime behavior, the prefilter fast path, and the policy CLI output contract.
+It also proves the end-to-end cwd-leak regression, where a firstmate-owned backlog write leaks into a project clone and is then denied at the exact command, the checkout scoping, which fires in a primary checkout fixture and stays inert in a worker linked worktree, outside a firstmate checkout, and outside a git repo, the usage error without `--command`, the fail-open runtime behavior, the prefilter fast path, and the policy CLI output contract.
 
 Run:
 

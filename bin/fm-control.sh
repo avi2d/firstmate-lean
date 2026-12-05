@@ -303,15 +303,7 @@ if [ ! -f "$META" ]; then
   die "no task '$ID' in $STATE (fm-control resolves an exact task id only)"
 fi
 
-# A remotely placed secondmate records its endpoint on ANOTHER host, so every
-# postcondition this plane verifies - the agent-state classification, the busy
-# verdict, the endpoint's existence - would be read here for an endpoint that
-# does not live here. Endpoint validation already refuses such a record, since
-# `window=remote:<id>` can never match a local backend's required shape, so
-# nothing can be delivered to a wrong endpoint either way. What that refusal
-# cannot say is WHY, and "malformed metadata" is the wrong thing to tell an
-# operator about a correctly configured remote route. Name the placement
-# instead, using the same `remote_host` signal bin/fm-send.sh routes on.
+# Verify remote endpoint state on the host that owns it.
 fm_control_remote_worker() {
   local route hop_out hop_rc hop_target hop_session line key value
   local -a hop_args
@@ -413,12 +405,6 @@ composer_state() {
   verdict=$(fm_backend_composer_state "$BACKEND" "$T" "$LABEL" 2>/dev/null) || verdict=unknown
   printf '%s' "$verdict"
 }
-
-# settle_secondmate_turn: wait, bounded, until the secondmate is not busy and
-# its composer is proven empty, its composer holds text, or its agent is gone.
-# Interrupting a Pi turn instead moves its queued follow-ups into the composer
-# and leaves Herdr reporting the turn as running for a moment afterwards, so
-# the exit could prove neither that the composer was empty nor what it held.
 
 # wait_agent_state <wanted...> <timeout>: poll until agent_state prints one of
 # the wanted values. Prints the final observed state; returns 0 on a match.
@@ -860,7 +846,7 @@ resolve_relaunch_profile() {
     "$account_model" "$TARGET_HARNESS" >/dev/null || return 1
   # Likewise config/crew-exclude-tools: a malformed file, or a replacement
   # runtime that cannot hide the listed tools, refuses here, before the old
-  # agent stops. Secondmate agents are not covered.
+  # agent stops.
   fm_exclude_tools_check "$TARGET_HARNESS" 0 "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" >/dev/null || return 1
 }
 
@@ -910,12 +896,7 @@ safe_checkpoint() {
   CHECKPOINT_LINES+=("worktree_head=$head" "worktree_dirty=$dirty")
 }
 
-# record_note: put the required progress note somewhere durable, and - for a
-# ship or scout, whose only record of the interrupted reasoning is the
-# conversation about to be discarded - into the instructions the replacement
-# actually reads. A secondmate's charter is a durable standing document and is
-# never rewritten: a secondmate reconciles its own home's records at startup,
-# so the note stays parent-side audit evidence.
+# A replacement reads the brief, not the discarded conversation.
 record_note() {
   local stamp inbox_q
   [ -n "$NOTE" ] || return 0

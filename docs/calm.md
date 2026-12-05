@@ -27,7 +27,7 @@ Streaming text and the genuine reply that ends a response remain visible.
 
 ### Collapsed Firstmate rows
 
-Firstmate's own input rows render as one line each in every Pi primary, secondmate, and worker session, whether Calm is on or off.
+Firstmate's own input rows render as one line each in every Pi supervisor and worker session, whether Calm is on or off.
 The line names the row's kind and a short identity, such as `[firstmate] watcher wake · FIRSTMATE WATCHER WAKE: signal: ...` or `[firstmate] launch brief · <task>`.
 The tools-expand key (`Ctrl+O` by default) expands every such row to its complete stock text, and a click on one row in fullscreen mode toggles that row alone.
 
@@ -38,7 +38,6 @@ Tool calls and their failures, pending actions, assistant prose, and working, re
 The collapse changes presentation only.
 The message, model context, saved session, and exports keep the full text.
 Workers get the same rows from the per-task extension `bin/fm-spawn.sh` writes for every Pi worker.
-A secondmate gets them from its home's own Calm extension, which Pi loads with that home's other project extensions.
 
 ### Working boat
 

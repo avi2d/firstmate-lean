@@ -1034,7 +1034,7 @@ test_socket_refusal_override_expires_when_the_crew_moves_on() {
   # ordinary status, so the socket-down blocker stays the reconciled declaration
   # while the tip of the log has moved on; the override reads the tip, not the
   # declaration, so the stale daemon evidence stays retired.
-  printf 'blocked: no-mistakes daemon socket is missing\nblocked [key=pending-reply-t3]: still waiting on the answer\n' \
+  printf 'blocked: no-mistakes daemon socket is missing\nblocked [key=monitor-t3]: still waiting on the answer\n' \
     > "$d/state/feat-ds.status"
   out=$(run_crew_state "$d" feat-ds)
   assert_contains "$out" "state: working" "a later unfolded blocked event also hands the reading back to the run"
@@ -3281,9 +3281,9 @@ test_latest_status_subshell_work_does_not_grow_with_history() {
   for size in "$window" "$((window * 10))"; do
     {
       for ((i = 0; i < size; i++)); do
-        printf 'working corr=0123456789abcdef [key=phase]: progress\nMore detail: still working.\n'
+        printf 'working [key=phase]: progress\nMore detail: still working.\n'
       done
-      printf 'PR ready https://example.com/pull/1\npaused corr=0123456789abcdef [key=release]: awaiting release\n\n'
+      printf 'PR ready https://example.com/pull/1\npaused [key=release]: awaiting release\n\n'
     } > "$d/state/task.status"
     : > "$d/children-$size"
     (
@@ -3292,7 +3292,7 @@ test_latest_status_subshell_work_does_not_grow_with_history() {
       trap 'if [ "$BASH_SUBSHELL" -gt "$level" ]; then printf x >> "$d/children-$size"; fi' DEBUG
       last_status_line "$d/state/task.status" > "$d/output"
     )
-    [ "$(cat "$d/output")" = 'paused corr=0123456789abcdef [key=release]: awaiting release' ] \
+    [ "$(cat "$d/output")" = 'paused [key=release]: awaiting release' ] \
       || fail "latest status lost correlation-token parsing on a long log"
   done
   small=$(wc -c < "$d/children-$window")

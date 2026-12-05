@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Tear down a finished task: return the treehouse worktree or retire a
-# secondmate home; kill the recorded runtime endpoint,
-# clear volatile state, and transition this home's backlog item for ship and
-# scout tasks before reporting success (a secondmate teardown transitions none,
-# since secondmates are not backlog items), then refresh/prune the project's
-# clone for PR-based ship tasks.
+# Return a finished task's worktree and close its recorded endpoint and backlog item.
 # A Herdr endpoint whose close is not confirmed REFUSES before any record naming
 # it is removed: those records are the only thing that names what survived.
 # Removing state/<id>.meta and landing the backlog transition are one step, not
@@ -84,8 +79,7 @@
 # A scratch copy (kind=scout) and a --force run discard untracked content.
 # Treehouse's return resets with `git clean -fd`, which never deletes a nested
 # git repository, so the pool slot stays dirty and later checkouts skip it.
-# Before that return, teardown runs `git clean -ffdq` in the copy, and a forced
-# secondmate teardown does the same in each child copy it returns.
+# Teardown cleans scratch copies before returning them.
 # The second -f removes nested repositories, and -x stays off so ignored files remain.
 # A ship teardown without --force does not run that clean: it refuses untracked
 # entries.
@@ -95,9 +89,7 @@
 # what remains. Teardown then finishes every cleanup step, reports the lost slot
 # instead of a clean return, and exits 4. Exit 4 means only "cleaned up, but a
 # returned pool slot was lost"; refusals and errors exit 1, and an invalid
-# request exits 2. A local retirement of a remote secondmate whose remote run
-# exits 4 still completes locally, forwards only the remote lost-slot warning
-# to stderr, and then exits 4.
+# request exits 2. A remote worker's exit 4 is forwarded after local cleanup.
 # Before destructive cleanup, teardown validates task check artifacts as
 # ordinary single-link files on the state device. It refuses and preserves
 # task state when that proof fails; otherwise it removes the task's check,
@@ -166,8 +158,7 @@
 # boundary. Fresh Treehouse spawns for that project in
 # every local Firstmate home hold the same lock from before slot allocation
 # through metadata publication, closing the publication
-# gap; forced secondmate teardown takes it and runs the same checks for every
-# descendant Treehouse slot before touching any child.
+# gap.
 # These refusals are not relaxed by --force: --force authorizes discarding THIS
 # task's unlanded work, never another task's live work. Nothing of this task's
 # own is removed by a refusal; reconcile whichever record is wrong and re-run.
@@ -179,28 +170,9 @@
 # Projected closes share the presentation-order lock, refuse to close the
 # captain's active tab, and restore the exact response-derived pre-close tab
 # if Herdr's last-pane cleanup focuses an unrelated neighboring workspace.
-# Secondmates (kind=secondmate in meta) are retired explicitly. Normal
-# teardown refuses while their home has in-flight crewmate meta files; --force
-# is the approved discard path that prevalidates child removal targets, locks each
-# descendant home's task set before enumeration, and holds those locks through
-# child cleanup. Contention refuses the complete forced teardown before child
-# mutation. Local and remote retirement serialize their destructive phase with
-# that mate's backlog-handoff lock under the registry lock. Pending handoff wake
-# state is retired with the home, and local removal failure restores that state
-# before preserving the route for retry. After a successful local or remote
-# secondmate retirement, every parent pending-reply record for that id (resolved
-# leftovers included) and its delivery confirmation is removed so retired mates
-# cannot leave durable reply expectations behind. Non-forced retirement refuses
-# while any of those records is still unresolved. Teardown then discards child
-# work, kills child runtime endpoints, and removes the retired home. Removing a
-# leased home releases its durable treehouse lease so the pool slot is freed,
-# never left leased forever. If the treehouse return fails, teardown leaves the
-# leased home and state in place instead of hiding a still-held lease.
 # Usage: fm-teardown.sh <task-id> [--force] [--legacy-record]
 #   --force skips ordinary-task dirty and landed-work checks, skips scout report
-#   checks and closes the scout as discarded with no report recorded, and
-#   discards secondmate child work for kind=secondmate. Only use it when the
-#   captain has explicitly said to discard the work.
+#   checks and records the scout as discarded. Use only with captain approval.
 #   --legacy-record accepts a task record that predates the spawn_gen field:
 #   teardown then proceeds only when the recorded endpoint is confirmed dead or
 #   agent-less (bin/fm-backend.sh's recovery-grade classifier), and without
@@ -294,7 +266,7 @@
 #     log in a pruned no-mistakes gate worktree). bin/fm-remote-job-reap-orphans.sh
 #     owns that sweep and its safety rule; it never touches a worker whose code
 #     root still exists, so the account's healthy LaunchAgent worker and every
-#     live remote secondmate worker are out of scope. Best effort: a sweep
+#     live remote workers are out of scope. Best effort: a sweep
 #     failure never blocks this teardown.
 # After Fix 1 and Fix 2, when config/pipeline-spend opts this home in, a ship
 # task whose local copy this teardown owns has its no-mistakes pipeline spend
@@ -356,7 +328,6 @@ for _teardown_source in \
   fm-env-lib.sh \
   fm-remote-registry-lib.sh \
   fm-operational-input.sh \
-  fm-marker-lib.sh \
   fm-nm-run-lib.sh \
   fm-wake-lib.sh \
   fm-path-lib.sh \
@@ -740,7 +711,6 @@ fi
 
 retire_busy_state() {
   local state_dir=$1 id=$2 gen=${3:-}
-  # A remote host's route state lives inside the secondmate home this removed.
   [ -d "$state_dir" ] || return 0
   if [ -n "$gen" ]; then
     "$SCRIPT_DIR/fm-busy-event.sh" retire "$state_dir" "$id" --gen "$gen"
@@ -938,8 +908,7 @@ fm_backend_validate_task_endpoint "$META" "$ID" || exit 1
 BACKEND=$FM_BACKEND_VALIDATED_BACKEND
 T=$FM_BACKEND_VALIDATED_TARGET
 # The recorded backend, including every sibling its adapter sources, has to
-# be readable before the first destructive step. --force does not override
-# this. A forced descendant is proved in validate_firstmate_home_children_removal.
+# be readable before the first destructive step, even with --force.
 teardown_require_backend_prerequisites "$BACKEND" "$ID" || exit 1
 if [ "${FM_TEARDOWN_GUARD_DONE:-0}" != 1 ]; then
   "$FM_ROOT/bin/fm-guard.sh" || true
@@ -1772,7 +1741,7 @@ task_status_is_run_not_found() {  # <status-error> <run-id>
 # Abort THIS task's own parked no-mistakes run before the worker that would
 # have answered its gate is removed, so no run is left orphaned holding a
 # fleet slot. Only KIND=ship drives a no-mistakes validation of its own
-# worktree (scouts and secondmates never do, mirroring bin/fm-crew-state.sh);
+# worktree (scouts never do, mirroring bin/fm-crew-state.sh);
 # a run not attributed to this exact branch+head is left completely alone.
 conclude_task_no_mistakes_run() {  # <worktree>
   local wt=$1 out run_id
@@ -1980,7 +1949,7 @@ EOF
 }
 
 # The task's own live slot, canonicalized, or empty when this record has no slot
-# to release (a secondmate home, a record with no worktree=, or a path that is
+# to release (a record with no worktree= or a path that is
 # already gone). Every slot-ownership check below is scoped to that value, so a
 # record with nothing live to return skips them rather than refusing.
 teardown_live_slot_path() {
@@ -2311,10 +2280,7 @@ fi
 # The initial landed/discard-work checks above have passed (or --force skipped
 # them). Fix 1 and Fix 2 (see script header) run here, unconditionally on
 # --force, and before branch deletion or worktree return - a still-parked run or a
-# leaked process can own live work in this exact worktree. Not for
-# kind=secondmate: a secondmate home's own runtime lifecycle is owned by the
-# dedicated process-event and firstmate-home removal machinery further below,
-# not by task-worktree cleanup.
+# leaked process can own live work in this exact worktree.
 if teardown_owns_worktree; then
   conclude_task_no_mistakes_run "$WT"
 fi

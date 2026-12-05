@@ -326,7 +326,7 @@ check("primary ownership requires exact root, primary PID marker, session namesp
   for (const env of [{ FM_TASK_ID: "worker" }, { FM_TASK_INBOX: "worker-inbox" }, { FM_SUPERVISION_ACTOR: "branch" }])
     assert.equal(primaryOwnsContext(ctx, { ...opts, env }), false);
   assert.equal(primaryOwnsContext(ctx, { ...opts, pid: 600 }), false); // nested Pi probe
-  assert.equal(primaryOwnsContext(ctx, { ...opts, home: "/tmp" }), false); // secondmate
+  assert.equal(primaryOwnsContext(ctx, { ...opts, home: "/tmp" }), false);
   assert.equal(primaryOwnsContext({ ...ctx, cwd: "/tmp" }, opts), false);
   assert.equal(primaryOwnsContext({ ...ctx, sessionManager: { ...ctx.sessionManager, getSessionDir: () => `${root}/state/branch-session` } }, opts), false);
   files["/private-state/.lock"] = "999\n";

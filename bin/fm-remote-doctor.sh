@@ -21,7 +21,7 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR/.." && pwd -P)}"
 REQUIRED_TOOLS=()
 HARNESS_TOOLS=(pi pi-signed)
 OPTIONAL_TOOLS=(no-mistakes gh)
-# The dedicated remote-secondmate session. The user's interactive Herdr work
+# The dedicated execution session. The user's interactive Herdr work
 # remains in the separate default session, which this readiness check never
 # requires or changes.
 HERDR_SESSION_NAME=fm-remote

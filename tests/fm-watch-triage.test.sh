@@ -100,7 +100,7 @@ test_status_span_survives_a_later_routine_append() {
 # through status_open_decisions' own open/closed rule.
 test_status_span_respects_decision_closure() {
   local dir state event open
-  local -x FM_CLASSIFY_RESERVED_KEY_PREFIXES=pending-reply-
+  local -x FM_CLASSIFY_RESERVED_KEY_PREFIXES=monitor-
   dir=$(make_case classify-closure); state="$dir/state"
   printf 'needs-decision [key=api]: pick A or B\nresolved [key=api]: took A\n' > "$state/closed.status"
   status_span_has_actionable "$state/closed.status" 0 \
@@ -124,11 +124,11 @@ test_status_span_respects_decision_closure() {
     || fail "a still-open decision was retired by a newer closure under another key"
   [ "$event" = "needs-decision [key=api]: pick A or B" ] \
     || fail "the span reported '$event' instead of the decision still open"
-  printf 'needs-decision [key=pending-reply-x]: unrelated request\nworking: awaiting reconciliation\n' \
+  printf 'needs-decision [key=monitor-x]: unrelated request\nworking: awaiting reconciliation\n' \
     > "$state/rejected-reserved.status"
   event=$(status_span_first_actionable "$state/rejected-reserved.status" 0) \
     || fail "a rejected reserved-key request was silently dropped"
-  [ "$event" = "reconciliation-required: needs-decision [key=pending-reply-x]: unrelated request" ] \
+  [ "$event" = "reconciliation-required: needs-decision [key=monitor-x]: unrelated request" ] \
     || fail "a rejected reserved-key request was not labeled for reconciliation: $event"
   open=$(status_open_decisions "$state/rejected-reserved.status")
   [ -z "$open" ] \
@@ -193,8 +193,8 @@ test_classifier_primitives() {
   dir=$(make_case classify-primitives); state="$dir/state"
   printf 'working: a\n\ndone: b\n\n' > "$state/x.status"
   [ "$(last_status_line "$state/x.status")" = "done: b" ] || fail "last_status_line did not return the last non-blank line"
-  printf 'paused [corr=aaaa1111bbbb2222]: waiting for release\nMore detail: still waiting.\n\n' > "$state/x.status"
-  [ "$(last_status_line "$state/x.status")" = 'paused [corr=aaaa1111bbbb2222]: waiting for release' ] \
+  printf 'paused [build=preview]: waiting for release\nMore detail: still waiting.\n\n' > "$state/x.status"
+  [ "$(last_status_line "$state/x.status")" = 'paused [build=preview]: waiting for release' ] \
     || fail "continuation prose hid the last declared status verb"
   printf 'merged\n\n' > "$state/x.status"
   [ "$(last_status_line "$state/x.status")" = merged ] || fail "legacy free-text status was lost"
@@ -263,9 +263,6 @@ EOF
   pass "classifier primitives: keyed decisions and activity phases, captain relevance, window-to-task, and overrides"
 }
 
-# An unknown status prefix, and a known verb whose correlation token did not
-# parse, must reach the supervisor as that line. Recognized verbs stay on their
-# existing classification, and continuation prose must not become a prefix.
 test_unrecognized_status_prefix_is_visible() {
   local dir state event continuation
   dir=$(make_case unrecognized-prefix); state="$dir/state"
@@ -285,47 +282,15 @@ test_unrecognized_status_prefix_is_visible() {
     || fail "holding: produced no supervisor event"
   [ "$event" = 'holding: for review' ] || fail "holding: was rewritten to '$event'"
 
-  printf 'working: still on it\ndone corr=deadbeef: shipped\n' > "$state/bad-token.status"
-  [ "$(last_status_line "$state/bad-token.status")" = 'done corr=deadbeef: shipped' ] \
-    || fail "a mismatched correlation token stayed behind the earlier working line"
-  event=$(status_span_first_actionable "$state/bad-token.status" 0) \
-    || fail "a mismatched correlation token produced no supervisor event"
-  [ "$event" = 'done corr=deadbeef: shipped' ] || fail "mismatched token was rewritten to '$event'"
-  status_is_terminal_verb "$event" && fail "a mismatched done token became a terminal verb"
   printf 'working [at=1]: still on it\nparked [at=17:00]: waiting upstream\n' > "$state/stamped-parked.status"
   [ "$(last_status_line "$state/stamped-parked.status")" = 'parked [at=17:00]: waiting upstream' ] \
     || fail "a readable stamp hid parked: behind the earlier working line"
   event=$(status_span_first_actionable "$state/stamped-parked.status" 0) \
     || fail "a readable-stamped parked: produced no supervisor event"
   [ "$event" = 'parked [at=17:00]: waiting upstream' ] || fail "stamped parked: was rewritten to '$event'"
-  printf 'working [at=1]: still on it\ndone corr=deadbeef [at=17:00]: shipped\n' > "$state/stamped-bad-token.status"
-  [ "$(last_status_line "$state/stamped-bad-token.status")" = 'done corr=deadbeef [at=17:00]: shipped' ] \
-    || fail "a readable stamp hid a mismatched correlation token behind the earlier working line"
-  event=$(status_span_first_actionable "$state/stamped-bad-token.status" 0) \
-    || fail "a readable-stamped mismatched token produced no supervisor event"
-  status_is_terminal_verb "$event" && fail "a readable-stamped mismatched done token became a terminal verb"
   printf 'working [at=17:00]: still on it\n' > "$state/stamped-working.status"
   status_span_has_actionable "$state/stamped-working.status" 0 \
     && fail "a readable-stamped working: became a supervisor event"
-  printf 'needs-decision [key=kept]: a real decision\ndone corr=deadbeef: shipped\n' > "$state/bad-close.status"
-  printf '%s' "$(status_open_decisions "$state/bad-close.status")" | grep -F $'kept\t' >/dev/null \
-    || fail "a mismatched done token closed a real decision"
-
-  printf 'needs-decision corr=: choose A or B\n' > "$state/missing-token.status"
-  event=$(status_span_first_actionable "$state/missing-token.status" 0) \
-    || fail "a missing correlation token produced no supervisor event"
-  [ "$event" = 'needs-decision corr=: choose A or B' ] || fail "missing token was rewritten to '$event'"
-  [ -z "$(status_open_decisions "$state/missing-token.status")" ] \
-    || fail "a missing correlation token opened a decision"
-
-  printf 'corr=deadbeef needs-decision [key=ahead]: token first\n' > "$state/token-first.status"
-  event=$(status_span_first_actionable "$state/token-first.status" 0) \
-    || fail "a token-first line produced no supervisor event"
-  [ "$event" = 'corr=deadbeef needs-decision [key=ahead]: token first' ] \
-    || fail "token-first line was rewritten to '$event'"
-  [ -z "$(status_open_decisions "$state/token-first.status")" ] \
-    || fail "a token-first line opened a decision"
-
   printf 'working: still on it\n' > "$state/working.status"
   status_span_has_actionable "$state/working.status" 0 \
     && fail "working: became a supervisor event"
@@ -1521,25 +1486,25 @@ test_working_note_not_working_surfaced() {
   pass "a no-verb working: note whose crew is idle with no running pipeline is surfaced"
 }
 
-test_secondmate_buried_block_wakes_despite_busy_agent() {
+test_ship_buried_block_wakes_despite_busy_agent() {
   local dir state fakebin out suffix pid
   for suffix in '' 'note: unrelated progress' 'resolved [key=other]: unrelated answer'; do
-    dir=$(make_case "secondmate-buried-block-${#suffix}"); state="$dir/state"; fakebin="$dir/fakebin"
+    dir=$(make_case "ship-buried-block-${#suffix}"); state="$dir/state"; fakebin="$dir/fakebin"
     out="$dir/watch.out"
-    printf 'kind=secondmate\n' > "$state/mate.meta"
+    printf 'kind=ship\n' > "$state/mate.meta"
     printf 'blocked [key=access]: need release access\n%s\n' "$suffix" > "$state/mate.status"
-    [ "$(status_line_verb "$(status_current_line "$state/mate.status" secondmate)")" = blocked ] \
+    [ "$(status_line_verb "$(status_current_line "$state/mate.status" ship)")" = blocked ] \
       || fail "unrelated '$suffix' hid an open blocker from current-state resolution"
     export FM_FAKE_CREW_STATE='state: working · source: pane · harness busy'
     watch_bg "$state" "$fakebin" "$out"
     pid=$!
-    wait_for_exit "$pid" 100 || fail "busy secondmate's blocker did not wake after '$suffix'"
+    wait_for_exit "$pid" 100 || fail "busy ship's blocker did not wake after '$suffix'"
     grep -F "signal: $state/mate.status" "$out" >/dev/null \
-      || fail "busy secondmate's blocker was not surfaced"
+      || fail "busy ship's blocker was not surfaced"
     grep -F "$state/mate.status" "$state/.wake-queue" >/dev/null \
-      || fail "busy secondmate's blocker was not durably queued"
+      || fail "busy ship's blocker was not durably queued"
   done
-  pass "a secondmate blocker wakes despite busy evidence and later unrelated appends"
+  pass "a ship blocker wakes despite busy evidence and later unrelated appends"
 }
 
 test_self_announced_close_does_not_rewake_but_next_note_does() {
@@ -1754,7 +1719,7 @@ test_needs_decision_reconciliation_required_still_marked() {
   dir=$(make_case needs-decision-reconciliation); state="$dir/state"; fakebin="$dir/fakebin"
   out="$dir/watch.out"
   status_file="$state/task.status"
-  printf 'needs-decision [key=pending-reply-x]: unrelated request\nworking: awaiting reconciliation\n' \
+  printf 'needs-decision [key=monitor-x]: unrelated request\nworking: awaiting reconciliation\n' \
     > "$status_file"
   watch_bg "$state" "$fakebin" "$out"
   pid=$!
@@ -1796,7 +1761,7 @@ test_ordinary_blocked_signal_payload_remains_branch_eligible() {
   grep -F "$(printf 'signal\ttask.status\tsignal:')" "$state/.wake-queue" >/dev/null \
     || fail "an ordinary blocked event lost branch-eligible routing: $(cat "$state/.wake-queue")"
   if grep -F "$(printf 'signal\ttask.status\tneeds-decision:')" "$state/.wake-queue" >/dev/null; then
-    fail "an ordinary blocked event was marked as a second-mate escalation"
+    fail "an ordinary blocked event was marked as a decision wake"
   fi
   pass "an ordinary blocked event remains branch-eligible"
 }
@@ -1851,7 +1816,7 @@ test_actionable_signal_survives_a_later_routine_append() {
   pass "a captain event hidden behind a later routine append is still surfaced (queue + exit)"
 }
 
-# A status log only grows: a remote second mate's mirrored parent channel passes a
+# A status log only grows: a task's status log passes a
 # megabyte and thousands of keyed decisions. Deciding whether a newly appended
 # keyed decision is still open must cost the new span, not the log's lifetime.
 # Re-folding the whole log on every such signal made one poll take minutes on a
@@ -5034,7 +4999,7 @@ fm_test_run \
   test_turn_ended_surfaced_batch_opens_no_partial_deadline \
   test_batch_signal_rows_name_only_their_own_file \
   test_working_note_not_working_surfaced \
-  test_secondmate_buried_block_wakes_despite_busy_agent \
+  test_ship_buried_block_wakes_despite_busy_agent \
   test_self_announced_close_does_not_rewake_but_next_note_does \
   test_self_announced_close_after_open_decisions_fold_does_not_rewake \
   test_folded_worker_decision_without_home_append_still_wakes \

@@ -170,8 +170,7 @@
 # Built-in announcement is adapter-owned through one more seam of the same kind. An
 # adapter that answers exit 0 to `bin/fm-procevent-<adapter>.sh self-announcing`
 # declares that every result its autohandle fully applies is announced through a
-# durable downstream channel of its own (for remote-reply, the mirrored parent
-# status append the watcher's signal scan detects). For such an adapter, `start`
+# durable downstream channel of its own. For such an adapter, `start`
 # runs autohandle FIRST and publishes a check wake only for what remains
 # unhandled afterwards, so a fully autohandled capture never produces a second
 # announcement and a byte-identical replay produces none at all. Every other
@@ -493,7 +492,6 @@ feed_answers_close_worker_keys() {  # <source-id> <answer-rows>
     if [ -z "$target" ]; then
       for status_file in "$STATE"/*.status; do
         [ -f "$status_file" ] && [ ! -L "$status_file" ] || continue
-        [ "$(basename "$status_file")" = parent-replies.status ] && continue
         open=$(status_open_decisions "$status_file" 2>/dev/null) || continue
         case "$open" in
           "$key"$'\t'*|*$'\n'"$key"$'\t'*) target=$(basename "$status_file" .status); break ;;

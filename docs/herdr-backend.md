@@ -54,7 +54,6 @@ Select Herdr in any of these ways:
 - `FM_BACKEND=herdr` for one launch.
 - An explicit request to Firstmate.
 
-
 ### Spawn preflight and CI
 
 Spawn stops before creating a Herdr container or acquiring a task worktree when `herdr`, `jq`, or the protocol floor is unavailable.
@@ -95,15 +94,8 @@ Removing or upgrading the shadowing client is the durable fix.
 
 ## Watching and task containers
 
-The ordinary topology puts one task tab per endpoint in the exact workspace of the Firstmate or secondmate that launches it.
-When the launcher has no Herdr workspace to inherit, the adapter maintains one durable home-labeled workspace instead.
-
-| Home | Workspace label |
-| --- | --- |
-| Primary | `firstmate` |
-| Secondmate | `2ndmate-<secondmate-id>`, derived from its validated `.fm-secondmate-home` marker |
-
-A secondmate launched by the primary receives a narrowly scoped home override during container creation.
+Each task gets a tab in its launcher's exact workspace.
+Without a launcher workspace to inherit, the adapter uses its home workspace.
 
 ### Watching tasks
 
@@ -121,13 +113,12 @@ Later task creation does not intentionally steal focus.
 Herdr does not enforce workspace or tab label uniqueness, so a label can never decide where a worker goes.
 
 Herdr 0.7.5 exports `HERDR_ENV`, `HERDR_PANE_ID`, `HERDR_SESSION`, `HERDR_SOCKET_PATH`, `HERDR_TAB_ID`, and `HERDR_WORKSPACE_ID` into every process it manages a pane for.
-A Firstmate or secondmate agent's own commands inherit them.
+Firstmate's own commands inherit them.
 Older injection shapes are unverified, so a claimed launcher pane without the injected socket identity cannot be trusted.
 
 With presentation spaces disabled, a worker or scout is created in the exact workspace that identity currently resolves to.
 That workspace is read live from Herdr rather than from the injected snapshot, so the worker always appears beside the agent that launched it.
 Duplicate labels elsewhere in the session are irrelevant, and the globally focused workspace is never the target.
-A `--secondmate` launch is the deliberate exception: it stands up that secondmate home's own workspace instead of joining the launcher's.
 
 ### Unresolvable launcher identity
 
@@ -157,11 +148,8 @@ When a projected row is the session's only workspace, its task tab takes focus, 
 An existing labeled workspace is never removed, except one an earlier release created and recorded in `state/herdr-home-header` with its exact workspace, tab, and pane.
 Cleaning up the last worker of that home in the session closes such a recorded header, but only while it still carries the home label and holds nothing but its own idle shell.
 
-Avoid naming a personal workspace `firstmate` or `2ndmate-<id>` for that reason.
+Avoid naming a personal workspace `firstmate` for that reason.
 Also avoid it because the adapter cannot distinguish that label collision from its own container.
-
-An older secondmate workspace using `firstmate-<id>` is not migrated automatically.
-Rename it manually before expecting new tasks or recovery to use it.
 
 ### Recovery and existing tasks
 
@@ -242,17 +230,6 @@ So cleanup for a projection that already exists always runs and never strands a 
 
 Upgrading Herdr to 0.8.0 or newer is the fix.
 Writing `off` is the immediate mitigation for a home that cannot upgrade yet.
-
-### Secondmate homes
-
-The setting is inherited into secondmate homes through the normal configuration-convergence owner.
-The default needs no special convergence.
-The primary's absent file and the secondmate's absent file both mean the same unconfigured default.
-So leaving the file absent converges a secondmate to that same default rather than turning it off.
-Only an explicit primary `off` propagates the opt-out.
-
-A secondmate agent itself always stays in its ordinary parent workspace; only children launched by that home are eligible.
-An unconverged opt-out keeps the default projection in that home until convergence.
 
 ### Presentation journal
 
@@ -364,9 +341,6 @@ Ordinary non-projected task removal:
 Task cleanup acquires that session lock before the task's isolated copy is returned.
 So a contended lock refuses up front while the copy, every durable record, and the endpoint are all intact for a plain rerun.
 
-Forced secondmate cleanup recursively preflights every Herdr child endpoint and acquires every affected named-session lock before mutating any child.
-It then retains each child's durable identity unless that exact pane returns structured not-found after its close.
-
 ### When task records are erased
 
 Durable task records are erased only once the exact pane is confirmed gone through its structured presence.
@@ -423,7 +397,6 @@ A live or unknown recorded or token-matched endpoint refuses duplicate launch.
 
 Locked session start has one narrower cleanup for a restored projected child that is no longer current task state.
 It runs only when the current home has at least one ordinary presentation journal, and it considers only that home.
-A primary never recursively sweeps a secondmate home.
 
 Discovery starts from the exact current `└ <concise-task> · p:<22-character-token>` grammar, but a title or token alone is never mutation authority.
 A candidate must meet all of these conditions:
@@ -486,14 +459,14 @@ Any of these preserves the candidate and lets session startup continue with at m
   Pass `fm-spawn.sh --herdr-resume-lock-wait` to opt that recovery into waiting for the lock instead, so concurrent recoveries can serialize.
   The flag applies to a fresh ship or scout spawn that recovers a journal.
   The multi-task path forwards the flag to each per-pair spawn.
-  `fm-spawn.sh --relaunch` and `--secondmate` take no exact-resume presentation-order lock, so the flag has no effect there.
+  `fm-spawn.sh --relaunch` takes no exact-resume presentation-order lock, so the flag has no effect there.
   Dead-owner reclaim still stops the wait when a holder crashed.
   Unbounded blocking on the session lock is never the default.
 - Existing layouts are not force-renamed or rearranged.
 - Missing or ambiguous restart bindings fall back to the ordinary home workspace while the old projection remains untouched.
 - Crashes, lost responses, failed exact-pane cleanup, or human renames can leave quarantined spaces.
   Session start removes only the exact home-local, uniquely journal-correlated, childless idle-shell shape above.
-- Spaces have no cross-home cleanup path, and a secondmate child can clean up only from its exact home.
+- Spaces can be cleaned up only by the home that owns them.
 - Every stale-looking space outside that narrow startup proof still requires manual cleanup in Herdr's UI after human inspection.
 - Regaining a dedicated space after degradation requires stopping the flat task, manually checking the stale projection, and clearing its journal before a genuinely fresh launch.
 - The visible token is only a restart-stable correlator and never substitutes for the exact binding.
@@ -522,7 +495,6 @@ They are display-only: no tag or view is task, endpoint, ownership, or cleanup a
 ### Turning project groups on
 
 The local gitignored `config/herdr-project-groups` file controls them.
-It is inherited into secondmate homes, because the agents view is one per Herdr server and every home's tasks share it.
 
 | File content | Result |
 | --- | --- |
@@ -773,9 +745,8 @@ That safely defers injection.
 ### Operational input markers
 
 The current operational envelope starts with U+2063 and `FIRSTMATE_OP: `.
-The separate routed-request carrier uses `[fm-from-firstmate]` plus U+2063.
-U+2063 survives Herdr terminal input as text, unlike the legacy ASCII control separator that could erase the visible routing label.
-`bin/fm-operational-input.sh` owns current operational construction and parsing, .
+U+2063 survives Herdr terminal input as text.
+`bin/fm-operational-input.sh` owns construction and parsing.
 No Herdr-specific copy of that protocol exists.
 
 ## Restart and liveness behavior
@@ -822,7 +793,7 @@ An agent outside the recorded worktree, or one whose environment lacks this task
 The watcher's stale path then no longer absorbs that worker as provably working, so its next quiet spell reaches Firstmate.
 On macOS a Node harness such as Pi overwrites the argument block that holds its environment, so there only the directory decides.
 An unreadable process view, a pane with no harness, and every other backend claim no verdict.
-Secondmates and primaries run outside any task worktree with no task marker, so they are never judged.
+Supervisors run outside any task worktree with no task marker, so they are never judged.
 
 The relaunch exits the resumed agent, moves the pane shell into the recorded worktree, and starts a fresh Pi session there.
 The pane's top shell then sits in the worktree, so a later restart resumes into the right copy, still without the launch environment.
@@ -897,10 +868,6 @@ The process-level proof only decides whether that registration is backed by a ru
 `tests/fm-backend-herdr-agent-exit-shell-e2e.test.sh` pins the live-Pi versus leftover-shell distinction.
 [`verification/runtime-backends.md`](verification/runtime-backends.md#agent-lifecycle-control) owns the versioned evidence.
 
-The session-start sweep and the watcher's dedicated secondmate liveness tick use this probe.
-Idle secondmates remain exempt from stale-pane escalation.
-[Secondmate endpoint recovery](architecture.md) owns the shared supervision mechanism.
-
 ## Agent status authority and relaunch
 
 A pane has ONE status authority, and for Pi with the integration installed that authority is the lifecycle hooks - Herdr then skips screen detection for the pane, which is the `full_lifecycle_hook_authority` reason `herdr agent explain` prints for it.
@@ -931,7 +898,6 @@ The Herdr adapter subscribes before reconciling current levels, buffers edges du
 
 The watcher maps the pane back to the task and skips these:
 
-- Secondmate endpoints.
 - Declared `paused:` waits, because the worker's declared wait already accounts for its quiet.
   It is left to the watcher's own bounded pause cadence.
 - Verified `captain-held` transfers.

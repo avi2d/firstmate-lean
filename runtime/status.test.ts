@@ -12,8 +12,8 @@ const lineCases = [
   ["does not mistake a clock time for a declaration", "10:30 local", false, false, false],
   ["does not mistake a prose label for an unknown lowercase verb", "Reason: jobs are busy", false, false, false],
   ["does not hide a misspelled wait verb", "parked: still working", true, true, false],
-  ["does not erase a malformed correlation token", "working corr=broken: waiting", true, true, false],
-  ["does not treat a valid correlation token as part of the verb", "working corr=abcd1234abcd1234: PR ready", true, false, false],
+  ["does not treat a bare assignment as status metadata", "working build=preview: waiting", false, false, false],
+  ["accepts bracketed status metadata", "working [build=preview]: PR ready", true, false, false],
   ["keeps a followup visible without treating it as terminal", "followup: improve docs", true, false, true],
 ] as const;
 
@@ -103,10 +103,10 @@ test("does not infer an epoch from multiple, noncanonical, or note-only stamps",
 });
 
 test("does not let an unrelated note close a reserved decision", () => {
-  const options = { reservedPrefixes: ["pending-"] };
-  const opener = "blocked [key=pending-reply]: pending-reply: awaiting a response";
-  const forgedClose = "resolved [key=pending-reply]: other work";
-  const ownerClose = "resolved [key=pending-reply]: pending-reply: response arrived";
+  const options = { reservedPrefixes: ["monitor-"] };
+  const opener = "blocked [key=monitor-build]: monitor-build: build unavailable";
+  const forgedClose = "resolved [key=monitor-build]: other work";
+  const ownerClose = "resolved [key=monitor-build]: monitor-build: build available";
   expect(classifyStatusLog(opener + "\n" + forgedClose, options).decisions).toHaveLength(1);
   expect(classifyStatusLog(opener + "\n" + ownerClose, options).decisions).toHaveLength(0);
   expect(classifyStatusLine(ownerClose, options).unreadSurface).toBe(true);

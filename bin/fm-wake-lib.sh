@@ -118,8 +118,7 @@ fm_pid_identity() {
   # Pin COLUMNS wide so the command column is never cut to the ambient terminal
   # width: the identity is written from a wide shell but re-read inside a
   # narrow-COLUMNS hook, where a truncated command would likewise reject a live
-  # watcher (issue #799). This mirrors fm_pending_reply_pid_identity, which pins the
-  # same width for the same reason.
+  # watcher.
   # Pin TZ=UTC0 because lstart renders in local time: a supervision engine whose
   # launcher exports another TZ than the host's hooks would otherwise read the
   # host's grant owner as dead, discard the grant, and refuse its drain.
@@ -477,7 +476,7 @@ fm_lock_clean_known_files() {
 fm_lock_set_role() {
   local lockdir=$1 role=$2 current pid back
   case "$role" in
-    autoarm|terminal-check|task-spawn|forced-teardown) : ;;
+    autoarm|terminal-check|task-spawn) : ;;
     *) return 1 ;;
   esac
   fm_current_pid current || return 1
@@ -1682,20 +1681,6 @@ fm_meta_lock_path() {
   printf '%s/.meta-%s.lock\n' "$dir" "$id"
 }
 
-# fm_task_set_lock_path: the per-home lock guarding WHICH tasks exist in a home,
-# as opposed to fm_meta_lock_path, which guards one task's record.
-#
-# A per-task lock cannot protect a task that does not exist yet. Forced
-# secondmate teardown enumerates a home's task set, locks what it found, and
-# then re-enumerates while removing; a fresh spawn publishing a record inside
-# that window is invisible to the first enumeration and visible to the second,
-# so it gets destructively processed while never lifecycle-locked (reproduced
-# with real agents: a record published 0.249s after teardown began was removed
-# and its worktree returned to the pool, with both commands reporting success).
-# Holding this lock from enumeration through cleanup makes the two operations
-# serialize: either the spawn publishes first and the teardown's preflight
-# covers it, or the teardown owns the set and the spawn refuses. Both directions
-# fail closed.
 fm_task_set_lock_path() {  # <state-dir>
   local state=$1
   [ -n "$state" ] || return 1
@@ -1722,12 +1707,7 @@ fm_local_firstmate_state_dirs() {
 # and project capacity admission (bin/fm-project-capacity-lib.sh), which a
 # fresh spawn evaluates under it on every backend.
 #
-# It is anchored in the local root home's state directory so that every home on
-# this machine that can reach the same pool - the root, and each secondmate home
-# below it, including a remote-seeded home and its own local descendants -
-# derives the identical path. Its identity is the project's resolved origin, so
-# separate clones of one origin share a single lock; an origin-less local-only
-# project falls back to its own worktree top instead of failing to resolve.
+# Clones of the same origin must use the same lock when they share a pool.
 fm_treehouse_project_lock_path() {  # <project-dir>
   local project=$1 root origin identity hash top
   [ -d "$project" ] || return 1
@@ -1769,13 +1749,8 @@ fm_treehouse_pool_slot() {  # <project-dir> <worktree>
 
 # Slot-owner claim: which task a Treehouse pool slot currently belongs to.
 #
-# Treehouse can record ownership durably: `treehouse get --lease --lease-holder`
-# reserves a slot under a label until `treehouse return --if-lease-holder`
-# releases it, and Firstmate uses exactly that for secondmate homes.
-# Herdr crewmate spawns take that path too; the other
-# crewmate spawns acquire their slot through the interactive pane-driven
-# `treehouse get`, whose state
-# entry is a live process lease (owner_pid plus owner_started_at, and `treehouse
+# An interactive lease records a process, not the task that owns the slot.
+# Its state entry is a live process lease (owner_pid plus owner_started_at, and `treehouse
 # status` reports in-use from the processes actually running under the path).
 # That answers "is anything running here", never "which task owns this", and it
 # is released by the very event that makes a task record stale - the worker
@@ -3005,7 +2980,7 @@ fm_wake_status_mark_current() {  # <state> <status-file>
 # Guarded self-announced status append - the one dedup primitive for the status
 # lines THIS home's own machinery writes as bookkeeping it has already presented
 # in the very turn or tick that writes them (answerer-closes resolved lines, a
-# pending-reply escalation close, captain-held transfers). Such a close must
+# captain-held transfers). Such a close must
 # not wake the session that wrote it, so this appends one command's lines
 # together, records the exact appended byte range in the home-owned append
 # ledger (bin/fm-classify-lib.sh), and then advances the watcher's seen marker

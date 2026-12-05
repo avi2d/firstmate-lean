@@ -7,10 +7,7 @@
 #   target. fm-send refuses unresolved guesses rather than falling back to a
 #   tmux window search, because a "successful" send to the wrong endpoint is
 #   worse than a loud failure.
-# The text must be nonempty: an empty or whitespace-only message is refused
-# before anything is marked, recorded, or submitted, because an empty marked
-# secondmate request delivers only marker and correlation bytes and leaves the
-# parent waiting on a reply to nothing.
+# Empty or whitespace-only messages are refused before delivery.
 # Special keys instead of text: fm-send.sh <target> --key Enter
 # Herdr supports Escape, Enter, and C-c.
 #
@@ -20,7 +17,7 @@
 # remote alike. The message is appended as a durable sequenced record under
 # the task's steering inbox (newlines are legal) - state/<id>.inbox/ for a
 # local task, or the remote home's host-local inbox reached through fm-on.sh
-# for a remote secondmate - and the endpoint receives only one short constant
+# for a remote worker - and the endpoint receives only one short constant
 # self-describing doorbell, best-effort. The durable record is
 # the delivery, so the record's fate alone governs the exit: 0 = the steer is
 # durably sent (recorded); nonzero = nothing was confirmed delivered and a
@@ -30,19 +27,7 @@
 # delivery (the error then carries the exact manual close). The remote enqueue
 # is idempotent: the remote leg deduplicates an exact re-run of the same
 # request onto the existing record (bin/fm-task-inbox-lib.sh), so after a lost
-# transport (ssh exit 255, completion unknown) fm-send retries the same leg
-# once itself. For an ordinary reply-bearing request, a later re-run is
-# idempotent only through the printed FM_PENDING_REPLY_EXISTING_CORR=<corr>
-# command: it preserves the same correlation, body, and record, while a plain
-# re-run mints a new correlation and delivers a separate record. An explicit
-# fire-and-forget request instead retries with its same caller-supplied delivery
-# id. A still-unconfirmed reply-bearing request keeps its reply expectation
-# preserved for the record that may have landed.
-# Pending-reply bookkeeping trouble after a durable enqueue NEVER exits
-# nonzero: with the recovery marker stored the watcher reconciles it silently,
-# and with both the commit and the marker lost the send prints a distinct
-# "reply-tracking-degraded (steer delivered, do not resend)" warning instead,
-# because a resend-inviting status there would duplicate a delivered
+# transport (SSH exit 255), the same leg can be retried without duplicating the
 # instruction. There is no delivered-unconfirmed
 # outcome on this plane: "did the doorbell land" is no longer the question -
 # "was the message acted on" is, and that is answered asynchronously for an
@@ -57,82 +42,13 @@
 # TYPED - Local slash commands and text sent to an explicit endpoint.
 # Text is typed once before Enter. Exit 3 means submission was not confirmed;
 # verify the live endpoint before resending.
-# A remote secondmate target has no typed text plane at all:
-# every remote text steer rides the inbox (a marked secondmate request already
-# reaches the harness as marker-prefixed chat rather than a parser command, so
-# routing a remote "/..." or "$..." through the record changes nothing the
-# parser would have seen); only --key still crosses to the remote endpoint.
-#
-# Stage-1 compatibility boundary: classification uses the original pre-marker
-# text, but secondmate marking still precedes every typed submission. Therefore
-# a marked parser-native secondmate invocation intentionally reaches the harness
-# as marker-prefixed chat rather than executing as a parser command. This is a
-# pre-existing interaction retained for byte compatibility in this local-inbox
-# stage; do not move the marker behind the invocation or omit it here. Follow-up
-# fm-send-secondmate-harness-invocation-r1 owns that behavior.
-#
-# From-firstmate marker: when the resolved target is a task selector whose meta
-# records kind=secondmate, the message uses the live-charter-compatible
-# from-firstmate carrier owned by bin/fm-operational-input.sh so the secondmate
-# routes its reply via its status file or a status-pointed doc instead of
-# stranding it in chat the main firstmate never reads. On the inbox plane the
-# marker travels verbatim inside the recorded body. A crewmate/scout target,
-# an explicit backend-target escape-hatch target, and the --key path are never
-# marked - their behavior is unchanged.
-#
-# Parent-owned pending-reply expectation: every newly marked secondmate request
-# except an explicit --fire-and-forget delivery receives a privacy-safe
-# correlation id and a durable parent record under state/pending-replies/ before
-# delivery. Delivery
-# success and reply success are separate facts: delivery never resolves the
-# expectation. On the inbox plane the durable enqueue IS delivery to the task's
-# record, so the expectation is marked delivered at enqueue time; when that
-# bookkeeping commit fails after its durable recovery marker is stored, the
-# send remains successful and watcher reconciliation owns the repair, and when
-# the commit and marker are BOTH lost the send still remains successful with a
-# reply-tracking-degraded warning naming the expectation an operator must
-# inspect (it can no longer reconcile or escalate on its own). Only a
-# failed enqueue discards the expectation. On the typed plane an unconfirmed submit (exit 3) keeps
-# it armed rather than dropping it, and only a proven send failure discards it.
-# Set FM_PENDING_REPLY_EXISTING_CORR=<id> when re-sending a recovery request
-# for an already-open expectation so a second record is not created. Direct
-# unmarked captain input never creates one. A marked secondmate instruction
-# sent with --fire-and-forget <16-hex-delivery-id> uses the same inbox transport
-# without creating a reply expectation; its delivery id makes uncertain retries
-# idempotent while allowing a later identical instruction to be distinct.
-#
-# Remote secondmate delivery: the send crosses fm-on.sh to a host-local leg
-# that writes the message as a
-# durable record into the remote home's steering inbox and rings the remote
-# doorbell, best-effort. The message body travels on the leg's stdin, never as
-# an SSH exec argument, so its size is not bounded by remote argv limits; the
-# distinct send-stdin verb makes an older remote code root reject the call
-# with a usage error instead of misreading the mode word as the body.
-# The remote record is the delivery, exactly as it is
-# locally: leg exit 0 means durably recorded (fm-send then exits 0, marks the
-# pending-reply expectation delivered, and closes any --resolve-key
-# decisions), and any real remote failure fails loudly with the remote leg's
-# own stderr attached. Transport loss (ssh exit 255) means completion unknown,
-# so fm-send retries the identical leg once - safe because the remote write
-# deduplicates the same request onto the same record - and a still-lost
-# transport exits nonzero while preserving a reply-bearing marked request's
-# expectation, since the record may have landed. Its error prints the exact
-# FM_PENDING_REPLY_EXISTING_CORR=<id> resend command that preserves the body
-# and makes a later remote enqueue deduplicate onto that same record. An
-# unconfirmed fire-and-forget request exits 3 and names the same delivery id to
-# retry. Every remote transport attempt is bounded by FM_SEND_REMOTE_BUDGET
-# seconds (default 30, and any override must be a positive integer): a bound
-# hit is completion-unknown and exits through this same unconfirmed contract
-# instead of waiting out a busy remote queue.
-# The remote host runs no re-ring ladder of its own: a swallowed ordinary
-# doorbell surfaces through the parent's pending-reply recovery and escalation,
-# whose recovery request re-rings the remote doorbell when it is enqueued;
-# fire-and-forget delivery deliberately arms neither mechanism. Internal
-# semantic callers may set FM_SEND_EXPECTED_SPAWN_GEN or
-# FM_SEND_EXPECTED_REMOTE_HOST to require that sampled identity to still match
-# during the final locked remote-route validation; unset or empty guards do not
-# change ordinary sends.
-#
+# Remote worker text always uses the inbox.
+# It passes over stdin so text size is not bounded by remote argv limits.
+# Transport exit 255 or a timeout may mean the record landed; retry only with
+# the exact command printed in that case. FM_SEND_REMOTE_BUDGET (default 30)
+# bounds each attempt. Internal callers may bind the route to a sampled spawn
+# with FM_SEND_EXPECTED_SPAWN_GEN and FM_SEND_EXPECTED_REMOTE_HOST.
+
 # Decision closure (answerer-closes): pass --resolve-key <key> (repeatable,
 # before the message) when this send answers an open keyed needs-decision: or
 # blocked: record in the target task's state/<id>.status. fm-send itself
@@ -140,13 +56,7 @@
 # OPEN DECISIONS record closes at answer time and never depends on the busy
 # worker writing a matching resolved line. For ordinary keys the payload is
 # "resolved [key=<key>]: answered: <capped excerpt>" before the emission-time
-# handling owned by bin/fm-classify-lib.sh. A reserved key
-# (pending-reply-* today; bin/fm-classify-lib.sh's reserved-key guard) is
-# closed with the owning library's vocabulary note
-# (fm_pending_reply_close_note_for_key / fm_pending_reply_resolved_note), so
-# the fold actually drops it; a bare answered: note is not a reserved-key
-# transition and is never written for those keys. If this send cannot produce
-# a note the guard will accept, or the structural key would be lost to the
+# handling owned by bin/fm-classify-lib.sh. If the key would be lost to the
 # status-line cap, it refuses before sending and names the cause rather than
 # exiting 0 on a silent no-op. A key nothing owns refuses the same way, for the
 # same reason: delivering an answer this send cannot close would leave the
@@ -167,11 +77,8 @@
 # the close happens at ENQUEUE time, because enqueue is durable delivery to
 # the task's record; the worker reading the answer late is covered by the
 # acknowledgement re-ring ladder. On the typed plane it still waits for the
-# confirmed submit. The close is a LOCAL append for every target kind -
-# crewmate, scout, local secondmate, and remote secondmate alike - because the
-# open-decision ledger fm-wake-drain folds lives in this home's own state dir
-# (a remote mate's escalations reach it through the parent-replies ingest);
-# only the answer message crosses the backend or remote transport.
+# confirmed submit. The local decision closes before the close is mirrored
+# to a remote worker's status log.
 #
 # Answering a decision is the gate-answer path and is main-owned: when any
 # named key is an open needs-decision or a captain-held task
@@ -834,16 +741,7 @@ else
     fi
   fi
   if [ "$INBOX_PLANE" = 1 ] && [ "$TARGET_BACKEND" = remote ]; then
-    # Remote inbox leg: the message becomes a durable record in the remote
-    # home's steering inbox, written idempotently by the host-local leg, then
-    # the remote doorbell rings, best-effort. One identical retry after ssh
-    # 255 is safe by that idempotence; a still-lost transport preserves a
-    # reply-bearing request's expectation, while fire-and-forget reports the
-    # delivery id that must be reused, because the record may have landed.
-    # Every transport attempt is bounded by FM_SEND_REMOTE_BUDGET seconds
-    # (default 30, overridable) so a busy remote queue cannot hold this send
-    # open indefinitely; a bound hit exits through the same
-    # unconfirmed-delivery contract.
+    # The record can land even when SSH loses the reply.
     REMOTE_META_LOCK=$(fm_meta_lock_path "$TARGET_META") || exit 1
     if ! fm_task_inbox_lock_acquire "$REMOTE_META_LOCK"; then
       echo "error: steer not sent to remote $TARGET_REMOTE_NOUN $TARGET_REMOTE_ID: its parent task metadata could not be locked for final delivery validation" >&2

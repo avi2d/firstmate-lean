@@ -20,16 +20,7 @@
 #   maintainer <host>/<owner>/<repo>     - this home develops firstmate for the
 #                                          named upstream
 # A scope names the publication target repository (where a PR lands), not a push
-# destination. In a secondmate home (marked by .fm-secondmate-home) a role file
-# authorizes nothing on its own: it is trusted only when the existing
-# config-inheritance receipt config/.fm-inherit-firstmate-role.generation proves
-# the exact bytes the parent last published there, so a stale or unproven grant
-# is dead on arrival. The parent publishes its resolved role
-# (fm_role_inherit_payload), never its raw file, so a child never gains through
-# supported propagation a grant the parent does not resolve. The receipt proves
-# consistency, not provenance: it prevents accidental publication through
-# supported paths and is not a security boundary against a process that
-# deliberately forges local records.
+# destination.
 #
 # Self-repository detection compares the task's project dir against the running
 # code root by repository lineage, offline: a shared git common dir covers
@@ -53,14 +44,12 @@
 #   fm_role_publication_target <git-dir> - identity a default publication reaches
 #   fm_role_self_repo <project> <root>   - 0 firstmate lineage, 1 not, 2 unknown
 #   fm_role_parse_file <file>            - sets FM_ROLE/FM_ROLE_SCOPE/FM_ROLE_DIAG
-#   fm_role_resolve <home> <config-dir>  - effective role; adds FM_ROLE_SOURCE
-#   fm_role_inherit_payload <home> <config-dir> <out-file>
-#                                        - stage the resolved role a parent publishes
-#   fm_role_gate_self_publish <home> <config> <project> <root> [consent]
+#   fm_role_resolve <config-dir>  - effective role; adds FM_ROLE_SOURCE
+#   fm_role_gate_self_publish <config> <project> <root> [consent]
 #                                        - 0 authorized, 1 refused, 2 not self-repo
 #
 # Global outputs: FM_ROLE (user|maintainer), FM_ROLE_SCOPE (maintainer scope),
-# FM_ROLE_SOURCE (absent|local|inherited), FM_ROLE_DIAG (narrow refusal or
+# FM_ROLE_SOURCE (absent|local), FM_ROLE_DIAG (narrow refusal or
 # malformed-input reason), FM_ROLE_PUB_TARGET, FM_ROLE_PUB_AUTHORITY,
 # FM_ROLE_PUB_DENIAL.
 
@@ -352,11 +341,8 @@ fm_role_parse_file() {
   return 0
 }
 
-# fm_role_sha256_stdin - hex digest of stdin on either digest tool.
-# FM_ROLE_DIAG. A secondmate home (its .fm-secondmate-home marker) requires the
-# inheritance receipt for any grant; a file it cannot prove is dead on arrival.
 fm_role_resolve() {
-  local config=$2 role_file
+  local config=$1 role_file
   FM_ROLE=user
   FM_ROLE_SCOPE=
   # shellcheck disable=SC2034 # Output global, read by the sourcing caller.
@@ -376,7 +362,7 @@ fm_role_resolve() {
   return 0
 }
 
-# fm_role_gate_self_publish <home> <config-dir> <project-dir> <code-root> [consent]
+# fm_role_gate_self_publish <config-dir> <project-dir> <code-root> [consent]
 # Evaluate whether this home may run a publication contract for a task on
 # firstmate's own repository. rc 0 authorized (FM_ROLE_PUB_AUTHORITY names the
 # source: maintainer scope or task consent); rc 1 refused (FM_ROLE_PUB_DENIAL
@@ -384,7 +370,7 @@ fm_role_resolve() {
 # and the boundary does not apply. FM_ROLE_PUB_TARGET is the normalized
 # publication target when determinable.
 fm_role_gate_self_publish() {
-  local home=$1 config=$2 proj=$3 root=$4 consent=${5:-} lineage=0
+  local config=$1 proj=$2 root=$3 consent=${4:-} lineage=0
   FM_ROLE_PUB_TARGET=
   # shellcheck disable=SC2034 # Output global, read by the sourcing caller.
   FM_ROLE_PUB_AUTHORITY=
@@ -400,7 +386,7 @@ fm_role_gate_self_publish() {
     FM_ROLE_PUB_DENIAL="cannot determine whether $proj shares firstmate's history (the code root $root has no readable history, or a shallow clone shares no root commit); fetch full history (git fetch --unshallow) before dispatching publishing work"
     return 1
   fi
-  fm_role_resolve "$home" "$config"
+  fm_role_resolve "$config"
   if [ -n "$consent" ]; then
     consent=$(fm_role_scope_norm "$consent")
     if ! fm_role_scope_valid "$consent"; then

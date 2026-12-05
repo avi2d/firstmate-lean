@@ -481,8 +481,8 @@ test_remote_worker_answer_closes_locally() {
 }
 
 # The reported failure: a remote reply line prepends a
-# "[corr=<hex>]" correlation tag ahead of "[key=...]"
-# (needs-decision [corr=d448ea86afa4bf67] [key=x]: ...). The verb parser used
+# "[build=preview]" correlation tag ahead of "[key=...]"
+# (needs-decision [build=preview] [key=x]: ...). The verb parser used
 # to strip only a leading "[key=...]" token, so the corr tag stayed glued onto
 # the returned verb and the fold never recognized the line as a decision at
 # all - "--resolve-key x" refused with "no open decision with that key" even
@@ -493,7 +493,7 @@ test_remote_reply_corr_tag_does_not_block_resolve_key() {
   dir="$TMP_ROOT/remote-corr-tag"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"; ssh_log="$dir/ssh.log"; : > "$ssh_log"
   home=$(setup_remote_home remote-corr-tag)
-  printf 'needs-decision [corr=d448ea86afa4bf67] [key=loan-installment-cadence-amount]: pick the cadence\n' \
+  printf 'needs-decision [build=preview] [key=loan-installment-cadence-amount]: pick the cadence\n' \
     > "$home/state/rsm.status"
 
   out=$(drain_out "$home")
@@ -513,7 +513,7 @@ test_remote_reply_corr_tag_does_not_block_resolve_key() {
   if printf '%s' "$out" | grep -F 'OPEN DECISIONS' >/dev/null; then
     fail "the answered corr-tagged remote decision still lists as open: $out"
   fi
-  pass "fm-send --resolve-key: a remote reply's leading [corr=...] tag no longer blocks closing its stated key"
+  pass "fm-send --resolve-key: a leading build tag no longer blocks closing its stated key"
 }
 
 test_remote_transport_failure_does_not_close() {
@@ -587,18 +587,18 @@ test_unrelated_writer_cannot_close_or_hijack_reserved_key() {
   local home out key corr
   home=$(setup_home reserved-guard)
   corr=abcdef0123456789
-  key="pending-reply-$corr"
+  key="monitor-$corr"
   fm_write_herdr_meta "$home/state/mate.meta" "sess:w1:p1" "kind=ship"
   {
-    printf 'blocked [key=%s]: pending-reply-missed: task=mate pending-reply-id=%s request=ship it\n' \
+    printf 'blocked [key=%s]: monitor-missed: task=mate monitor-id=%s request=ship it\n' \
       "$key" "$corr"
     printf 'blocked [key=%s]: shipping is blocked on infra\n' "$key"
     printf 'resolved [key=%s]: answered: operator thought this would close it\n' "$key"
     printf 'resolved [key=%s]: all good now\n' "$key"
   } > "$home/state/mate.status"
 
-  out=$(FM_CLASSIFY_RESERVED_KEY_PREFIXES='pending-reply-' drain_out "$home")
-  printf '%s' "$out" | grep -F "pending-reply-id=$corr" >/dev/null \
+  out=$(FM_CLASSIFY_RESERVED_KEY_PREFIXES='monitor-' drain_out "$home")
+  printf '%s' "$out" | grep -F "monitor-id=$corr" >/dev/null \
     || fail "an unrelated answered: resolution cleared a reserved decision: $out"
   if printf '%s' "$out" | grep -F 'shipping is blocked on infra' >/dev/null; then
     fail "an unrelated writer took over a reserved decision key: $out"
@@ -617,7 +617,7 @@ test_unclosable_reserved_key_refuses_before_send() {
   : > "$log"
   env PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_CLASSIFY_RESERVED_KEY_PREFIXES='pending-reply- secret-' \
+    FM_CLASSIFY_RESERVED_KEY_PREFIXES='monitor- secret-' \
     "$SEND" t1 --resolve-key secret-abc "this must not silently no-op" >/dev/null 2>"$err"; rc=$?
   [ "$rc" -ne 0 ] || fail "a reserved key this send cannot close should refuse"
   assert_contains "$(cat "$err")" "--resolve-key 'secret-abc'" "the refusal should name the reserved key"

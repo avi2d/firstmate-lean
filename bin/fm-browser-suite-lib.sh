@@ -68,7 +68,7 @@ fm_browser_suite_task() {  # <project-name> <brief>
   [ -f "$brief" ] && grep -Eq '^[[:space:]]*Browser suite: yes[[:space:]]*$' "$brief"
 }
 
-# Every home on the machine shares one stamp, so the gap spans secondmate homes.
+# Every home on the machine shares one stamp, so the gap spans homes.
 fm_browser_suite_stamp_file() {  # <home>
   local root
   root=$(fm_firstmate_root_home "$1") || return 1

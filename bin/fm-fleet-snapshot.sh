@@ -118,7 +118,7 @@ last_nonempty_line() {  # <file>
 }
 
 # A local crew-state read is bounded so one slow child cannot extend this
-# snapshot without limit. Remote secondmate endpoint liveness is never read here.
+# snapshot without limit. Remote endpoint liveness is never read here.
 # A local read that hits the bound folds to state unknown.
 crew_state_json() {  # <id> [<captured-meta>] [<captured-status>]
   local id=$1 captured_meta=${2:-} captured_status=${3:-} raw rest state source detail sep
@@ -739,10 +739,7 @@ task_json_lines() {
   done | jq -s 'sort_by(.id)'
 }
 
-# Main-home current-inventory validity: same orphan / unstructured-current checks
-# used by secondmate_home_summary_json, without inventing live task rows.
-# Meta inventory remains the sole source of live workers; this object only
-# discloses backlog↔task inconsistency for renderers (Bearings omitted/gates).
+# Backlog inconsistencies cannot establish live task rows.
 main_inventory_json() {  # <backlog-json-file> <tasks-json-file>
   jq -n \
     --slurpfile backlog "$1" \
@@ -769,10 +766,6 @@ main_inventory_json() {  # <backlog-json-file> <tasks-json-file>
       }'
 }
 
-# Project one home's canonical structured inventory into the bounded shape a
-# validated parent read needs.
-# This mode never reads parent events or terminal text and never aggregates
-# nested secondmates.
 snapshot_cleanup() {
   snapshot_task_cleanup
   cleanup_json_files

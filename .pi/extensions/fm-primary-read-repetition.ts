@@ -62,7 +62,7 @@ function operational(text: string): boolean {
   // Reserve the full marked protocol namespace, including persisted legacy
   // untyped inputs and future kinds. None represents fresh interactive intent.
   return text.startsWith("\u2063FIRSTMATE_OP: ") ||
-    text.startsWith("[fm-from-firstmate]\u2063") || text.startsWith("\u2063Supervisor escalate (");
+    text.startsWith("\u2063Supervisor escalate (");
 }
 
 export function registerReadRepetitionGuard(pi: ExtensionAPI, options: {

@@ -6,7 +6,7 @@
 # holds. assert_no_regex accepts a clean absence, and rejects a matching line, a
 # missing file, an invalid pattern, and a directory. The last case pins the
 # escaped interactive-agent label guard: the anchored label pattern must tolerate
-# the secondmate label's `.fm-remote` suffix and a dot-substituted lookalike that
+# the fixture label's `.fm-remote` suffix and a dot-substituted lookalike that
 # a literal-dot pattern would have matched, yet still reject the label itself.
 set -eu
 

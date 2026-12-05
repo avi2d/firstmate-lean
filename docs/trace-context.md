@@ -1,7 +1,7 @@
 # Native W3C trace-context propagation
 
 Firstmate can propagate a W3C [`traceparent`](https://www.w3.org/TR/trace-context/) to every agent it spawns so an external observer can identify each task as exactly one trace and correlate everything that task runs under that one identity.
-The trace boundary is the task: a persistent Secondmate is routing infrastructure with its own agent identity, never a shared trace root for the unrelated tasks routed through it.
+Each task is its own trace boundary.
 The capability is default-off, source-owned, vendor-neutral, and deliberately narrow.
 This document is the rationale and current-behavior guide; `docs/configuration.md` owns the configuration schema, `bin/fm-trace-context-lib.sh`'s header owns the exact mechanics, and [`verification/trace-context.md`](verification/trace-context.md) records the repeatable test evidence.
 
@@ -25,7 +25,7 @@ This feature parents no SDK span by itself.
 Because the injected carrier and the recorded carrier are the same string, an observer that reads the metadata reconstructs exactly the identity the child received.
 The pre-launch environment hook passes the context to Pi and Pi-signed ships and scouts.
 This is the same coverage `GOTMPDIR` already has and requires no trace-specific `launch_template()` behavior.
-Ship, scout, and Secondmate spawns reach that site on the herdr backend.
+Ship and scout spawns reach that site on the Herdr backend.
 
 ## Root and recovery semantics
 
@@ -33,12 +33,12 @@ The point of these rules is one trace per task: never merge unrelated tasks, and
 
 - **Root** - a spawn whose task meta holds no valid recorded carrier mints a fresh trace id, a fresh span id, and sampled flags (`01`).
   This begins a new trace, one per task.
-  The spawning process's own ambient `TRACEPARENT` is never adopted: that value is the agent identity the process itself received at its launch, and a persistent Secondmate keeps it for its whole life while unrelated requests are routed through it.
-  Adopting it would chain every routed task into one ever-growing trace per Secondmate; instead each routed task roots its own trace.
+  The launcher never adopts its ambient `TRACEPARENT`, which identifies the launching process rather than its task.
+  Otherwise unrelated tasks would share one trace.
 - **Recovery** - a valid `traceparent=` already recorded in the task's meta is reused verbatim, so a relaunched or recovered task keeps one stable identity across restarts rather than starting a second trace.
   A corrupt recorded value is re-minted as a fresh root rather than propagated.
 
-Because ambient `TRACEPARENT` is never read, the environment a supervisor happens to run under - a Secondmate's launch-time carrier, or an operator shell with a leftover `TRACEPARENT` - cannot leak into new task identities.
+An operator shell's leftover `TRACEPARENT` cannot leak into new task identities.
 Disabling propagation is an intentional trace boundary: a disabled home injects no carrier into a newly launched or relaunched agent even when the task meta already contains a valid `traceparent=`.
 An actual disabled relaunch regenerates the task meta without `traceparent=`, so a later enabled relaunch roots a new trace instead of resuming the identity from before the boundary; reusing an already-alive remote endpoint is not a relaunch and preserves the carrier that agent already holds.
 
@@ -50,13 +50,7 @@ Every spawn from that home reads only the frozen `on` or `off` decision.
 Later config or environment edits are ignored until that home starts a new session.
 Missing, stale, unreadable, invalid, or unsuccessfully published effective state defaults safely to `off`.
 
-When the primary launches a Secondmate, local or remote, it propagates `config/trace-context` into the Secondmate home and passes the primary session's frozen decision as a non-empty `FM_TRACE_CONTEXT=on|off` launch override.
-The Secondmate resolves that inherited override when its own home session starts.
-That flag is session-scoped enablement rather than durable configuration, so it is transferred at the launch convergence point - where the frozen decision is handed over with it - and left untouched by live convergence into an already-running home, on local and remote routes alike.
-What propagates is the enablement decision, never trace identity: a Secondmate launched while enabled receives its own task carrier from the primary - the Secondmate agent's identity, reused verbatim when the Secondmate itself is relaunched - and each worker it spawns roots its own per-task trace.
-A Secondmate launched while disabled keeps its workers untraced even if `config/trace-context` is present in its home.
-When enabled, a relaunch reuses the task's valid recorded carrier; a task without one roots a fresh trace.
-A duplicate Secondmate launch is refused before trace-context inheritance, so duplicate-launch preflight does not mutate the Secondmate home.
+
 
 Changing the setting across the whole fleet requires a manual full fleet restart so every home starts a new session and freezes the new decision.
 Firstmate does not monitor setting drift, detect mismatches, refuse launches, or automatically stop or restart any home.

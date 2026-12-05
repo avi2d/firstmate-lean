@@ -81,12 +81,7 @@ unset _fm_classify_nounset
 # verb-aware: a nonterminal working: or paused: line never becomes captain-relevant
 # merely because its prose contains one of those tokens (for example
 # "working: rebased onto merged #76").
-# A declaration whose prefix is not one of those verbs is still an event, shown
-# as the line itself. That covers an unknown word such as parked: or holding:,
-# and a known verb whose correlation token is missing or mismatched, so the
-# declaration cannot disappear behind an earlier recognized line. Continuation
-# prose is not a prefix and stays off that path. Recognized verbs keep the
-# classification below.
+# An unknown status verb remains visible instead of hiding behind the prior event.
 FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'
 
 # The declared-wait verb. A crew (or firstmate steering it) appends
@@ -185,54 +180,17 @@ _fm_status_verb_recognized() {  # <verb>
   return 1
 }
 
-# 0 when <word> is a correlation-token attempt the strict parser did not accept.
-# A well-formed token is stripped before this sees the verb, so only a missing
-# or mismatched token remains here.
-_fm_status_corr_attempt() {  # <word>
-  case "$1" in
-    corr|corr=*) return 0 ;;
-  esac
-  return 1
-}
-
-# 0 when <line> declares a status prefix that did not parse as a recognized verb.
-# An unknown lowercase word (parked:, holding:) is one shape. A recognized verb
-# followed only by a missing or mismatched correlation token is the other, as is
-# a token written ahead of the verb. The line stays that text: it does not
-# become the verb the token failed to separate. Continuation prose is not a
-# prefix, including a sentence that merely starts with a known verb, a label
-# such as Reason: or e.g.:, a URL, or a clock time such as 10:30.
 status_prefix_unrecognized() {  # <status-line>
-  local line verb first rest word
+  local line verb
   _fm_status_unstamped "$1" line
   case "$line" in *:*) ;; *) return 1 ;; esac
   case "${line#*:}" in ''|[[:space:]]*) ;; *) return 1 ;; esac
   status_line_verb "$line" verb
-  [ -n "$verb" ] || return 1
   _fm_status_verb_recognized "$verb" && return 1
-  first=${verb%%[[:space:]]*}
-  rest=${verb#"$first"}
-  rest=${rest#"${rest%%[![:space:]]*}"}
-  if [ -z "$rest" ]; then
-    case "$first" in [[:lower:]]*) ;; *) return 1 ;; esac
-    case "$first" in *[![:lower:]-]*) return 1 ;; esac
-    return 0
-  fi
-  if _fm_status_corr_attempt "$first"; then
-    word=${rest%%[[:space:]]*}
-    _fm_status_verb_recognized "$word" || return 1
-    rest=${rest#"$word"}
-    rest=${rest#"${rest%%[![:space:]]*}"}
-  else
-    _fm_status_verb_recognized "$first" || return 1
-  fi
-  while [ -n "$rest" ]; do
-    word=${rest%%[[:space:]]*}
-    _fm_status_corr_attempt "$word" || return 1
-    rest=${rest#"$word"}
-    rest=${rest#"${rest%%[![:space:]]*}"}
-  done
-  return 0
+  case "$verb" in
+    [[:lower:]]*) case "$verb" in *[![:lower:]-]*) return 1 ;; esac ;;
+    *) return 1 ;;
+  esac
 }
 
 # Print "<previous event>\n<latest event>" for the status lines on stdin, and
@@ -260,7 +218,7 @@ _fm_status_line_is_event() {  # <line> <legacy-captain-re>
   local verb unstamped
   case "$1" in *:*) status_line_verb "$1" verb ;; *) verb='' ;; esac
   _fm_status_verb_recognized "$verb" && return 0
-  # Unrecognized verb-shaped prefixes (parked:, holding:, bad corr tokens) stay
+  # Unrecognized verb-shaped prefixes (parked:, holding:) stay
   # events so a bad declaration cannot vanish behind an earlier recognized line.
   status_prefix_unrecognized "$1" && return 0
   _fm_status_unstamped "$1" unstamped
@@ -436,7 +394,7 @@ status_paused_until() {  # <status-line> -> epoch on stdout
 
 # --- optional event emission time -------------------------------------------
 # New writers may append "[at=<epoch>]" before the first colon, alongside key
-# and corr tags in any order. Epoch is UTC Unix seconds: canonical unsigned
+# and other tags in any order. Epoch is UTC Unix seconds: canonical unsigned
 # decimal, at most 12 digits (bounded for safe shell arithmetic). For example:
 #   resolved [key=api-shape] [at=1788576000]: answered: use REST
 # No colons appear inside this field, so existing verb/key/note readers retain
@@ -548,7 +506,7 @@ _fm_status_unstamped() {  # <status-line> <out-var> -> line with its stamp remov
 }
 
 # Retry deduplication ignores only a well-formed optional numeric time tag;
-# all other bytes, including correlation metadata, still identify the event.
+# all other bytes still identify the event.
 # Both sides normalize through _fm_status_untimed, so a stamped retry of an
 # already-recorded event can never read as a new one.
 # A match stays recorded for the life of the file, whatever follows it: a
@@ -575,8 +533,7 @@ status_event_recorded() {  # <status-file> <new-status-line>
 # statement of the status-fold contract that fixes this - a needs-decision/blocked
 # line OPENS a keyed decision, and an explicit resolution or a verified
 # captain-held backlog transfer referencing that key CLOSES it.
-# Ship/scout terminal declarations supersede stale log decisions; a secondmate's
-# terminal event may describe other work and cannot close an unrelated decision.
+# Ship and scout terminal declarations supersede stale decisions.
 # Who WRITES the closing line is owned elsewhere: the answering firstmate closes
 # at answer time through fm-send's --resolve-key (bin/fm-send.sh header), and a
 # worker self-closes only a blocker that cleared without an answer (bin/fm-brief.sh
@@ -604,49 +561,6 @@ status_event_recorded() {  # <status-file> <new-status-line>
 # number of "[name=value]" tags before the colon, in any order, so verb parsing
 # ends at the first tag rather than special-casing "[key=...]".
 #
-# Correlation tokens. That bracket rule already covers every BRACKETED tag,
-# including the "[corr=<16 hex>]" form. It does not cover the UNBRACKETED
-# corr=<16 hex> token, which a secondmate answering a marked request
-# echoes on its parent status line ahead of the key tag (bin/fm-brief.sh), so a
-# real transition routinely arrives as
-#   needs-decision corr=<16 hex> [key=texte-du-mur]: <summary>
-#   resolved       corr=<16 hex> [key=texte-du-mur]: <how it was decided>
-# and a recovery turn can leave two such tokens on one line. All of those must
-# read as the bare verb, in BOTH directions: a verb parse that keeps the token
-# glued on matches no arm of _fm_decision_fold_line, so the opener never opens
-# and the closer never closes, and a captain decision goes silently missing.
-# Recognition starts only AFTER the retained leading verb: a token-first line
-# keeps that token, so its following word cannot impersonate a transition and
-# close a decision the captain is owed.
-#
-# Recognition is deliberately narrow: EXACTLY the corr=<16 hex> token, whole
-# word, and nothing else. An arbitrary "<name>=<value>" token is NOT skipped.
-# Skipping unknown tokens would be the permissive road - it would let any
-# free-text word carrying an equals sign ("resolved x=1 [key=k]: ...") reduce to
-# a bare verb and impersonate a transition, which is the takeover the strict
-# parse and _fm_decision_key_transition_allowed exist to prevent. Recognising
-# only what a firstmate library actually writes costs one more line here each
-# time a real new token shape is introduced, and that is the intended trade: a
-# new shape is a deliberate, reviewed edit rather than a silent widening. A line
-# whose token is malformed, wrong-length, or merely mentioned in prose keeps its
-# extra words and therefore stays a non-transition, exactly as before.
-#
-# The 16 hex classes are written out literally rather than built from a
-# variable: a variable holding a glob is only re-read as a pattern under some
-# shells' expansion rules, and a safety parse must not turn on that.
-#
-# 0 if <word> is, in whole, an unbracketed correlation token this fleet's own
-# tooling writes. The bracketed form never reaches here: the tag rule above has
-# already ended the verb parse at its opening bracket.
-_fm_classify_is_corr_token() {  # <word>
-  case "$1" in
-    corr=[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f])
-      return 0
-      ;;
-  esac
-  return 1
-}
-
 # Printed, or assigned to <out-var> when one is given, so a per-line caller on a
 # hot path can take the verb without forking a command substitution. Under bash's
 # dynamic scope an <out-var> named like one of this function's own locals (v, out,
@@ -656,27 +570,7 @@ status_line_verb() {  # <status-line> [<out-var>] -> leading verb word
   v=${v%%\[*}
   v=${v#"${v%%[![:space:]]*}"}
   v=${v%"${v##*[![:space:]]}"}
-  # Fast path, and the whole no-regression guarantee: a prefix that cannot
-  # contain a correlation token is returned byte-for-byte as before, so every
-  # line without one keeps its exact historical verb, spacing included.
-  case "$v" in
-    *corr=*)
-      # Retain the first word, then drop only recognised tokens from the remaining
-      # whole words. Anything unrecognised stays, so prose still matches no verb.
-      word=${v%%[[:space:]]*}
-      out=$word
-      v=${v#"$word"}
-      v=${v#"${v%%[![:space:]]*}"}
-      while [ -n "$v" ]; do
-        word=${v%%[[:space:]]*}
-        v=${v#"$word"}
-        v=${v#"${v%%[![:space:]]*}"}
-        _fm_classify_is_corr_token "$word" && continue
-        out="$out $word"
-      done
-      ;;
-    *) out=$v ;;
-  esac
+  out=$v
   # A leading bare epoch is a stamp spelling, not part of the verb.
   case "$out" in
     [0-9]*[[:space:]]*)
@@ -795,22 +689,7 @@ EOF
 # rule, so the two consumption strategies can never drift apart on semantics.
 # Reserved decision-key namespaces, and the rule that makes them mean something.
 #
-# A key like `pending-reply-<id>` names a decision that one library raises and is
-# the only thing that ever closes it. Every writer reaches this same stream: a
-# local mate appends straight into it, and a remote mate's lines are mirrored
-# into it verbatim. So without a rule here, any writer could claim a reserved
-# key with an unrelated note, take the key over in this fold, and permanently
-# block the owner's close - leaving a decision nothing will ever resolve - or
-# clear the owner's decision with a bare resolution.
-#
-# The rule is deliberately generic, so this fold needs no knowledge of any
-# particular owner: a reserved key may only be opened or closed by a line whose
-# note speaks that namespace's own vocabulary, which its owner states by
-# beginning the note with a `<namespace>...:` token. A line failing that is not a
-# decision transition at all here and is folded as ordinary status. This is a
-# consumer-side rule on purpose - it protects local and remote writers
-# identically, and it can never fail a whole delta or wedge a stream the way a
-# writer-side rejection would.
+# Only a note with the namespace prefix may change a reserved key.
 FM_CLASSIFY_RESERVED_KEY_PREFIXES_DEFAULT=''
 
 # 0 when <key> is not reserved, or is reserved and <note> speaks its vocabulary.
@@ -969,14 +848,7 @@ EOF
   printf '%s\n' "$current"
 }
 
-# The subset of status_open_decisions the task raised about its own work: a
-# reserved-namespace key is raised by a supervisor library about the task (a
-# pending-reply escalation), a `remote-reply-continuity-` key is the parent's
-# own blocker about a broken remote reply mirror, and a `captain-hold-` key relays a child
-# decision a secondmate escalated to the captain (bin/fm-captain-hold.sh) while
-# it keeps working, so the task is not waiting on any of them. Pending-reply
-# recovery and a fire-and-forget retry ring consult this set and leave a task
-# alone while it is non-empty.
+# Supervisor-owned keys do not mean the worker is waiting for an answer.
 status_own_open_decisions() {  # <status-file>
   status_open_decisions "$1" | _fm_open_set_own_rows
 }
@@ -1814,27 +1686,8 @@ _fm_open_decisions_cursor_path() {  # <status-file>
   printf '%s/.%s.open-decisions-cursor' "$dir" "${base%.status}"
 }
 
-# 4: verb parsing ends at the first "[name=value]" tag rather than only at a
-# "[key=...]" one, so lines carrying another bracketed tag first became opens
-# and closes.
-# 5: status_line_verb now also reads through an UNBRACKETED correlation token,
-# so lines that previously folded as ordinary status become opens and closes.
-# 6: a done/failed line on a ship or scout closes every open decision, and the
-# persisted version now carries the task kind, so cursors folded without that
-# terminal rule are discarded.
-# 7: that terminal rule now fires only for a line carrying a colon, so a cursor
-# folded when bare prose could close every open decision is discarded.
-# 8: a colonless line without a complete "[key=...]" token is no longer a
-# transition at all, so a cursor holding a phantom decision that bare prose
-# opened - which no later line could close - is discarded.
-# 9: the two colon tests read the line with its time tag stripped, so a
-# malformed worker stamp whose colons used to pose as the head/note separator
-# no longer opens or closes anything; cursors folded under that reading are
-# discarded.
-# Version 4 was already spent on the bracketed-tag parser change above, and a
-# cursor persisted under that reading predates this one, so it must still be
-# discarded and rebuilt from byte 0 under the new reading.
-FM_OPEN_DECISIONS_FOLD_VERSION=9
+# A cursor is valid only under the grammar that folded it.
+FM_OPEN_DECISIONS_FOLD_VERSION=10
 
 # Portable device:inode identity for the rotation/recreation check below.
 _fm_open_decisions_file_ident() {  # <file> -> strongest available identity
@@ -2646,7 +2499,7 @@ EOF
 #
 # The drain annotation historically printed only the newest status line, so a
 # substantive `note:` answer immediately followed by a routine `note:` (or a
-# pending-reply resolution buried under a later unrelated append) never reached
+# reserved-key resolution buried under a later unrelated append) never reached
 # the supervisor. Those verbs also never enter the OPEN DECISIONS fold, so they
 # had no other surfacing path.
 # These helpers are the ONE owner of "what is still unread since the last drain
@@ -2660,7 +2513,7 @@ EOF
 # prints nothing, so already-presented bytes are not replayed as new. Teardown
 # retires a task's manifest row with its status file, so reusing a task ID starts
 # the replacement log unread at byte 0. Informational `note:` lines and
-# reserved-key pending-reply resolutions are the fleet-wide unread surface;
+# reserved-key resolutions are the fleet-wide unread surface;
 # they are not open decisions and are not persisted in the folded open-set.
 
 # Read the legacy per-task open-decisions cursor used to seed the presentation
@@ -2766,7 +2619,7 @@ status_new_lines_since_cursor() {  # <status-file> [<captured-end-offset>]
 }
 
 # 0 when a status line is an informational `note:`, a `followup:`, or a
-# reserved-key pending-reply resolution. Those lines never fold into OPEN
+# reserved-key resolution. Those lines never fold into OPEN
 # DECISIONS, so the drain's unread-status surface is their only guaranteed
 # presentation.
 status_line_is_unread_surface() {  # <status-line>
@@ -2794,7 +2647,7 @@ status_line_is_unread_surface() {  # <status-line>
 }
 
 # Fleet-wide unread informational lines: one "<task>\t<status-line>" row per
-# still-unread `note:`, `followup:`, or pending-reply resolution, in glob (task id) order.
+# still-unread `note:`, `followup:`, or reserved-key resolution, in glob (task id) order.
 # Prints nothing when none are unread. Directory scan rejects status symlinks
 # the same way scan_open_decisions does.
 scan_unread_surface_lines() {  # <state>
@@ -3071,7 +2924,7 @@ EOF
 # ` ; ` so callers report the complete captured span before committing it.
 # With optional <record-var>, it assigns that record instead of printing it; with
 # optional <needs-decision-var>, it also assigns 1 when the span newly surfaces a
-# needs-decision, captain-held declaration, or pending-reply escalation, otherwise
+# needs-decision, captain-held declaration, or reserved-key blocker, otherwise
 # 0. This side-band classification never changes the event text.
 # It returns 1 after a successful classification with no actionable event; an
 # existing log still produces its committable endpoint and identity, while an absent

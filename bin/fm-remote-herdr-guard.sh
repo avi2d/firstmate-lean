@@ -31,7 +31,7 @@
 #                                          another foreign server
 #   the foreign server does not release the socket in time -> exit 1
 # A takeover closes every pane in that session; the parent firstmate's
-# secondmate liveness sweep relaunches its mates into the Aqua-born server.
+# a remote spawn launches its worker into the Aqua-born server.
 # bin/fm-remote-herdr-owner-lib.sh owns the owner discovery and the birth
 # markers; FM_REMOTE_HERDR_GUARD_STOP_WAIT_TENTHS (default 50) bounds the
 # release wait in tenths of a second. Every decision prints one line to

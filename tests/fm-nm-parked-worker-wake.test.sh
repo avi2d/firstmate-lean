@@ -262,7 +262,4 @@ pass "a verified captain-held transfer stays quiet"
 
 state=$(fm_test_tmproot nm-parked-case-mate)
 FM_FAKE_AXI_STATUS=$(toon_lint_parked)
-make_case "$state" t1 fm/lint-fix secondmate "paused: waiting on no-mistakes run 01LINTPARKED01 to clear its lint gate"
-if ring_probe "$state" test:0 t1; then fail "secondmate pause rang"; fi
-[ "$(inbox_count "$state" t1)" = 0 ] || fail "secondmate pause wrote a steer"
 pass "a non-ship pause stays quiet"

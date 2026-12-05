@@ -329,7 +329,7 @@ collect_home_snapshot() {
     remote_host=$m_remote_host
     if [ -n "$remote_host" ]; then
       # An observation only surfaces for a live task, and reading a status
-      # file walks it line by line, which costs seconds on large secondmate logs.
+      # file walks it line by line, which costs seconds on large status logs.
       case "${spawn_gen#s}" in [0-9]*) observe_remote_stub "$id" "$kind" "$home/state/$id.status" "$work/obs.jsonl" ;; esac
       continue
     fi

@@ -171,18 +171,17 @@ test_full_heavy_cap_defers_one_more_then_release_admits() {
   pass "a full heavy cap defers one more, and a handoff admits it again"
 }
 
-test_handed_off_and_secondmate_records_do_not_count() {
+test_handed_off_records_do_not_count() {
   local case_dir home out rc=0
   case_dir=$(make_case holders task-c)
   home="$case_dir/home"
   write_live "$home" live-a "$case_dir/project"
   write_live "$home" live-b "$case_dir/project"
   write_live "$home" handed "$case_dir/project" "pr=https://example.invalid/o/r/pull/2"
-  fm_write_meta "$home/state/mate-x.meta" "kind=secondmate" "project=$case_dir/project"
   out=$(spawn_ship_load 1.0 "$case_dir" task-c) || rc=$?
-  expect_code 0 "$rc" "a handed-off or secondmate record counted as a heavy worker: $out"
+  expect_code 0 "$rc" "a handed-off record counted as a heavy worker: $out"
   assert_contains "$out" "spawned task-c" "the spawn did not launch"
-  pass "handed-off and secondmate records hold no heavy-worker place"
+  pass "handed-off records hold no heavy-worker place"
 }
 
 test_restart_does_not_count_its_own_record() {
@@ -334,7 +333,7 @@ test_full_heavy_cap_defers_one_more_then_release_admits
 test_terminal_and_waiting_holders_free_heavy_places_then_resume_retakes_them
 test_remote_records_hold_no_heavy_place
 test_local_record_still_counts_beside_remote_records
-test_handed_off_and_secondmate_records_do_not_count
+test_handed_off_records_do_not_count
 test_restart_does_not_count_its_own_record
 test_unreadable_record_refuses
 test_declared_heavy_limit_tunes_the_gate

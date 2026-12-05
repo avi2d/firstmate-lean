@@ -536,9 +536,9 @@ if fm_on remote-mac fm-probe-two.sh >/dev/null 2>&1; then
   fail "an ambiguous SSH alias was accepted"
 fi
 out=$(fm_on ios fm-probe-two.sh)
-assert_contains "$out" "home=$REMOTE_HOME" "secondmate-id routing broke after alias ambiguity"
+assert_contains "$out" "home=$REMOTE_HOME" "execution-home route broke after alias ambiguity"
 write_registry
-pass "ambiguous aliases refuse while exact secondmate ids remain routable"
+pass "ambiguous aliases refuse while exact execution-home ids remain routable"
 
 : > "$SSH_COUNT"
 set +e

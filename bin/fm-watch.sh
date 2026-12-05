@@ -153,40 +153,6 @@
 #   check: inactive-outcome bounded poll-loop reconciliation found a suspicious
 #                          inactive terminal outcome that still lacks its durable
 #                          upstream receipt
-#   check: secondmate wake-loop stalled: mate=<id> row=<seq> idle=<seconds>s
-#                          an actionable row in an endpoint-recorded local
-#                          secondmate home's durable wake queue did not advance
-#                          between observations for FM_SECONDMATE_WAKE_STALL_SECS
-#                          while the mate was not in an active turn (a busy mate
-#                          is exempt only until the queue has been frozen for
-#                          BUSY_TURN_MAX_SECS); declared external-wait pause
-#                          rows do not feed this escalation; a mate whose
-#                          semantic busy class is exactly idle, whose agent is
-#                          alive, and whose composer is not pending is rung
-#                          once so its own home can drain, and the parent
-#                          notification is withheld until that same row stays
-#                          frozen for another stall interval; unknown or
-#                          ring-unsafe panes keep the parent alarm; empty
-#                          inbox and a fresh child beacon are not idle proof;
-#                          the foreign queue itself stays read-only, and one
-#                          parent notification covers each no-progress episode
-#   check: secondmate <id> auto-relaunched after <cause> (<where>)
-#                          the liveness tick probed a registered secondmate's
-#                          recorded endpoint, got the recovery-grade `dead` or
-#                          `missing` verdict, and relaunched it through the
-#                          same guarded fm-spawn.sh --secondmate path the
-#                          session-start sweep uses; one wake per relaunch, and
-#                          state/.secondmate-relaunch-<id> keeps the durable
-#                          per-mate count
-#   check: secondmate <id> auto-relaunch failed after <cause>: <detail>
-#                          the same verdict authorized recovery but the
-#                          relaunch itself failed; the attempt is ledgered and
-#                          counts toward the bound below
-#   check: secondmate <id> auto-relaunch paused after <n> attempts in <s>s; ...
-#                          a mate that kept dying exceeded its bounded relaunch
-#                          budget and is parked until a probe reads it live
-#                          again (FM_SECONDMATE_LIVENESS_MAX_ATTEMPTS and
-#                          FM_SECONDMATE_LIVENESS_WINDOW_SECS)
 # For normal supervision, resume the session-start primary-harness protocol
 # after each printed reason. Direct duplicate invocations of this script still
 # no-op through the watcher singleton lock. A live holder whose beacon is stale
@@ -245,7 +211,7 @@ WATCH_HOME_EXISTED=0
 # The watcher still owns immediate delivery of its actionable poll result and
 # poll retirement.
 # This library is a canonical lint root in its own right, and it reaches the
-# wake queue, PR identity, and secondmate parent libraries. Keep it an analysis
+# wake queue and PR identity libraries. Keep it an analysis
 # boundary here for the same reason as the transition and inbox owners above and
 # below: following its graph from this large runtime needlessly spends per-root
 # CI lint memory while adding no uncovered file.
@@ -401,21 +367,11 @@ BUSY_TURN_MAX_SECS=${FM_BUSY_TURN_MAX_SECS:-3600}
 # The generation/request record contract is owned by fm-busy-lib.sh.
 STREAM_SILENT_MAX_SECS=$(fm_busy_stream_seconds "${FM_STREAM_SILENT_MAX_SECS:-}")
 BUSY_STREAM_SNAPSHOT=
-# A local secondmate's foreign queue is checked on every poll, but only after this
-# bounded interval with no drain progress can it produce a parent notification.
-# A healthy mate drains its queue between turns, not inside one, so this default
-# sits above a real turn; it is only the backstop behind the active-turn gate in
-# secondmate_wake_stall_tick, never a substitute for it.
 # A crew that declared a pause is idling on a known external wait, so its stale
 # pane is absorbed rather than wedge-escalated.
 # A captain-held or paused crew whose agent has confidently exited uses the same
 # bounded cadence, while a live or ambiguously read agent surfaces on first sight
-# and is then held to that same cadence; a secondmate earns the cadence on its
-# declaration alone, because its endpoint liveness is deliberately never read
-# (pause_state_class owns that split).
-# These cases re-surface once for a recheck every PAUSE_RESURFACE_SECS - far
-# longer than the wedge threshold, but finite so a forgotten wait cannot rot
-# invisibly.
+# and is then held to that same cadence.
 PAUSE_RESURFACE_SECS=${FM_PAUSE_RESURFACE_SECS:-$FM_PAUSE_RESURFACE_SECS_DEFAULT}
 # A declared wait that names WHEN it clears (`paused: ... until <UTC ISO 8601>`,
 # status_paused_until in fm-classify-lib.sh) is condition-aware: it is not
@@ -456,18 +412,6 @@ window_is_busy() {  # <window> <tail40>
     busy\ *) return 0 ;;
     *) return 1 ;;
   esac
-}
-
-window_kind() {
-  local w=$1 meta kind
-  meta=$(fm_backend_meta_for_window "$w" "$STATE" 2>/dev/null || true)
-  if [ -n "$meta" ]; then
-    kind=$(grep '^kind=' "$meta" | cut -d= -f2- || true)
-    [ -n "$kind" ] || kind=ship
-    echo "$kind"
-    return 0
-  fi
-  echo unknown
 }
 
 # window_backend: the backend recorded in the meta whose window= matches <w>.
@@ -517,8 +461,6 @@ inbox_steer_escalate_unavailable() {  # <window> <task> <record>
 # Endpoint and busy checks precede delivery so recovery never types into a busy,
 # dead, or missing worker; the ring helper protects pending composer text.
 # Normal retries keep the watcher blocking rather than waking firstmate.
-# Runs for secondmates too: their pane-staleness exemption is about quiet panes
-# being healthy, while an unacknowledged instruction can still be a stuck steer.
 inbox_steer_check() {  # <window> <task>
   local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
@@ -650,7 +592,7 @@ inbox_steer_check() {  # <window> <task>
 # bounding the wake rate, which would have suppressed genuinely stopped workers.
 #
 # Every negative outcome returns 1, so absence of evidence surfaces exactly as
-# before: any batch that references a secondmate, an unresolvable task, a task
+# before: an unresolvable task, a task
 # with no uniquely attributable recorded endpoint, no previous hash to compare
 # against (nothing has been polled yet), a capture that fails or comes back empty,
 # an exhausted deferral bound, and of course an unchanged pane. Any .status file
@@ -2187,7 +2129,6 @@ wait_bounded_nm_fact() {  # <task> -> what no-mistakes says of the task's branch
 wait_bounded_alarm() {  # <task>
   local task=$1 fact msg
   fact=$(wait_bounded_nm_fact "$task")
-  [ "$(fm_meta_get "$STATE/$task.meta" kind)" != secondmate ] || { printf '%s' "$fact"; return 0; }
   msg="Your paused wait is still standing $(wait_overdue_text "$(wait_agent_recheck_secs)") after firstmate first saw it, the limit for a wait that no-mistakes, the pipeline or you must clear."
   [ -z "$fact" ] || msg="$msg Now: $fact."
   msg="$msg Act on it and resume, or append a fresh paused line naming what you wait on."
@@ -2348,16 +2289,9 @@ clear_pause_tracking() {  # <window-key>
   clear_stale_hash_tracking "$key"
 }
 
-# Reconcile a declared pause or captain-held status with authoritative crew state.
-# After fm-crew-state has fallen back to stopped or unknown, paused classification is
-# recovered only for a confidently dead ordinary crew, or for a secondmate, whose
-# endpoint liveness this function deliberately never reads. A paused verdict is
-# cached against the status line plus the endpoint it was probed on: consecutive
-# polls on an unchanged wait answer the cache with no probe at all, a status or
-# endpoint change rechecks at once, and the slow interval still bounds a wait that
-# cleared silently, so a stalled wait is noticed rather than rotting.
+# A cached verdict is valid only for the same wait line and endpoint.
 pause_state_class() {  # <window> <task>
-  local win=$1 task=$2 key last recheck_file sig_file class agent_alive kind backend cur_sig cached_class cached_sig
+  local win=$1 task=$2 key last recheck_file sig_file class agent_alive backend cur_sig cached_class cached_sig
   key=$(window_key "$win")
   if fm_busy_provider_wait_until "$STATE" "$task" >/dev/null; then
     rm -f "$STATE/.paused-rechecked-$key" "$STATE/.paused-sig-$key"
@@ -2372,10 +2306,6 @@ pause_state_class() {  # <window> <task>
     crew_absorb_class "$task"
     return
   fi
-  # Read once past the declared-wait gate and reused by both liveness gates below,
-  # so a mate's stale poll costs one metadata scan rather than one per gate, and the
-  # far more common no-declaration path above still costs none.
-  kind=$(window_kind "$win")
   backend=$(window_backend "$win")
   # Skip the probe when neither input moved: the endpoint probe costs a
   # process-table scan, so answering it on every poll spends thousands of scans
@@ -2406,14 +2336,6 @@ endpoint:$backend:$win"
     printf 'none'
     return
   fi
-  # Recover paused classification for a declared wait that authoritative crew state
-  # could not name. Reaching here already proves the only two admissible cases: an
-  # ordinary crew whose agent the gate above confirmed dead, so no live decision gate
-  # is being silenced, or a secondmate, whose endpoint liveness is deliberately never
-  # read and so cannot supply that confirmation. Without the mate case a mate's
-  # status-declared `captain-held` transfer - which has no current-state mapping
-  # and so arrives as `none` - would be silenced by every caller rather than taking
-  # the bounded re-surface cadence, and a forgotten declaration would rot invisibly.
   [ "$class" = none ] && class=paused
   case "$class" in
     paused) date +%s > "$recheck_file"; printf 'paused\n%s' "$cur_sig" > "$sig_file" ;;
@@ -2441,14 +2363,8 @@ endpoint:$backend:$win"
 # The read costs one subprocess and runs where the watcher is about to
 # alarm: for stale-pane callers, at most once per distinct stale hash per window, or once per
 # STALE_ESCALATE_SECS at the wedge threshold (wedge_wait_evidence), beside the
-# crew-state read the same paths already pay. The secondmate stale gate deliberately runs
-# before this bound and admits only status-declared waits: a backlog-only hold
-# whose mate still says `working:` or `done:` does not reach this read. Reaching
-# it would put backlog reads into windows deliberately skipped on ordinary polls.
-# The opt-in open-decision reminder tick also reads it for overdue keys whose
-# per-key backoff has elapsed, independently of pane classification.
+# crew-state read the same paths already pay.
 STALE_WAIT_DECLARATION=
-
 CAPTAIN_CALL_IDENTITY=
 
 task_captain_call_open() {  # <task>
@@ -2593,8 +2509,6 @@ stale_wait_record() {  # <window-key>
 }
 
 # Bound a due stale alarm for an ordinary crew task held for the captain.
-# Backlog-only secondmate holds are outside this guard because the earlier gate
-# preserves their no-backlog-read hot path.
 captain_call_stale_bound() {  # <window-key> <task> [dialog]
   local key=$1 task=$2 dialog=${3:-}
   STALE_WAIT_DECLARATION=
@@ -2687,7 +2601,7 @@ surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
     # A backlog hold is NOT a declared pause, and must not be dressed up as one:
     # the loop-top reconciliation and pause_state_class both read the status LINE,
     # so a .paused-* flag this line does not support would be cleared on the next
-    # poll - taking the throttle with it - and would hand the mate and dead-agent
+    # poll - taking the throttle with it - and would hand the dead-agent
     # cadences a declaration they were never given. Only the shared re-surface
     # marker is kept, which is the whole of what this bound needs.
     rm -f "$STATE/.paused-$key" "$STATE/.paused-rechecked-$key" "$STATE/.paused-sig-$key"
@@ -2772,9 +2686,6 @@ age_of() {  # seconds since file mtime; "due immediately" if missing
 # and commits a status classification position only after a successful span read.
 scan_signals() {
   local f sig sf
-  # A remote mate's own parent channel is not a self-home task status log; the
-  # home-shape-aware exclusion and its precedent live in
-  # status_scan_parent_channel_exclude (fm-classify-lib.sh).
   for f in "$STATE"/*.status "$STATE"/*.turn-ended; do
     if [ ! -e "$f" ]; then
       case "$f" in *.status) [ -L "$f" ] || continue ;; *) continue ;; esac
@@ -3156,8 +3067,6 @@ EOF
 # the fail-safe backstop.
 heartbeat_scan_finds_actionable() {
   local f task record rest endpoint ident rc found=1 sig marker
-  # Same self-home exclusion as scan_signals: a remote mate's parent channel
-  # must not come back through the heartbeat fail-safe backstop.
   FM_HEARTBEAT_SURFACE_ENDPOINTS=''
   for f in "$STATE"/*.status; do
     [ -e "$f" ] || [ -L "$f" ] || continue
@@ -3202,7 +3111,6 @@ event_wait_or_sleep() {
   local w b session first_backend="" first_session="" rec rc
   local windows=()
   while IFS= read -r w; do
-    [ "$(window_kind "$w")" != secondmate ] || continue
     b=$(window_backend "$w")
     fm_backend_has_push "$b" || continue
     session=${w%%:*}
@@ -3928,10 +3836,7 @@ EOF
   # remembers the hash already classified, or the declaration a busy pane's
   # crossed turn bound already surfaced).
   while IFS= read -r w; do
-    kind=$(window_kind "$w")
     task=$(window_to_task "$w" "$STATE")
-    # Steering-inbox loss detection runs before the secondmate stale
-    # exemption below, because a mate's steers land in an inbox too.
     [ -z "$task" ] || inbox_steer_check "$w" "$task"
     key=$(window_key "$w")
     last=$(status_declared_wait_line "$STATE/$task.status")

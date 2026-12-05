@@ -346,11 +346,10 @@ family_for_basename() {
     fm-on.test.sh|\
     fm-remote-doctor.test.sh|fm-remote-herdr-guard.test.sh|fm-remote-job.test.sh|fm-remote-job-orphan-reap.test.sh|fm-remote-job-process-start.test.sh|\
     fm-remote-job-idle-forks.test.sh|fm-remote-job-settled-cadence.test.sh|\
-    fm-remote-transport-lanes.test.sh|\
-    fm-startup-memory-budget.test.sh)
-      printf '%s\n' secondmate
+    fm-remote-transport-lanes.test.sh)
+      printf '%s\n' remote-transport
       ;;
-    fm-backlog-atomicity.test.sh|\
+    fm-startup-memory-budget.test.sh|fm-backlog-atomicity.test.sh|\
     fm-bootstrap.test.sh|fm-fleet-sync.test.sh|fm-gate-refuse.test.sh|fm-gotmp.test.sh|\
     fm-session-start.test.sh|fm-sessionstart-nudge.test.sh|fm-startup-network.test.sh|\
     fm-tangle-guard.test.sh|fm-update.test.sh)
@@ -396,7 +395,7 @@ family_for_basename() {
       printf '%s\n' snapshot-bearings
       ;;
     fm-branch-supervision.test.sh|fm-busy-adapter-wiring.test.sh|\
-    fm-busy-state.test.sh|fm-capacity.test.sh|fm-classify-corr-token.test.sh|\
+    fm-busy-state.test.sh|fm-capacity.test.sh|fm-classify-event-time.test.sh|\
     fm-dispatch-resolve.test.sh|\
     fm-extension-binding.test.sh|fm-gitignore-config.test.sh|\
     fm-peek-remote.test.sh|\
@@ -431,7 +430,7 @@ list_known_families() {
 pure-contract-unit
 watcher-wake-lock
 real-herdr-gated
-secondmate
+remote-transport
 session-bootstrap
 live-harness-optin
 backend-dispatch
@@ -566,7 +565,7 @@ list_concurrent_safe_families() {
 watcher-wake-lock
 pure-contract-unit
 pr-forge
-secondmate
+remote-transport
 session-bootstrap
 standalone
 EOF
@@ -583,7 +582,7 @@ family_is_concurrent_safe() {
 concurrent_safe_family_jobs_max() {
   case "$1" in
     watcher-wake-lock|pure-contract-unit|pr-forge) printf '4\n' ;;
-    secondmate|session-bootstrap|standalone) printf '4\n' ;;
+    remote-transport|session-bootstrap|standalone) printf '4\n' ;;
     *) printf '1\n' ;;
   esac
 }
@@ -611,7 +610,7 @@ is_proven_isolated_script() {
 
 # The portable serial remainder: every tests/*.test.sh that is neither
 # proven-isolated nor real-herdr-gated. Watcher, lock, AFK, real tmux, daemon,
-# secondmate lifecycle, bootstrap, the live-harness-optin family, GUI-backend,
+# remote transport, bootstrap, the live-harness-optin family, GUI-backend,
 # and other unproven work stays here. Derived rather than enumerated so a newly added test
 # lands here by default instead of falling out of every lane.
 list_portable_serial() {
@@ -663,7 +662,7 @@ tests/fm-captain-hold-reconcile.test.sh 113000
 tests/fm-captain-hold-retention.test.sh 216000
 tests/fm-check-unregister.test.sh 469
 tests/fm-ci-workflow.test.sh 5833
-tests/fm-classify-corr-token.test.sh 23085
+tests/fm-classify-event-time.test.sh 23085
 tests/fm-classify-decision-key.test.sh 5547
 tests/fm-control-relaunch.test.sh 114115
 tests/fm-control.test.sh 85563
@@ -848,7 +847,7 @@ tests/fm-watch-ready-capacity.test.sh 20313
 tests/fm-watch-recovery-loop.test.sh 59092
 tests/fm-watch-triage-pause.test.sh 466750
 tests/fm-watch-triage-wedge-defer.test.sh 526980
-tests/fm-watch-triage.test.sh 592950
+tests/fm-watch-triage.test.sh 863102
 tests/fm-watch-wedge-cap.test.sh 374225
 tests/fm-watch-wedge-cap-unconfigured-parity.test.sh 27763
 tests/fm-watcher-lock.test.sh 72022
@@ -1427,10 +1426,8 @@ families_for_unmapped_bin() {
 families_for_changed_path() {
   local path=$1 fixture_ref capture_ref
   case "$path" in
-    bin/fm-remote*)
+    runtime/*|package.json|bun.lock|tsconfig.json)
       ;;
-  esac
-  case "$path" in
     tests/fm-backend-herdr-eventwait.test.py)
       printf '%s\n' real-herdr-gated
       printf '%s\n' backend-dispatch
@@ -1495,11 +1492,10 @@ families_for_changed_path() {
       printf '%s\n' real-herdr-gated
       ;;
     bin/fm-startup-memory-budget.sh|bin/fm-startup-memory-budget-lib.sh)
-      printf '%s\n' secondmate
       printf '%s\n' session-bootstrap
       ;;
     bin/fm-remote*|bin/fm-on.sh)
-      printf '%s\n' secondmate
+      printf '%s\n' remote-transport
       ;;
     bin/fm-session-start.sh|bin/fm-fleet-sync.sh|bin/fm-auto-update.sh|\
     bin/fm-sessionstart-nudge.sh|bin/fm-startup-network.sh|bin/fm-tangle*|bin/fm-update.sh|\
@@ -1618,7 +1614,7 @@ families_for_changed_path() {
       printf '%s\n' session-bootstrap
       printf '%s\n' snapshot-bearings
       printf '%s\n' pure-contract-unit
-      printf '%s\n' secondmate
+      printf '%s\n' remote-transport
       printf '%s\n' watcher-wake-lock
       printf '%s\n' "__script__:fm-procevent-quota.test.sh"
       ;;
@@ -1675,7 +1671,7 @@ families_for_changed_path() {
     bin/fm-install-actionlint.sh|\
     bin/fm-brief.sh|bin/fm-ensure-agents-md.sh|bin/fm-crew-state.sh|\
     bin/fm-captain-hold.sh|bin/fm-hold-reason-lib.sh|bin/fm-decision-hold.sh|bin/fm-supervision*|bin/fm-transition-lib.sh|\
-    bin/fm-marker-lib.sh|bin/fm-operational-input.sh|bin/fm-tasks-axi-lib.sh|\
+    bin/fm-operational-input.sh|bin/fm-tasks-axi-lib.sh|\
     bin/fm-primary-scope-lib.sh|bin/fm-project-mode.sh|bin/fm-forge-detect.sh|bin/fm-promote.sh|\
     bin/fm-ff-lib.sh|bin/fm-gotmp*|bin/*pretool*)
       printf '%s\n' pure-contract-unit
