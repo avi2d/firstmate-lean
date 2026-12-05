@@ -30,7 +30,8 @@ This home keeps the backlog, the task records, the status stream, and every deci
 
 ## Update an execution home
 
-Run `bin/fm-update.sh --remote <route-id>` from the supervisor's home.
+[Automatic checkout updates](configuration.md#firstmate-checkout-updates) include each registered route.
+To check a route on demand, run `bin/fm-update.sh --remote <route-id>` from the supervisor's home.
 The route's code root must point its `origin` at the published Firstmate repository it follows.
 The command fast-forwards that root from its origin, then fast-forwards the seeded execution home from the root.
 Even when the checkout is current, the update sets the execution home's `data/`, `state/`, `config/`, and `projects/` directories to mode `0700`.

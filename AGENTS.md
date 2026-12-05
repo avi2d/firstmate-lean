@@ -36,6 +36,7 @@ Use `gh-axi` for GitHub and `lavish-axi` for visual decisions and reports.
 
 ## 2. Layout and state
 
+[Project ownership](docs/configuration.md#project-ownership) defines which home does the work: keep your own backlog and route another home's tasks with `bin/fm-handoff.sh`.
 `docs/configuration.md` owns the home layout and every config schema, and each script's help owns its flags.
 A `state/<id>.status` line is an event, and `bin/fm-crew-state.sh` gives the current state.
 Load `operational-home-layout` before locating or changing home, config, data, state, or project paths.

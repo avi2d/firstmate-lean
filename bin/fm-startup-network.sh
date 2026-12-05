@@ -220,7 +220,7 @@ worker_alive() {
 phase_label() {  # <phases>
   case "$1" in
     probe) printf 'GitHub authentication' ;;
-    probe,sweeps) printf 'GitHub authentication, project clone refresh with its drift reporting, and inactive terminal-outcome reconciliation' ;;
+    probe,sweeps) printf 'GitHub authentication, project clone refresh with its drift reporting, inactive terminal-outcome reconciliation, and Firstmate checkout updates' ;;
     *) printf 'the deferred network checks' ;;
   esac
 }

@@ -15,6 +15,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Refusing merges by repository owner | [Merge-denied owners](#merge-denied-owners) |
 | Merging green yolo pull requests without a turn | [Merge on green](#merge-on-green) |
 | Which home on this machine owns each project | [Project ownership](#project-ownership) |
+| How Firstmate keeps its own code current | [Firstmate checkout updates](#firstmate-checkout-updates) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
 ## FM_HOME
@@ -1076,12 +1077,29 @@ Only the file's presence is read, so its contents are ignored; remove it to retu
 
 The skill text owns the marker spelling, the tick order, and the reinforcement rule.
 
+## Firstmate checkout updates
+
+A locked session start and each watcher heartbeat, including idle heartbeats, run [`bin/fm-auto-update.sh`](../bin/fm-auto-update.sh).
+It checks this home's checkout, each distinct checkout named in [Project ownership](#project-ownership), and the [execution routes](#execution-home-routes) registered in those homes.
+A home that keeps only private data does not update a shared local checkout.
+Each checkout follows its configured source and advances only by fast-forward, without changing project clones or task worktrees.
+A checkout with local work or a different history, and a route that cannot be reached, are left for the next check.
+The supervisor of the affected home receives an inbox note with the refusal.
+Read it with `bin/fm-inbox.sh drain`.
+Ordinary project clone refresh still uses [`bin/fm-fleet-sync.sh`](../bin/fm-fleet-sync.sh).
+
+New commands, including routed jobs, read scripts from the updated checkout.
+A running watcher picks up script changes the next time it starts.
+If `AGENTS.md` or its tools changed, reread the instructions when the update note arrives.
+If code loaded into the supervisor session changed, the update note asks you to restart that session when idle.
+Let task workers finish without restarting them.
+
 ## Self-update source (config/self-update-source)
 
-The optional local, gitignored `config/self-update-source` changes where `/updatefirstmate` takes the running firstmate from, and nothing else.
+The optional local, gitignored `config/self-update-source` selects the published branch for automatic and manual updates of a local Firstmate checkout.
 It suits a home that runs its own fixes before upstream merges them, by following a branch that holds upstream's default branch plus those fixes, for example a `carry` branch on a fork.
 It holds one line, `<remote> <branch>`, for example `fork carry`, naming a remote that already exists in this repository and a branch on that remote.
-When the file is absent, `/updatefirstmate` fast-forwards from `origin` exactly as before.
+When the file is absent, the checkout follows the default branch on `origin`.
 
 When it is present, [`bin/fm-update.sh`](../bin/fm-update.sh) fetches only that branch and fast-forwards the primary to it under the same guards as the origin path: a dirty, off-default, or diverged primary is skipped and left untouched, so the named branch must only ever move forward.
 This setting does not change the sources used by a [routed execution home update](remote-workers.md#update-an-execution-home).
@@ -1485,7 +1503,9 @@ A tier orders dispatch only, and dependencies, holds, time gates, and [project c
 
 ## Project ownership
 
-When one machine runs more than one Firstmate home, the ownership record says which home owns each project.
+Each Firstmate home has its own projects and backlog.
+When one machine runs more than one home, the ownership record says which home owns each project.
+A home does not file or start new work for a project owned by another home.
 The record lives outside every home, so all homes on the machine read the same file:
 `$XDG_CONFIG_HOME/firstmate/project-owners`, which is `~/.config/firstmate/project-owners` when `XDG_CONFIG_HOME` is unset.
 `FM_PROJECT_OWNERS_FILE` names a different file, for tests and lab homes.
@@ -1514,9 +1534,19 @@ The session-start digest lists the other homes and the projects each owns, and r
 
 To hand work to the owning home, run `bin/fm-handoff.sh <project> "<title>" --body-file <file>`.
 It saves the proposal as a note in the owning home's inbox with `bin/fm-inbox.sh`, and never writes that home's backlog.
-The owning home files the proposal into its own backlog when it handles the note.
+In the owning home, read the proposal with `bin/fm-inbox.sh drain` and file its title and body with `bin/fm-tasks-axi.sh add`.
+Acknowledge the note with `bin/fm-inbox.sh drain --ack <id>` after the backlog shows the queued task.
 A retry of the same proposal replays the note already saved instead of saving a second one.
 [`bin/fm-project-owner-lib.sh`](../bin/fm-project-owner-lib.sh) owns the record's parse and the refusals.
+
+To split a home:
+
+1. Set up a separate Firstmate checkout with its own backlog and register the projects it will take.
+2. Point the selected projects' ownership rows at the receiving home so the original home no longer files or starts their work.
+3. Hand off the queued items with their notes, priority, and dependencies, then verify them in the receiving backlog before removing them from the original queue.
+   Update dependencies and links if the receiving backlog assigned different task IDs.
+4. Let in-flight tasks finish under their existing records.
+   Keep the original project clones and routes until that work has landed and been cleaned up.
 
 ## Crew dispatch profiles (config/crew-dispatch.json)
 

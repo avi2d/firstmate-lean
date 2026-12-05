@@ -4061,6 +4061,10 @@ EOF
   hb=$(( HEARTBEAT * (1 << streak) ))
   [ "$hb" -gt "$HEARTBEAT_MAX" ] && hb=$HEARTBEAT_MAX
   if [ "$(age_of "$STATE/.last-heartbeat")" -ge "$hb" ]; then
+    if [ -x "$SCRIPT_DIR/fm-auto-update.sh" ]; then
+      FM_HOME="$FM_HOME" FM_ROOT_OVERRIDE="$FM_ROOT" FM_STATE_OVERRIDE="$STATE" \
+        nohup "$SCRIPT_DIR/fm-auto-update.sh" </dev/null >/dev/null 2>&1 6<&- &
+    fi
     finished_cleanup=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
       "$SCRIPT_DIR/fm-finished-cleanup.sh" sweep 2>&1) || finished_cleanup="finished cleanup failed: $finished_cleanup"
     if [ -n "$finished_cleanup" ]; then
