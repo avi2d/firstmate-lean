@@ -20,7 +20,7 @@ bin/                 helper scripts, committed; read each script's header before
 .env                 optional typed dispatch provider, model, and key settings (docs/configuration.md "Typed dispatch resolution"); LOCAL, gitignored
 config/crew-harness  worker tool override; LOCAL, gitignored; absent or "default" = same as firstmate
 config/pi-account  optional per-home worker account pin for Pi launches; LOCAL, gitignored, not inherited; absent keeps today's ambient account; present refuses a launch unless the pinned account resolves and is signed in (section 4 owns the refusal rule); see docs/configuration.md "Worker account pin"
-config/claude-accounts  optional map from clauth profile to the Claude login a profile's claude_account launches on; LOCAL, gitignored, not inherited; see docs/configuration.md "Claude accounts"
+config/claude-accounts  optional map from subquo Claude account ID to the login used at launch; LOCAL, gitignored, not inherited; see docs/configuration.md "Claude accounts"
 config/crew-dispatch.json  optional worker dispatch profiles; LOCAL, gitignored; firstmate-maintained but human-editable natural-language rules that choose a per-task harness/model/effort profile (section 4)
 config/project-capacity  optional per-machine count of workers each named project admits at once, read from the root home by every local home; LOCAL, gitignored; see docs/configuration.md "Project capacity"
 config/remote-only-tests  optional project list for remote-only tests and builds; LOCAL, gitignored; execution-home seeding carries it when present; see docs/configuration.md "Remote-only tests"

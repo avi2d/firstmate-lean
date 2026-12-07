@@ -355,7 +355,7 @@ rules_err=$(jq -r --argjson verified_harnesses "$VERIFIED_HARNESSES" --arg provi
   def duplicate_profiles($items):
     ($items | map([.harness, (.model // null), (.effort // null), (.claude_account // null)] | @json)) as $keys
     | ($keys | length) != ($keys | unique | length);
-  def account_error: "claude_account needs a clauth profile name and the claude harness or a Pi claude-bridge/ model with provider claude";
+  def account_error: "claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude";
   if type != "object" then "top-level value must be an object"
   elif has("array_order") and .array_order != "preference" then "array_order must be \"preference\" when present"
   elif has("preferred_provider") and (provider_id(.preferred_provider) | not) then "preferred_provider must be a lowercase provider ID (for example codex)"
@@ -606,23 +606,13 @@ NAMED_ACCOUNTS=$(jq -c '
 ' "$RULES") || emit_error "could not determine named Claude accounts"
 
 ACCOUNTS='{}'
-CLAUTH_STATUS='null'
 if jq -e 'length > 0' <<< "$NAMED_ACCOUNTS" >/dev/null; then
   ACCOUNTS=$(fm_claude_accounts_json "$CONFIG" 2>"$RESP_HEADERS") || die "$(sed 's/^error: //' "$RESP_HEADERS")"
-  if jq -e --argjson accounts "$ACCOUNTS" --argjson snapshot "$SUBQUO" "$(fm_subquo_row_jq)"'
-    any(.[]; $accounts[.] == "ordinary" and (subquo_lookup($snapshot; "claude"; .).unavailable | not))
-  ' <<< "$NAMED_ACCOUNTS" >/dev/null; then
-    if CLAUTH_STATUS=$(fm_clauth_status 2>"$RESP_HEADERS"); then
-      CLAUTH_STATUS=$(jq -c . <<<"$CLAUTH_STATUS")
-    else
-      CLAUTH_STATUS=$(jq -cn --arg reason "$(cat "$RESP_HEADERS")" '{unavailable: $reason}')
-    fi
-  fi
 fi
 
 # ---- resolution: declared gates + quota evidence + argmax, all in jq ------------
 RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg none_criterion "$DEFAULT_WHEN" --argjson sq "$SQ" \
-  --argjson accounts "$ACCOUNTS" --argjson clauth "$CLAUTH_STATUS" --argjson subquo "$SUBQUO" \
+  --argjson accounts "$ACCOUNTS" --argjson subquo "$SUBQUO" \
   --slurpfile resp "$RESP_FILE" --slurpfile rules "$RULES" "$(fm_subquo_row_jq)$(fm_quota_assessment_jq)"'
   ($resp[0]) as $r | ($rules[0]) as $cfg | ($r.answers.rule) as $a |
   def profiles($v): if ($v | type) == "array" then $v elif ($v | type) == "object" then [$v] else [] end;
@@ -634,10 +624,6 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
       prov("claude"; $account) as $saved |
       if $saved.unavailable then
         {source: $saved.source, unusable: "\($saved.unavailable), so account \($account) is unverified"}
-      elif $accounts[$account] == "ordinary" and $clauth.unavailable then
-        {unusable: "\($clauth.unavailable), so account \($account) is unverified"}
-      elif $accounts[$account] == "ordinary" and $clauth.active_profile != $account then
-        {unusable: "the ordinary Claude login is clauth profile \($clauth.active_profile // "none"), not \($account)"}
       else
         $saved
         | if any(.windows[]; .scope == "all" and .id == "five-hour") and any(.windows[]; .scope == "all" and .id == "weekly") then .

@@ -1,27 +1,5 @@
 #!/usr/bin/env bash
 # Behavior tests for fm-bootstrap.sh reporting and session-start clone refresh bounds.
-#
-# Bootstrap prints one block or line per actionable problem, optional verbose
-# BOOTSTRAP_INFO fact, or completed bootstrap no-action fact and is silent when
-# all is well. firstmate consumes the exact 'MISSING: <tool> (install: ...)',
-# 'OUTDATED: <tool> (installed: ...; requires ...; upgrade: ...)',
-# 'PRESENTATION_UNAVAILABLE: lavish-axi ...', and 'BOOTSTRAP_INFO: ...' lines, so
-# those contracts are pinned verbatim. An absent tool reports MISSING while a
-# present-but-below-floor tool reports OUTDATED instead. The cases
-# are table-driven over the inputs that vary: whether `treehouse get --help`
-# advertises --lease or treehouse is absent, which (if any) tasks-axi version is
-# on PATH, whether tasks-axi update advertises --archive-body, whether its mv help advertises
-# multi-ID moves, whether the retired quota reader is on PATH,
-# whether the local backend config opts out of tasks-axi backlog mutations,
-# which no-mistakes version is on PATH, which gh-axi version is on PATH, and
-# which lavish-axi version is on PATH.
-# Dedicated fleet-sync cases pin the computed bootstrap timeout, explicit
-# override, blank-env defaulting, partial-output relay, and pre-launch timeout
-# scan.
-# Dedicated network-phase cases pin FM_BOOTSTRAP_NETWORK as a true partition of
-# one run into its local and network halves, and the one-hop tasks-axi
-# compatibility handoff that keeps a session start from paying for that verdict
-# twice.
 set -u
 
 # shellcheck source=tests/lib.sh disable=SC1091
@@ -92,21 +70,7 @@ exit 0
 SH
   chmod +x "$fakebin/no-mistakes"
   add_tasks_axi "$fakebin" "0.2.6"
-  add_quota_axi "$fakebin"
   printf '%s\n' "$fakebin"
-}
-
-add_quota_axi() {
-  local fakebin=$1
-  cat > "$fakebin/quota-axi" <<'SH'
-#!/usr/bin/env bash
-if [ "${1:-}" = --version ]; then
-  printf '%s\n' "${FM_FAKE_QUOTA_AXI_VERSION:-0.1.51}"
-  exit 0
-fi
-exit 0
-SH
-  chmod +x "$fakebin/quota-axi"
 }
 
 add_tasks_axi() {
@@ -253,14 +217,14 @@ assert_timeout_report() {
 }
 
 # Each row (fields are '^'-separated; the install URL contains a literal '|'):
-#   <label>^<lease 1/0>^<tasks-axi version or ->^<quota 1/0>^<backend or ->^<mode>^<expect>^<notcontains>
+#   <label>^<lease 1/0>^<tasks-axi version or ->^<backend or ->^<mode>^<expect>^<notcontains>
 #   mode=empty -> output must be empty (expect/notcontains ignored)
 #   mode=exact -> output must equal <expect>
 #   mode=grep  -> output must contain <expect> (fixed string); <notcontains> must not appear
 test_bootstrap_reporting() {
-  local label lease tasks quota backend mode expect notcontains case_dir fakebin base out n archive_body multi_id quota_version
+  local label lease tasks backend mode expect notcontains case_dir fakebin base out n archive_body multi_id
   n=0
-  while IFS='^' read -r label lease tasks quota backend mode expect notcontains; do
+  while IFS='^' read -r label lease tasks backend mode expect notcontains; do
     [ -n "$label" ] || continue
     n=$((n + 1))
     case_dir="$TMP_ROOT/case-$n"
@@ -303,18 +267,11 @@ test_bootstrap_reporting() {
       esac
       add_tasks_axi "$fakebin" "$tasks" "$archive_body" "$multi_id"
     fi
-    quota_version=0.1.51
-    if [ "$quota" = "0" ]; then
-      rm -f "$fakebin/quota-axi"
-      base=$(fm_test_base_path_sans "$base" quota-axi)
-    elif [ "$quota" != "1" ]; then
-      quota_version=$quota
-    fi
     # FM_ROOT_OVERRIDE points the worktree-tangle check at the non-git home dir so
     # it stays inert: this suite pins tool detection, not the tangle guard, and the
     # ambient checkout (CI runs on a feature branch) must not leak a TANGLE line in.
     out=$(PATH="$fakebin:$base" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP="$lease" FM_FAKE_QUOTA_AXI_VERSION="$quota_version" "$ROOT/bin/fm-bootstrap.sh")
+      FM_FAKE_TREEHOUSE_LEASE_HELP="$lease" "$ROOT/bin/fm-bootstrap.sh")
     case "$mode" in
       empty)
         [ -z "$out" ] || fail "$label: expected silence, got: $out" ;;
@@ -328,20 +285,18 @@ test_bootstrap_reporting() {
         ;;
     esac
   done <<'ROWS'
-treehouse --lease support is accepted silently^1^0.2.6^1^manual^empty^^
-absent treehouse reports a missing tool^absent^0.2.6^1^-^grep^MISSING: treehouse (install: curl -fsSL https://kunchenguid.github.io/treehouse/install.sh | sh)^NEEDS_GH_AUTH
-treehouse without --lease reports an upgrade, gh auth is fine^0^0.2.6^1^-^grep^OUTDATED: treehouse (installed: 0.4.2; requires --lease support; upgrade: treehouse update)^NEEDS_GH_AUTH
-compatible tasks-axi is silent by default^1^0.2.6^1^-^empty^^
-missing tasks-axi is required by default^1^-^1^-^exact^MISSING: tasks-axi (install: npm install -g tasks-axi)^
-incompatible tasks-axi reports an upgrade by default^1^0.1.0^1^-^exact^OUTDATED: tasks-axi (installed: 0.1.0; requires 0.2.6; upgrade: npm install -g tasks-axi)^
-tasks-axi without archive-body reports an upgrade by default^1^0.2.6:noarchive^1^-^exact^OUTDATED: tasks-axi (installed: 0.2.6; requires 0.2.6 with update --archive-body; upgrade: npm install -g tasks-axi)^
-tasks-axi without multi-id mv reports an upgrade by default^1^0.2.6:nomulti^1^-^exact^OUTDATED: tasks-axi (installed: 0.2.6; requires 0.2.6 with mv multi-ID; upgrade: npm install -g tasks-axi)^
-bootstrap works without the retired quota reader^1^0.2.6^0^manual^empty^^
-bootstrap ignores an outdated quota reader^1^0.2.6^0.1.50^manual^empty^^
-manual backlog backend still requires missing tasks-axi^1^-^1^manual^exact^MISSING: tasks-axi (install: npm install -g tasks-axi)^
-manual backlog backend suppresses tasks-axi availability^1^0.2.6^1^manual^empty^^
+treehouse --lease support is accepted silently^1^0.2.6^manual^empty^^
+absent treehouse reports a missing tool^absent^0.2.6^-^grep^MISSING: treehouse (install: curl -fsSL https://kunchenguid.github.io/treehouse/install.sh | sh)^NEEDS_GH_AUTH
+treehouse without --lease reports an upgrade, gh auth is fine^0^0.2.6^-^grep^OUTDATED: treehouse (installed: 0.4.2; requires --lease support; upgrade: treehouse update)^NEEDS_GH_AUTH
+compatible tasks-axi is silent by default^1^0.2.6^-^empty^^
+missing tasks-axi is required by default^1^-^-^exact^MISSING: tasks-axi (install: npm install -g tasks-axi)^
+incompatible tasks-axi reports an upgrade by default^1^0.1.0^-^exact^OUTDATED: tasks-axi (installed: 0.1.0; requires 0.2.6; upgrade: npm install -g tasks-axi)^
+tasks-axi without archive-body reports an upgrade by default^1^0.2.6:noarchive^-^exact^OUTDATED: tasks-axi (installed: 0.2.6; requires 0.2.6 with update --archive-body; upgrade: npm install -g tasks-axi)^
+tasks-axi without multi-id mv reports an upgrade by default^1^0.2.6:nomulti^-^exact^OUTDATED: tasks-axi (installed: 0.2.6; requires 0.2.6 with mv multi-ID; upgrade: npm install -g tasks-axi)^
+manual backlog backend still requires missing tasks-axi^1^-^manual^exact^MISSING: tasks-axi (install: npm install -g tasks-axi)^
+manual backlog backend suppresses tasks-axi availability^1^0.2.6^manual^empty^^
 ROWS
-  pass "bootstrap reports treehouse lease, tasks-axi, and independence from the retired quota reader"
+  pass "bootstrap reports treehouse lease and tasks-axi requirements"
 }
 
 # A case that simulates a tool as absent must hide that tool from the fallback
@@ -1156,7 +1111,7 @@ newline profile provider is flagged^{"rules":[{"when":"images","use":[{"harness"
 profile floor without scope is flagged^{"rules":[{"when":"images","use":[{"harness":"pi-signed","floor":{"min_percent":50}}]}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - use profile floor needs scope and min_percent 0..100
 profile floor provider override is flagged^{"rules":[{"when":"images","use":{"harness":"pi-signed","floor":{"scope":"all_models","min_percent":50,"provider":"claude"}}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - use profile floor needs scope and min_percent 0..100
 claude_account on a Pi claude-bridge profile is accepted^{"array_order":"preference","rules":[{"when":"workhorse","use":[{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"claude","claude_account":"main"},{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"claude","claude_account":"second"}]}]}^empty^
-claude_account on another Pi provider is flagged^{"default":{"harness":"pi","model":"openai-codex/gpt-6-luna","provider":"codex","claude_account":"main"}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - claude_account needs a clauth profile name and the claude harness or a Pi claude-bridge/ model with provider claude
+claude_account on another Pi provider is flagged^{"default":{"harness":"pi","model":"openai-codex/gpt-6-luna","provider":"codex","claude_account":"main"}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude
 array_order preference is accepted^{"array_order":"preference","rules":[{"when":"workhorse","use":[{"harness":"pi"},{"harness":"pi-signed","model":"gpt-5.6-luna"}]}]}^empty^
 unknown array_order is flagged^{"array_order":"spend","rules":[{"when":"workhorse","use":[{"harness":"pi"},{"harness":"pi-signed"}]}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - array_order must be "preference" when present
 non-string array_order is flagged^{"array_order":true,"default":{"harness":"pi-signed"}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - array_order must be "preference" when present
@@ -1202,7 +1157,7 @@ ROWS
   printf '%s\n' '{"default":{"harness":"pi","claude_account":"two words"}}' > "$case_dir/home/config/crew-dispatch.json"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-  [ "$out" = 'CREW_DISPATCH: invalid config/crew-dispatch.json - claude_account needs a clauth profile name and the claude harness or a Pi claude-bridge/ model with provider claude' ] \
+  [ "$out" = 'CREW_DISPATCH: invalid config/crew-dispatch.json - claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude' ] \
     || fail "claude_account names the login a launch spends, so it is validated without the typed key, got: $out"
   printf '%s\n' '{"rules":[{"when":"legacy metadata","approval":"firstmate","floor":{"scope":"all_models","min_percent":200,"provider":"CLAUDE"},"use":{"harness":"pi","provider":"Anthropic","floor":{"scope":"all_models"}}}]}' > "$case_dir/home/config/crew-dispatch.json"
   printf '%s\n' 'test-secret-id' > "$case_dir/home/config/bws-typesafe-secret-id"

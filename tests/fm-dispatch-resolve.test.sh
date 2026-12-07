@@ -1739,31 +1739,6 @@ assert_contains "$out" '  reason: no eligible candidate in preference order' "th
 
 cp "$BASE_RULES" "$RULES"
 
-# --- ordinary Claude login verification remains separate from quota --------
-cat > "$FAKEBIN/clauth" <<'SH'
-#!/usr/bin/env bash
-set -u
-printf '%s\n' "$*" >> "${CLAUTH_CALLS:?}"
-[ "${FAKE_CLAUTH_FAIL:-0}" = 1 ] && exit 1
-[ "$*" = 'status --json' ] || exit 2
-cat "${CLAUTH_FIXTURE:?}"
-SH
-chmod +x "$FAKEBIN/clauth"
-CLAUTH="$TMP_ROOT/clauth.json"
-export CLAUTH_CALLS="$LOG/clauth.calls" CLAUTH_FIXTURE="$CLAUTH"
-
-write_clauth() {  # <path> <main 5h utilization> <second 5h utilization> [<main stale>] [<active profile>]
-  cat > "$1" <<JSON
-{ "schema": 2, "active_profile": "${5:-main}", "profiles": [
-  { "name": "main", "active": true, "tier": "Max 20x", "auth_status": "ok", "fetch_status": "Fresh", "stale": ${4:-false},
-    "fetched_at": "2030-01-01T00:00:00+00:00",
-    "windows": [ { "label": "5h", "utilization_pct": $2 }, { "label": "7d", "utilization_pct": 22.0 }, { "label": "7d fable", "utilization_pct": 90.0 } ] },
-  { "name": "second", "active": false, "tier": "Pro", "auth_status": "ok", "fetch_status": "Fresh", "stale": false,
-    "fetched_at": "2030-01-01T00:00:00+00:00",
-    "windows": [ { "label": "5h", "utilization_pct": $3 }, { "label": "7d", "utilization_pct": 10.0 } ] } ] }
-JSON
-}
-
 ACCOUNT_RULES="$TMP_ROOT/account-rules.json"
 cat > "$ACCOUNT_RULES" <<'JSON'
 {
@@ -1786,7 +1761,7 @@ cat > "$ACCOUNT_RESPONSE" <<'JSON'
     "probabilities": { "rule_1": 0.93, "default": 0.07 } } },
   "usage": { "input_tokens": 400, "output_tokens": 20 } }
 JSON
-printf '%s\n' '# clauth profile -> login' 'main ordinary' "second $TMP_ROOT/claude-second" > "$HOME_DIR/config/claude-accounts"
+printf '%s\n' 'main ordinary' "second $TMP_ROOT/claude-second" > "$HOME_DIR/config/claude-accounts"
 cp "$ACCOUNT_RULES" "$RULES"
 cp "$QUOTA" "$QUOTA.base"
 subquo_fixture '[{"id":"main","provider":"claude","windows":[
@@ -1794,23 +1769,20 @@ subquo_fixture '[{"id":"main","provider":"claude","windows":[
   {"id":"five-hour","scope":"all","percentLeft":70,"resetsAt":null}]}]' > "$TMP_ROOT/main.json"
 jq -s '.[0].accounts += .[1].accounts | .[0]' "$QUOTA.base" "$TMP_ROOT/main.json" > "$QUOTA"
 
-reset_log
-write_clauth "$CLAUTH" 24.0 0.0 false second
-FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
-assert_contains "$out" 'account=main  provider=claude  quota=unmeasured  -> not eligible: the ordinary Claude login is clauth profile second, not main' "an ordinary login is only its account while clauth reports it active"
-
-reset_log
-write_clauth "$CLAUTH" 24.0 0.0
-FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" FAKE_CLAUTH_FAIL=1 run code out err "$BRIEF"
-assert_contains "$out" 'account=main  provider=claude  quota=unmeasured  -> not eligible: clauth status --json failed, so account main is unverified' "a failing clauth is named on every account candidate"
-assert_contains "$out" 'account=second  provider=claude  quota=unavailable  -> not eligible:' "the named account remains ineligible without subquo"
-assert_contains "$out" "  profile: --harness 'pi' --model 'go/fast'" "the walk continues past unverifiable accounts"
-
-NO_CLAUTH_PATH=$(printf '%s' "$BASE_PATH" | tr ':' '\n' | while IFS= read -r dir; do [ -x "$dir/clauth" ] || printf '%s:' "$dir"; done)
-reset_log
-_out=$(PATH="$FAKEBIN-no-clauth:${NO_CLAUTH_PATH%:}" FM_HOME="$HOME_DIR" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" bash -c '
-  mkdir -p "$1"; for f in "$2"/*; do [ "${f##*/}" = clauth ] || ln -sf "$f" "$1/"; done; "$3" "$4"' _ "$FAKEBIN-no-clauth" "$FAKEBIN" "$TOOL" "$BRIEF" 2>/dev/null)
-assert_contains "$_out" 'account=main  provider=claude  quota=unmeasured  -> not eligible: clauth is not installed, so account main is unverified' "a missing clauth is named plainly"
+test_ordinary_account_does_not_depend_on_retired_reader() (
+  reset_log
+  resolver_path="$FAKEBIN:$(fm_test_base_path_sans "$BASE_PATH" clauth)"
+  if PATH="$resolver_path" command -v clauth >/dev/null; then
+    fail "the resolver PATH still contains the retired account reader"
+  fi
+  FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run_on_path "$resolver_path" code out err "$BRIEF"
+  expect_code 0 "$code" "named account resolution exits 0 without the retired account reader"
+  assert_contains "$out" '  status: clear' "the mapped ordinary login stays eligible without the retired account reader"
+  assert_contains "$out" "  profile: --harness 'pi' --model 'claude-bridge/claude-opus-5-5' --effort 'high' --claude-account 'main'" "the ordinary login is selected ahead of other profiles"
+  assert_contains "$out" 'remaining=65%' "the ordinary login uses its named subquo reading"
+  assert_contains "$out" 'account=second  provider=claude  quota=unavailable  -> not eligible: no matching subquo account' "the other login cannot borrow the ordinary login's reading"
+)
+test_ordinary_account_does_not_depend_on_retired_reader || exit 1
 
 reset_log
 printf '%s\n' 'main ordinary' > "$HOME_DIR/config/claude-accounts"
@@ -1830,9 +1802,8 @@ cp "$PREFERENCE_RULES" "$RULES"
 write_response "$RESPONSE" rule_4 0.9
 run code out err "$BRIEF"
 assert_contains "$out" "  profile: --harness 'pi' --model 'claude-bridge/sonnet' --effort 'high'" "a file without accounts resolves exactly as before"
-assert_absent "$LOG/clauth.calls" "a file without accounts never reads clauth"
 assert_contains "$out" 'source=subquo  account=claude-bridge' "the candidate names its matched quota account"
-pass "ordinary login checks and account map validation remain in force"
+pass "named resolution uses the mapped account's subquo reading and rejects missing maps"
 
 mv "$QUOTA.base" "$QUOTA"
 cp "$BASE_RULES" "$RULES"
@@ -1951,11 +1922,11 @@ for bad in \
   '{"rules":[{"when":"x","use":{"harness":"pi","provider":"codex","floor":{"scope":"all_models","min_percent":20,"provider":"claude"}}}]}|each use profile needs harness; model, effort, and floor must be well formed, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present' \
   '{"rules":[{"when":"x","use":[{"harness":"pi","provider":"codex","model":"codex-native/gpt-5.5","effort":"high"},{"harness":"pi","provider":"codex","model":"codex-native/gpt-5.5","effort":"high"}]}]}|each rule use must not contain duplicate harness, model, and effort profiles' \
   '{"rules":[{"when":"x","use":{"harness":"pi","provider":"codex"}}],"default":[{"harness":"pi","provider":"claude","model":"claude-bridge/opus"},{"harness":"pi","provider":"claude","model":"claude-bridge/opus"}]}|default must not contain duplicate harness, model, and effort profiles' \
-  '{"rules":[{"when":"x","use":{"harness":"pi","provider":"codex","claude_account":"main"}}]}|claude_account needs a clauth profile name and the claude harness or a Pi claude-bridge/ model with provider claude' \
-  '{"rules":[{"when":"x","use":{"harness":"pi","model":"openai-codex/gpt-6-luna","provider":"codex","claude_account":"main"}}]}|claude_account needs a clauth profile name and the claude harness or a Pi claude-bridge/ model with provider claude' \
-  '{"rules":[{"when":"x","use":{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"codex","claude_account":"main"}}]}|claude_account needs a clauth profile name and the claude harness or a Pi claude-bridge/ model with provider claude' \
-  '{"rules":[{"when":"x","use":{"harness":"pi","provider":"claude","model":"claude-bridge/claude-opus-5-5","claude_account":"two words"}}]}|claude_account needs a clauth profile name and the claude harness or a Pi claude-bridge/ model with provider claude' \
-  '{"rules":[{"when":"x","use":{"harness":"pi","provider":"codex"}}],"default":{"harness":"pi","provider":"claude","model":"claude-bridge/claude-opus-5-5","claude_account":""}}|claude_account needs a clauth profile name and the claude harness or a Pi claude-bridge/ model with provider claude' \
+  '{"rules":[{"when":"x","use":{"harness":"pi","provider":"codex","claude_account":"main"}}]}|claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude' \
+  '{"rules":[{"when":"x","use":{"harness":"pi","model":"openai-codex/gpt-6-luna","provider":"codex","claude_account":"main"}}]}|claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude' \
+  '{"rules":[{"when":"x","use":{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"codex","claude_account":"main"}}]}|claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude' \
+  '{"rules":[{"when":"x","use":{"harness":"pi","provider":"claude","model":"claude-bridge/claude-opus-5-5","claude_account":"two words"}}]}|claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude' \
+  '{"rules":[{"when":"x","use":{"harness":"pi","provider":"codex"}}],"default":{"harness":"pi","provider":"claude","model":"claude-bridge/claude-opus-5-5","claude_account":""}}|claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude' \
   '{"rules":[{"when":"x","use":[{"harness":"pi","provider":"claude","model":"claude-bridge/claude-opus-5-5","claude_account":"main"},{"harness":"pi","provider":"claude","model":"claude-bridge/claude-opus-5-5","claude_account":"main"}]}]}|each rule use must not contain duplicate harness, model, and effort profiles' \
   '{"rules":[{"when":"x","use":{"harness":"spaceship"}}]}|each use profile must name a verified harness' \
   '{"rules":[{"when":"x","use":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-6-luna","effort":"ultra"}}]}|each use profile effort must be supported by its harness and model' \
@@ -2167,7 +2138,6 @@ assert_contains "$out" 'remaining=91%' "shared_quota false prints quota evidence
 pass "shared_quota false keeps the unchanged quota-ranked behavior"
 
 test_subquo_floor_respects_reset_and_rejects_cross_account_or_stale_evidence() (
-  write_clauth "$CLAUTH" 24 0
   printf '%s\n' "main $TMP_ROOT/main" "second $TMP_ROOT/second" > "$HOME_DIR/config/claude-accounts"
   jq '.rules[0].use |= .[:2] | .default = .rules[0].use' "$ACCOUNT_RULES" > "$RULES"
   local snapshot="$TMP_ROOT/subquo.json" reset
@@ -2190,7 +2160,6 @@ test_subquo_floor_respects_reset_and_rejects_cross_account_or_stale_evidence() (
   assert_contains "$out" 'floor=skipped (profile floor all_models below 30%' "the same floor uses the upcoming reset"
   assert_contains "$out" 'not eligible: runway exhausted_now at all_models  source=subquo' "a coming reset does not lift exhaustion"
   assert_equals 'read --json' "$(cat "$LOG/subquo.calls")" "one local snapshot serves both candidates"
-  assert_absent "$LOG/clauth.calls" "matching named accounts do not read clauth quota"
 
   local window absent_candidate returned_candidate
   for window in five-hour weekly; do
@@ -2216,14 +2185,12 @@ test_subquo_floor_respects_reset_and_rejects_cross_account_or_stale_evidence() (
   reset_log
   SUBQUO_KEEP_TIMES=1 SUBQUO_FIXTURE="$snapshot.empty" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
   assert_contains "$out" 'no matching subquo account, so account main is unverified' "a missing named account is unverified"
-  assert_absent "$LOG/clauth.calls" "a named account with no subquo row must not call clauth"
 
   jq '.accounts[1].observation |=
     (.status = "stale" | .code = null | del(.validUntil))' "$snapshot" > "$snapshot.stale"
   reset_log
   SUBQUO_KEEP_TIMES=1 SUBQUO_FIXTURE="$snapshot.stale" FAKE_CURL_RESPONSE="$ACCOUNT_RESPONSE" run code out err "$BRIEF"
   assert_contains "$out" 'subquo reading stale, so account main is unverified' "a stale account is unverified"
-  assert_absent "$LOG/clauth.calls" "a stale named account must not call clauth"
 
   jq '.accounts[1].observation.validUntil = "2099-01-01T00:00:00.000Z"' "$snapshot" > "$snapshot.invalid"
   reset_log
@@ -2231,7 +2198,6 @@ test_subquo_floor_respects_reset_and_rejects_cross_account_or_stale_evidence() (
   assert_contains "$out" '  status: error' "a forged freshness deadline rejects the whole snapshot"
   assert_contains "$out" '  reason: subquo snapshot could not be decoded as subquo.v1' "an invalid snapshot is not a missing account"
   assert_not_contains "$out" '  profile:' "an invalid snapshot cannot authorize a profile"
-  assert_absent "$LOG/clauth.calls" "an invalid named account snapshot must not call clauth"
 
 )
 test_subquo_floor_respects_reset_and_rejects_cross_account_or_stale_evidence || exit 1

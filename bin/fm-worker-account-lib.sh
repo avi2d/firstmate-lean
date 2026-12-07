@@ -55,8 +55,6 @@
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-timeout-lib.sh"
-# shellcheck source=bin/fm-clauth-lib.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-clauth-lib.sh"
 
 FM_WORKER_ACCOUNT_CHECK_SECONDS=${FM_WORKER_ACCOUNT_CHECK_SECONDS:-30}
 
@@ -324,7 +322,7 @@ fm_claude_accounts_read() {
       $n++;
       next if $line =~ /\A[ \t]*(?:#[^\x00-\x08\x0a-\x1f\x7f]*)?\z/;
       unless ($line =~ /\A([A-Za-z0-9][A-Za-z0-9._-]*)[ \t]+(ordinary|\/[^\x00-\x1f\x7f]*?)[ \t]*\z/) {
-        print STDERR "error: config/claude-accounts line $n must be \"<clauth profile> ordinary\" or \"<clauth profile> /absolute/claude/config/dir\": $f\n";
+        print STDERR "error: config/claude-accounts line $n must be \"<account-id> ordinary\" or \"<account-id> /absolute/claude/config/dir\": $f\n";
         exit 1;
       }
       if ($seen{$1}++) {
@@ -342,12 +340,8 @@ fm_claude_accounts_json() {
   printf '%s' "$entries" | jq -Rsc 'split("\n") | map(select(length > 0) | split("\t") | {key: .[0], value: .[1]}) | from_entries'
 }
 
-# fm_claude_account_select <harness> <config-dir> <model> <account> [<raw-command>]
-# The whole launch-time decision for a launch naming a clauth account. Prints
-# "login<TAB>root", where root is empty for the ordinary login, meaning
-# CLAUDE_CONFIG_DIR unset. On refusal prints one error and returns 1.
 fm_claude_account_select() {
-  local harness=$1 config=$2 model=$3 account=$4 raw=${5:-} entries login root status active
+  local harness=$1 config=$2 model=$3 account=$4 raw=${5:-} entries login root
   case "$harness" in
   claude | cloud-claude) ;;
   pi | pi-signed)
@@ -365,7 +359,7 @@ fm_claude_account_select() {
     ;;
   esac
   [[ $account =~ $FM_CLAUDE_ACCOUNT_NAME_RE ]] || {
-    echo "error: --claude-account '$account' is not a clauth profile name" >&2
+    echo "error: --claude-account '$account' is not a valid Claude account ID" >&2
     return 1
   }
   [ -z "$raw" ] || {
@@ -381,15 +375,6 @@ fm_claude_account_select() {
   root=$login
   if [ "$login" = ordinary ]; then
     root=
-    status=$(fm_clauth_status 2>&1) || {
-      echo "error: config/claude-accounts maps account $account to the ordinary login, and $status, so the ordinary login cannot be confirmed as $account" >&2
-      return 1
-    }
-    active=$(printf '%s\n' "$status" | jq -r '.active_profile // ""')
-    [ "$active" = "$account" ] || {
-      echo "error: config/claude-accounts maps account $account to the ordinary login, which clauth reports is profile '${active:-none}'; map $account to its own Claude config directory instead" >&2
-      return 1
-    }
   elif [ ! -d "$root" ] || [ ! -r "$root" ] || [ ! -x "$root" ]; then
     echo "error: config/claude-accounts must map account $account to a readable, searchable existing directory: $config/claude-accounts -> $root" >&2
     return 1
@@ -415,8 +400,6 @@ fm_claude_bridge_model() {
   case "$model" in claude-bridge/?*) return 0 ;; *) return 1 ;; esac
 }
 
-# Without an account the bridge runs on the pane's ambient Claude login, which
-# clauth folder attach signs out; a home declaring no account has none to name.
 fm_claude_bridge_account_required() {
   local harness=$1 config=$2 model=$3 entries
   fm_claude_bridge_model "$harness" "$model" || return 0

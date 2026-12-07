@@ -185,8 +185,6 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 . "$SCRIPT_DIR/fm-subquo-lib.sh"
 # shellcheck source=bin/fm-quota-assessment-lib.sh
 . "$SCRIPT_DIR/fm-quota-assessment-lib.sh"
-# shellcheck source=bin/fm-clauth-lib.sh
-. "$SCRIPT_DIR/fm-clauth-lib.sh"
 # shellcheck source=bin/fm-quota-spawn-lib.sh
 . "$SCRIPT_DIR/fm-quota-spawn-lib.sh"
 # shellcheck source=bin/fm-dispatch-proof-lib.sh
