@@ -19,7 +19,7 @@ function physical(file) {
   catch { return file; }
 }
 
-function readProjectList(file) {
+function readPolicy(file) {
   const buffer = Buffer.alloc(4097);
   const fd = openSync(file, "r");
   let total = 0;
@@ -37,13 +37,25 @@ function readProjectList(file) {
 }
 
 export function readScope(file, projects, project) {
-  const names = [...new Set(readProjectList(file).split(/\r?\n/).filter(Boolean))];
-  if (names.some((name) => !projectName.test(name))) {
-    throw new Error("remote-only-tests needs one project name per line");
+  const names = new Set();
+  let message = null;
+  for (const line of readPolicy(file).split(/\r?\n/).filter(Boolean)) {
+    if (line.startsWith("message=")) {
+      const text = line.slice("message=".length);
+      if (message !== null || !text.trim() || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(text)) {
+        throw new Error("remote-only-tests accepts one nonempty message= line with no control characters");
+      }
+      message = text;
+    } else if (projectName.test(line)) {
+      names.add(line);
+    } else {
+      throw new Error("remote-only-tests needs one project name per line");
+    }
   }
   return {
-    project: names.includes(project) ? project : null,
-    roots: names.map((name) => {
+    project: names.has(project) ? project : null,
+    message,
+    roots: Array.from(names, (name) => {
       const root = path.resolve(projects, name);
       return { name, paths: [...new Set([root, physical(root)])] };
     }),
@@ -180,7 +192,8 @@ export function refusal(command, cwd, scope) {
   if (!scope.project && scope.roots.length === 0) return;
   const project = classify(command, scope, cwd);
   if (project) {
-    return `Firstmate: Local tests, project typechecks, and builds are disabled for ${project}. Run maracuya-ci bin/remote-run on ServaRica, or wait for the maracuya-ci PR check.`;
+    const guidance = scope.message ?? "Use the remote runner or wait for the PR check.";
+    return `Firstmate: Local tests, project typechecks, and builds are disabled for ${project}. ${guidance}`;
   }
 }
 

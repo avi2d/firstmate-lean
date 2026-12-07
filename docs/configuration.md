@@ -1196,9 +1196,10 @@ Each relaunch installs a fresh worker extension with the home's current list, so
 ## Remote-only tests
 
 Create the optional, gitignored `config/remote-only-tests` file in the Firstmate home to refuse local tests, whole-project typechecks, and builds for selected projects.
-Use the exact project registry name on each line and leave other projects out.
+Put each project to restrict on its own line using its exact registry name.
 Names start with a letter, digit, or underscore and use only letters, digits, underscores, dots, and hyphens.
-Blank lines are ignored, and the file can be at most 4,096 bytes.
+To tell workers how to run checks remotely, add one optional `message=` line with nonempty text and no control characters.
+Blank lines are ignored, and the whole file can be at most 4,096 bytes.
 
 Firstmate reads the list at spawn and relaunch.
 For a listed worker, the guard stays active in its worktree and when a command changes directory.
@@ -1209,7 +1210,8 @@ It does not restrict a developer's terminal or replace a process sandbox.
 Pi and Pi-signed use the worker extension, including Bash calls made through Code Mode.
 A raw Claude Code launch uses a Bash `PreToolUse` hook passed in session settings.
 For a listed worker, Firstmate refuses a raw launch it cannot protect, including Claude Code launches with `--bare` or separate `--settings`.
-A blocked worker can run `maracuya-ci bin/remote-run` on ServaRica or wait for the maracuya-ci PR check.
+By default, the refusal tells the worker to use the remote runner or wait for the PR check.
+A configured message replaces those directions but does not change which commands the guard refuses.
 The worker cannot disable the guard with a command flag or environment variable.
 
 When the source file exists, [execution-home seeding](remote-workers.md) copies it to the execution home's `config/remote-only-tests`.

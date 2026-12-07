@@ -30,6 +30,7 @@ Pi SDK 1.6.0 worker: nested denied merge refused; allowed control reached Bash
 Verified on 2026-12-07 on Linux with Pi 1.8.0 and Claude Code 2.1.309.
 Both replays use synthetic model responses and harmless Bash stand-ins for `bun` and `tsc`.
 Pi runs the commands through Code Mode, and Claude Code uses the settings rendered for a raw launch.
+Both replays check that the refusal includes the example routing message from the home config.
 
 To repeat the check for installed tools:
 

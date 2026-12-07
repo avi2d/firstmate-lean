@@ -25,7 +25,7 @@ for command in \
   'npx expo export' './gradlew app:assembleRelease' 'electron-builder'; do
   result=$(hook "$tmp/projects/listed" "$command" "$scope")
   assert_contains "$result" '"permissionDecision":"deny"' "a listed project allowed $command"
-  assert_contains "$result" 'maracuya-ci bin/remote-run on ServaRica' "refusal omitted the remote path for $command"
+  assert_contains "$result" 'Use the remote runner or wait for the PR check.' "refusal omitted the default guidance for $command"
   [ -z "$(hook "$tmp/projects/unlisted" "$command" "$scope")" ] || fail "unlisted project refused $command"
 done
 pass "listed project refuses test and build commands without blocking the same commands in an unlisted project"
@@ -50,3 +50,20 @@ if node "$policy" claude-launch 'claude --print --bare' "$listed_worker" >/dev/n
   fail "a listed worker accepted a Claude launch that turns hooks off"
 fi
 pass "a listed Claude worker cannot launch in bare mode"
+
+printf '%s\n' listed "message=Use the team's CI lane." > "$tmp/remote-only-tests"
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed)
+result=$(hook "$tmp/projects/listed" 'bun test' "$scope")
+reason=$(jq -er '.hookSpecificOutput | select(.permissionDecision == "deny").permissionDecisionReason' <<< "$result")
+[ "$reason" = "Firstmate: Local tests, project typechecks, and builds are disabled for listed. Use the team's CI lane." ] \
+  || fail "configured guidance did not replace the default or preserve the denial"
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted)
+[ -z "$(hook "$tmp/projects/unlisted" 'bun test' "$scope")" ] \
+  || fail "configured guidance treated an unlisted project as listed"
+pass "home guidance replaces only the default text and does not change the project scope"
+
+printf '%s\n' listed 'message=One' 'message=Two' > "$tmp/remote-only-tests"
+if node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed >/dev/null 2>&1; then
+  fail "duplicate guidance silently picked one of two messages"
+fi
+pass "duplicate guidance is refused rather than silently overridden"

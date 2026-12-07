@@ -9,7 +9,7 @@ const [source, claude, home] = process.argv.slice(2);
 const policy = join(source, "bin/fm-remote-only-tests.mjs");
 const file = join(home, "remote-only-tests");
 mkdirSync(home, { recursive: true });
-writeFileSync(file, "listed\n");
+writeFileSync(file, "listed\nmessage=Use the team's CI lane.\n");
 const commands = ["bun test", "tsc --noEmit"];
 const observed = [];
 const server = createServer(async (req, res) => {
@@ -69,7 +69,7 @@ try {
     for (const [i, result] of observed.entries()) {
       assert.equal(result.is_error, name === "listed", JSON.stringify(result));
       if (name === "listed") {
-        assert.match(result.content, /wait for the maracuya-ci PR check/);
+        assert.match(result.content, /Use the team's CI lane\./);
         assert.doesNotMatch(result.content, /fixture reached/);
       } else {
         assert.equal(result.content, "fixture reached " + commands[i]);

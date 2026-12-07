@@ -10,7 +10,7 @@ const policy = join(source, "bin/fm-remote-only-tests.mjs");
 const extension = join(source, ".pi/extensions/lib/fm-remote-only-tests.ts");
 const file = join(lab, "remote-only-tests");
 const commands = ["bun test", "tsc --noEmit"];
-writeFileSync(file, "listed\n");
+writeFileSync(file, "listed\nmessage=Use the team's CI lane.\n");
 const code = `for (const command of ${JSON.stringify(commands)}) {
   try { text(await tools.bash({ command })); }
   catch (error) { text(String(error)); }
@@ -76,12 +76,12 @@ for (const name of ["listed", "unlisted"]) {
     assert.deepEqual(errors, []);
     const output = received[1].messages.filter((item) => item.role === "tool").map((item) => item.content).join("\n");
     if (name === "listed") {
-      assert.equal(output.match(/wait for the maracuya-ci PR check/g)?.length, commands.length, output);
+      assert.equal(output.match(/Use the team's CI lane\./g)?.length, commands.length, output);
       assert.doesNotMatch(output, /fixture reached/);
     } else {
       assert.match(output, /fixture reached bun test/);
       assert.match(output, /fixture reached tsc --noEmit/);
-      assert.doesNotMatch(output, /maracuya-ci PR check/);
+      assert.doesNotMatch(output, /Use the team's CI lane\./);
     }
     console.log(`Pi ${process.env.PI_VERSION} ${name}: bun test and tsc --noEmit ${name === "listed" ? "refused before Bash" : "reached fixture Bash"}`);
   } finally {
