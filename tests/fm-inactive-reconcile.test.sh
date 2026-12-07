@@ -774,7 +774,40 @@ SH
   pass "reconciliation state reads set no-forge mode"
 }
 
+test_acknowledgement_does_not_skip_later_outcome_and_notice_receipts() {
+  local seq generation id
+  make_world multiple-receipts
+  mkdir -p "$MAIN/state/terminal-outcomes"
+  printf 'phase=presentation\ntask_id=alpha\n' > "$MAIN/state/terminal-outcomes/aa.pending"
+  printf 'phase=presentation\ntask_id=beta\n' > "$MAIN/state/terminal-outcomes/bb.pending"
+  printf 'phase=work\nnotice_emitted=0\n' > "$MAIN/state/terminal-outcomes/cc.pending"
+  printf 'phase=work\nnotice_emitted=0\n' > "$MAIN/state/terminal-outcomes/dd.pending"
+  printf '1\t1\tcheck\tinactive-outcome:aa\tcheck: alpha\n1\t2\tcheck\tinactive-outcome:bb\tcheck: beta\n1\t3\tcheck\tinactive-reconcile:cc\tcheck: gamma\n1\t4\tcheck\tinactive-reconcile:dd\tcheck: delta\n' > "$MAIN/state/.wake-queue"
+  export FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" FM_ROOT_OVERRIDE="$WORLD/root"
+  bash "$DRAIN" > "$WORLD/drain.out" 2> "$WORLD/drain.err" || fail "drain failed"
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-]*\)$/\1/p' "$WORLD/drain.err")
+  [ -n "$generation" ] || fail "drain did not name a recovery generation"
+  for seq in 1 2; do
+    bash "$DRAIN" --disposition "$seq" --recovery-generation "$generation" already-handled \
+      'report:The fix landed at https://example.test/owner/repo/pull/1' >/dev/null \
+      || fail "disposition failed for row $seq"
+  done
+  bash "$DRAIN" --ack-through 4 --recovery-generation "$generation" 2> "$WORLD/ack.err" | tail > "$WORLD/ack.out"
+  [ "${PIPESTATUS[0]}" -eq 0 ] || fail "piped acknowledgement failed"
+  for id in aa bb; do
+    [ -f "$MAIN/state/terminal-outcomes/$id.presented" ] || fail "missing presentation receipt $id"
+  done
+  for id in cc dd; do
+    grep -qx 'notice_emitted=1' "$MAIN/state/terminal-outcomes/$id.pending" || fail "missing notice receipt $id"
+  done
+  [ ! -s "$MAIN/state/.wake-queue" ] || fail "acknowledged rows remained queued"
+  [ ! -s "$WORLD/ack.err" ] || fail "acknowledgement printed an error: $(cat "$WORLD/ack.err")"
+  unset FM_HOME FM_STATE_OVERRIDE FM_ROOT_OVERRIDE
+  pass "acknowledgement records every presentation and notice receipt through a pipe"
+}
+
 test_main_direct_terminal_presentation_receipt
+test_acknowledgement_does_not_skip_later_outcome_and_notice_receipts
 test_busy_agent_withholds_terminal_outcome
 test_relaunched_idle_agent_withholds_terminal_outcome
 test_idle_finished_agent_keeps_terminal_outcome
