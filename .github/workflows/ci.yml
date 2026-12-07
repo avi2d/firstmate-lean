@@ -19,7 +19,6 @@ concurrency:
 env:
   FM_CI_TASKS_AXI_VERSION: '0.2.6'
   FM_CI_PI_VERSION: '1.6.0'
-  FM_CI_CHECKS_VERSION: '0.89.0'
   FM_CI_BUN_VERSION: '1.4.3'
 
 # Timeout policy: paired lint shards are capped at 15 minutes and the static gate
@@ -816,7 +815,14 @@ jobs:
             base=$(git rev-list -1 --before='24 hours ago' HEAD)
           fi
           [ -n "$base" ] || { echo "::error::no commit older than 24 hours to start the secrets scan from"; exit 1; }
-          bunx --package "@avi2dg/checks@$FM_CI_CHECKS_VERSION" checks-secrets "$base" HEAD
+          core_version=0.0.0-g181d1c7d33216ee238589cab112173881d313449
+          core_sha256=77a5b0494b7ec49e30d55fd48c13f50966f58f02aa3ed027f09b86dac9712fb1
+          core_dir=$(mktemp -d)
+          trap 'rm -rf "$core_dir"' EXIT
+          core_archive="$core_dir/avi2dg-mantis-$core_version.tgz"
+          curl -fsSL "https://github.com/avi2d/mantis/releases/download/core-$core_version/avi2dg-mantis-$core_version.tgz" -o "$core_archive"
+          printf '%s  %s\n' "$core_sha256" "$core_archive" | sha256sum -c -
+          bunx --package "$core_archive" mantis check secrets --base "$base"
 
   ci-summary:
     name: CI summary

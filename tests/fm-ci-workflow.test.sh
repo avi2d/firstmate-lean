@@ -529,13 +529,28 @@ SH
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$FAKE_BUNX_RECORD"
 SH
-  chmod +x "$bin/gh" "$bin/bunx"
+  cat > "$bin/curl" <<'SH'
+#!/usr/bin/env bash
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = -o ]; then : > "$2"; exit; fi
+  shift
+done
+exit 1
+SH
+  cat > "$bin/sha256sum" <<'SH'
+#!/usr/bin/env bash
+read -r digest archive
+[ "$1" = -c ] && [ "$2" = - ] &&
+  [ "$digest" = 77a5b0494b7ec49e30d55fd48c13f50966f58f02aa3ed027f09b86dac9712fb1 ] &&
+  [ -f "$archive" ]
+SH
+  chmod +x "$bin/gh" "$bin/bunx" "$bin/curl" "$bin/sha256sum"
   scan_step_run "$root/scan.sh"
   rm -f "$record"
-  (cd "$root/repo" && PATH="$bin:$PATH" GITHUB_REPOSITORY=avi2d/firstmate-lean FM_CI_CHECKS_VERSION=0.89.0 \
+  (cd "$root/repo" && PATH="$bin:$PATH" GITHUB_REPOSITORY=avi2d/firstmate-lean \
     FAKE_RUNS_JSON="$root/runs.json" FAKE_BUNX_RECORD="$record" bash "$root/scan.sh") \
     || fail "the daily scan step exited non-zero"
-  tail -n 2 "$record" | paste -sd' ' -
+  awk 'NR == 2 { sub(/^.*\//, "") } { print }' "$record" | paste -sd' ' -
 }
 
 test_scan_step_runs_on_the_schedule_and_nowhere_else() {
@@ -556,7 +571,7 @@ test_scan_starts_from_the_previous_scheduled_success() {
   local root
   root=$(fm_test_tmproot scan-previous) || fail "could not create the scan fixture"
   scan_fixture "$root/repo"
-  assert_equals "$SCAN_OLD HEAD" \
+  assert_equals "--package avi2dg-mantis-0.0.0-g181d1c7d33216ee238589cab112173881d313449.tgz mantis check secrets --base $SCAN_OLD" \
     "$(scan_run "$root" "{\"workflow_runs\":[{\"head_sha\":\"$SCAN_OLD\"}]}")" \
     "the scan must start from the commit the previous scheduled success checked out"
   pass "the daily scan starts from the previous scheduled success, not the day window"
@@ -566,7 +581,7 @@ test_scan_without_a_previous_run_starts_at_the_last_commit_older_than_a_day() {
   local root
   root=$(fm_test_tmproot scan-fallback) || fail "could not create the scan fixture"
   scan_fixture "$root/repo"
-  assert_equals "$SCAN_DAY HEAD" "$(scan_run "$root" '{"workflow_runs":[]}')" \
+  assert_equals "--package avi2dg-mantis-0.0.0-g181d1c7d33216ee238589cab112173881d313449.tgz mantis check secrets --base $SCAN_DAY" "$(scan_run "$root" '{"workflow_runs":[]}')" \
     "with no previous scheduled success the scan must start at the newest commit older than 24 hours"
   pass "with no previous scheduled success the daily scan falls back to 24 hours of commits"
 }
@@ -578,7 +593,7 @@ test_scan_ignores_a_previous_run_sha_that_main_does_not_contain() {
   fm_git_identity
   side=$(git -C "$root/repo" -c commit.gpgsign=false commit-tree "$(git -C "$root/repo" rev-parse "$SCAN_OLD^{tree}")" -p "$SCAN_OLD" -m off-main) \
     || fail "could not create an off-main commit"
-  assert_equals "$SCAN_DAY HEAD" "$(scan_run "$root" "{\"workflow_runs\":[{\"head_sha\":\"$side\"}]}")" \
+  assert_equals "--package avi2dg-mantis-0.0.0-g181d1c7d33216ee238589cab112173881d313449.tgz mantis check secrets --base $SCAN_DAY" "$(scan_run "$root" "{\"workflow_runs\":[{\"head_sha\":\"$side\"}]}")" \
     "a previous run sha that main does not contain must not be used as the scan base"
   pass "a previous run sha that main does not contain falls back to 24 hours of commits"
 }
@@ -592,15 +607,6 @@ checkout = static.fetch("steps").find { |s| s["uses"].to_s.start_with?("actions/
 raise "static checkout must fetch full history" unless checkout && checkout.dig("with", "fetch-depth") == 0
 RUBY
   pass "the static gate checks out full history and may read the workflow's runs"
-}
-
-test_scan_version_pin_matches_the_documented_local_command() {
-  local pinned documented
-  pinned=$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0]).fetch("env").fetch("FM_CI_CHECKS_VERSION")' "$CI_WORKFLOW") \
-    || fail "ci.yml must pin FM_CI_CHECKS_VERSION"
-  documented=$(grep -o '@avi2dg/checks@[0-9.]*' "$ROOT/CONTRIBUTING.md" | head -n 1 | sed 's/.*@//')
-  assert_equals "$documented" "$pinned" "CONTRIBUTING.md's local secrets command must name the CI pin"
-  pass "the CI secrets pin matches the version CONTRIBUTING.md documents"
 }
 
 test_ci_matrices_match_executable_partitions
@@ -626,4 +632,3 @@ test_scan_starts_from_the_previous_scheduled_success
 test_scan_without_a_previous_run_starts_at_the_last_commit_older_than_a_day
 test_scan_ignores_a_previous_run_sha_that_main_does_not_contain
 test_static_gate_keeps_history_and_may_read_workflow_runs
-test_scan_version_pin_matches_the_documented_local_command
