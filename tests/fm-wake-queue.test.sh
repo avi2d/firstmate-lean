@@ -679,6 +679,9 @@ test_main_is_never_told_to_drain_rows_only_the_branch_owns() {
     || fail "stale append failed"
   FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" held-by-branch || fail "branch owner activation failed"
   FM_STATE_OVERRIDE="$state" "$GRANT" publish held-by-branch 1 || fail "branch grant publication failed"
+  local claim
+  claim=$(FM_STATE_OVERRIDE="$state" "$DRAIN" --claim-timeout) || fail "timeout claim failed"
+  [ "$claim" = branch-or-consumed ] || fail "timeout routed branch-owned work to main: $claim"
 
   out="$dir/main-drain.out"
   err="$dir/main-drain.err"
@@ -703,6 +706,11 @@ test_main_is_never_told_to_drain_rows_only_the_branch_owns() {
   # grant released. Nothing about the row makes it unpresentable - only the
   # live grant did - so main now presents it with an executable acknowledgement.
   FM_STATE_OVERRIDE="$state" "$GRANT" release held-by-branch || fail "branch grant release failed"
+  claim=$(FM_STATE_OVERRIDE="$state" "$DRAIN" --claim-timeout) || fail "released row claim failed"
+  [ "$claim" = main ] || fail "timeout did not route released work to main"
+  if FM_STATE_OVERRIDE="$state" "$GRANT" publish held-by-branch 1; then
+    fail "the branch took back a row already routed to main"
+  fi
   out="$dir/main-drain-after.out"
   err="$dir/main-drain-after.err"
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" || fail "main drain failed after release: $(cat "$err")"
