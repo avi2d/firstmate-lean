@@ -1561,6 +1561,21 @@ test_terminal_handoff_cannot_be_consumed_by_backlog_closure_or_a_noop() {
   pass "terminal handoff survives a bare acknowledgement and stops replaying after a receipt"
 }
 
+test_repeated_terminal_status_does_not_open_another_handoff() {
+  local home="$TMP_ROOT/terminal-replay" outcome="$ROOT/bin/fm-branch-outcome.sh" seq
+  mkdir -p "$home/state"
+  printf 'done: analysis complete\n' > "$home/state/example.status"
+  FM_HOME="$home" "$outcome" append --task example --verdict captain --summary 'Analysis complete.' --wake signal >/dev/null || fail "signal"
+  FM_HOME="$home" "$outcome" append --task example --verdict routine --summary 'Nothing new.' >/dev/null || fail "routine"
+  seq=$(FM_HOME="$home" "$outcome" append --task example --verdict captain --summary 'The analysis is ready.' --wake heartbeat) || fail "heartbeat"
+  [ "$seq" = 1 ] || fail "same status produced another handoff: $seq"
+  printf 'failed: subsequent review failed\n' >> "$home/state/example.status"
+  seq=$(FM_HOME="$home" "$outcome" append --task example --verdict captain --summary 'Review failed.') || fail "new event"
+  [ "$seq" = 3 ] || fail "new terminal event was lost: $seq"
+  pass "a repeated terminal status does not open another handoff"
+}
+
+test_repeated_terminal_status_does_not_open_another_handoff
 test_terminal_handoff_cannot_be_consumed_by_backlog_closure_or_a_noop
 test_branch_prompt_is_byte_stable_and_above_cache_floor
 test_branch_prompt_home_include_is_appended_last
