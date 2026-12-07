@@ -917,6 +917,7 @@ test_pi_hung_branch_settlement_keeps_successors_and_falls_back_to_main() {
   local repo home plugin log stop close2 out status
   repo="$TMP_ROOT/pi-branch-settlement-root"
   home="$TMP_ROOT/pi-branch-settlement-home"
+  export CLAIM_OWNER=${1:-main}
   log="$TMP_ROOT/pi-branch-settlement.log"
   stop="$TMP_ROOT/pi-branch-settlement.stop"
   close2="$TMP_ROOT/pi-branch-settlement.close2"
@@ -947,6 +948,7 @@ trap 'exit 0' TERM INT
 while [ ! -e "$FM_STOP_FILE" ]; do sleep 0.02; done
 SH
   chmod +x "$repo/bin/fm-watch-arm.sh"
+  printf '%s\n' '[ "$1" = --claim-timeout ] || exit 2' 'printf "%s\\n" "$CLAIM_OWNER"' > "$repo/bin/fm-wake-drain.sh"
   out=$(PLUGIN="$plugin" FM_HOME="$home" FM_ROOT_OVERRIDE="$repo" FM_ARM_LOG="$log" FM_STOP_FILE="$stop" FM_CLOSE2="$close2" FM_PI_BRANCH_SETTLEMENT_TIMEOUT_MS=500 node --input-type=module 2>&1 <<'EOF'
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -975,7 +977,7 @@ const bus = {
 };
 bus.on("fm-branch-supervision:dispatch", (offer) => {
   offers.push(offer.message);
-  offer.accept(new Promise(() => {}));
+  offer.accept(offers.length === 1 ? new Promise(() => {}) : Promise.resolve());
 });
 const pi = {
   on(name, handler) {
@@ -1009,7 +1011,7 @@ if (armRows().length !== 2) {
 }
 writeFileSync(process.env.FM_CLOSE2, "close\n");
 for (let i = 0; i < 1500; i += 1) {
-  if (armRows().length >= 3 && offers.length >= 2 && prompts.length >= 1) break;
+  if (armRows().length >= 3 && offers.length >= 2) break;
   await new Promise((resolve) => setTimeout(resolve, 10));
 }
 const rows = armRows();
@@ -1030,6 +1032,11 @@ if (alive.length !== 1 || alive[0] !== pids[2]) {
 }
 if (offers.length !== 2) {
   throw new Error("expected both closes offered to the branch: offers=" + offers.length);
+}
+if (process.env.CLAIM_OWNER === "branch-or-consumed") {
+  if (prompts.length) throw new Error("timeout sent main a branch-owned wake");
+  writeFileSync(process.env.FM_STOP_FILE, "stop\n");
+  process.exit(0);
 }
 if (prompts.length !== 1) {
   throw new Error("expected the hung first wake to fall back to one main follow-up: prompts=" + prompts.length);
@@ -4753,6 +4760,7 @@ test_pi_actionable_close_starts_single_successor_before_delivery
 test_pi_actionable_closes_coalesce_until_consumed
 test_pi_actionable_output_waits_for_predecessor_close
 test_pi_branch_offer_owns_actionable_wake
+( TMP_ROOT="$TMP_ROOT/held-settlement"; mkdir -p "$TMP_ROOT"; test_pi_hung_branch_settlement_keeps_successors_and_falls_back_to_main branch-or-consumed ) || exit 1
 test_pi_hung_branch_settlement_keeps_successors_and_falls_back_to_main
 test_pi_branch_offer_flags_heartbeat
 test_pi_heartbeat_is_not_ridden_into_main_by_a_co_present_check
