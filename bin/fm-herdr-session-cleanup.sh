@@ -23,6 +23,12 @@
 # success so session startup continues conservatively.
 set -u
 
+if [ "${FM_HERDR_SESSION_CLEANUP_SOURCE_ONLY:-0}" != 1 ]; then
+  case "${1:-}" in
+    --help|-h) printf '%s\n' 'Usage: fm-herdr-session-cleanup.sh [--heartbeat]'; exit 0 ;;
+  esac
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"

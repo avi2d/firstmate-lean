@@ -2,6 +2,10 @@
 # Usage: fm-auto-update.sh
 set -u
 
+case "${1:-}" in
+  --help|-h) printf '%s\n' 'Usage: fm-auto-update.sh'; exit 0 ;;
+esac
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 START_HOME="${FM_HOME:-$FM_ROOT}"

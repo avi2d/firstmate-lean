@@ -43,6 +43,17 @@
 #                             fm-inbox.sh ready, from the same inspect helper.
 set -u
 
+case "${1:-}" in
+  --help|-h)
+    printf '%s\n' 'Usage: fm-lock.sh [status]' \
+      '  (no arguments)  acquire the session lock' \
+      '  status          inspect the session lock'
+    exit 0
+    ;;
+  ''|status) ;;
+  *) printf 'Usage: fm-lock.sh [status]\n' >&2; exit 2 ;;
+esac
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"

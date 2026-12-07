@@ -198,7 +198,27 @@ SH
   pass "session-lock: a second Pi cannot steal the lock but can reclaim it after the owner exits"
 }
 
+test_help_does_not_acquire_or_create_lock_state() {
+  local flag dir out status
+  for flag in --help -h; do
+    dir="$TMP_ROOT/help-${flag#-}"
+    mkdir -p "$dir/state"
+    printf 'stale-owner\n' > "$dir/state/.lock"
+    printf 'identity\n' > "$dir/state/.lock-session"
+    cp -R "$dir/state" "$dir/before"
+    status=0
+    out=$(FM_STATE_OVERRIDE="$dir/state" bash "$ROOT/bin/fm-lock.sh" "$flag" 2>&1) || status=$?
+    expect_code 0 "$status" "help must succeed: $out"
+    assert_contains "$out" "Usage:" "help must print usage"
+    diff -r "$dir/before" "$dir/state" >/dev/null || fail "$flag changed lock state"
+    out=$(FM_STATE_OVERRIDE="$dir/absent" bash "$ROOT/bin/fm-lock.sh" "$flag" 2>&1) || fail "$flag failed with no state: $out"
+    [ ! -e "$dir/absent" ] || fail "$flag created lock state"
+  done
+  pass "session-lock: help never acquires or creates lock state"
+}
+
 test_harness_at_namespace_pid1_is_examined
 test_ordinary_paths_are_never_harness_processes
+test_help_does_not_acquire_or_create_lock_state
 test_harness_beyond_a_gap_never_owns_the_lock
 test_competing_pi_cannot_take_a_live_session_lock

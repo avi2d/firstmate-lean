@@ -2861,4 +2861,16 @@ test_read_only_pi_compact_refreshes_against_its_own_session_identity
 test_agents_baseline_requires_sha256_and_successful_completion
 test_reemit_keeps_repair_ownership_with_the_lock_holder
 
+# Help must not enter the automatic updater or the guard's stateful path.
+for help_script in fm-auto-update.sh fm-guard.sh; do
+  for help_flag in --help -h; do
+    help_home="$TMP_ROOT/help-$help_script-${help_flag#-}"
+    help_out=$(FM_HOME="$help_home" FM_TASK_ID=1 bash "$ROOT/bin/$help_script" "$help_flag" 2>&1) \
+      || fail "$help_script $help_flag failed: $help_out"
+    assert_contains "$help_out" 'Usage:' "$help_script $help_flag must print usage"
+    [ ! -e "$help_home" ] || fail "$help_script $help_flag created home state"
+  done
+done
+pass "startup helper help never enters the stateful default"
+
 echo "# fm-session-start.test.sh: all assertions passed"
