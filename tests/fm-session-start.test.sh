@@ -2750,7 +2750,20 @@ EOF
   pass "startup reads the heavy limit from the machine configuration"
 }
 
-test_remote_startup_recovers_pending_worker_and_does_not_mark_it_dead() {
+test_default_deadline_does_not_lose_banner_to_pi_tool_cap() {
+  local rec root home fakebin out budget
+  rec=$(new_world tool-cap)
+  IFS='|' read -r root home fakebin <<< "$rec"
+  # Have the deadline provider expire immediately rather than sleeping in CI.
+  printf '#!/bin/sh\nexit 124\n' > "$fakebin/timeout"
+  chmod +x "$fakebin/timeout"
+  out=$(FM_TIMEOUT_MECHANISM_OVERRIDE='' FM_SESSION_START_TIMEOUT='' run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  budget=$(printf '%s\n' "$out" | sed -n 's/.*SESSION START HIT ITS \([0-9][0-9]*\)s RUNTIME BOUND.*/\1/p')
+  [ -n "$budget" ] && [ "$budget" -gt 0 ] && [ "$budget" -lt 90 ] || fail "no truncation banner before Pi's 90s cap: budget=$budget"
+  pass "startup reports its own deadline before the tool call expires"
+}
+
+test_remote_startup_does_not_serialize_independent_workers_or_lose_pending_recovery() {
   local rec root home fakebin out
   rec=$(new_world remote-pending)
   IFS='|' read -r root home fakebin <<EOF
@@ -2760,6 +2773,7 @@ EOF
   make_fake_ps_claude "$fakebin"
   printf '%s\n' "- winexec - execution (host: testhost; root: $ROOT; home: /tmp/exechome; session: fm-remote; scope: workers; projects: alpha; added 2026-01-01)" > "$home/data/remote-homes.md"
   printf '%s\n' 'window=remote:task-a' 'endpoint_task_id=task-a' 'worktree=/tmp/exechome' 'project=/tmp/exechome/projects/alpha' 'kind=ship' 'harness=pi' 'spawn_gen=s1' 'remote_host=testhost' 'remote_route=winexec' "remote_root=$ROOT" 'remote_backend=herdr' 'remote_target=pending' > "$home/state/task-a.meta"
+  sed -e 's/task-a/task-b/g' -e 's/remote_target=pending/remote_target=confirmed/' "$home/state/task-a.meta" > "$home/state/task-b.meta"
   cat > "$fakebin/ssh" <<'SH'
 #!/usr/bin/env bash
 encoded=${!#}
@@ -2767,7 +2781,13 @@ args=$(printf '%s' "$encoded" | base64 -d 2>/dev/null | tr '\0' ' ')
 case "$args" in
   *'fm-session-start.sh --heavy-limit'*) sleep 6; printf '%s\n' 'heavy worker limit: 4' ;;
   *'fm-remote-worker-control.sh route task-a'*) printf '%s\n' 'schema=fm-remote-worker-control.v1' 'backend=herdr' 'target=fm-remote:ws:pane' 'kind=ship' 'harness=pi' 'worktree=/tmp/task-a' 'project=/tmp/exechome/projects/alpha' 'herdr_session=fm-remote' ;;
-  *'fm-remote-worker-control.sh state task-a'*) printf '%s\n' alive ;;
+  *'fm-remote-worker-control.sh state task-a'*)
+    for ((i=0; i<100; i++)); do
+      [ ! -f "$FM_HOME/peer-probed" ] || { printf '%s\n' alive; exit 0; }
+      sleep 0.05
+    done
+    exit 1 ;;
+  *'fm-remote-worker-control.sh state task-b'*) touch "$FM_HOME/peer-probed"; printf '%s\n' alive ;;
   *) exit 1 ;;
 esac
 SH
@@ -2780,7 +2800,8 @@ SH
   pass "startup recovers a pending remote worker and accepts a slow healthy route"
 }
 
-test_remote_startup_recovers_pending_worker_and_does_not_mark_it_dead
+test_default_deadline_does_not_lose_banner_to_pi_tool_cap
+test_remote_startup_does_not_serialize_independent_workers_or_lose_pending_recovery
 test_startup_reports_configured_heavy_limit_instead_of_stale_value
 test_context_digest_absent_empty_present
 test_lock_refusal_read_only_path
