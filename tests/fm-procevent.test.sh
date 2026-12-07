@@ -1157,6 +1157,15 @@ wait_for "$HORPHAN/state/worker-4.inbox/001.msg" \
   || fail "the recovered capture did not reach its owning worker's steering inbox"
 pass "a capture interrupted before its result commit does not wedge its source"
 
+# Reconcile must recover rounds captured before an older teardown removed the owner.
+rm "$HORPHAN/state/worker-4.meta"
+mv "$HORPHAN/state/worker-4.inbox" "$TMP_ROOT/archived-worker-4.inbox"
+PATH="$ORPHAN_BIN:$PATH" pe "$HORPHAN" reconcile >/dev/null
+assert_contains "$(wake_payloads "$HORPHAN")" "check: procevent lavish $orphan_id 1 result=state/procevent-inbox/$orphan_id.1.result" \
+  "reconcile stranded the torn-down owner's feedback instead of naming its result"
+[ ! -e "$HORPHAN/state/worker-4.inbox" ] || fail "reconcile recreated a torn-down task's inbox"
+pass "a torn-down owner's feedback wakes firstmate without recreating the inbox"
+
 # --- end-user-aligned regression: confirming a launch leaves the lock free ----
 # A runner needs the source lock to claim. A confirmation loop polling that lock
 # before any claim exists starves the launch it is waiting for, which on a loaded

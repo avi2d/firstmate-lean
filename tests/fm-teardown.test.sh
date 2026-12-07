@@ -5735,7 +5735,9 @@ test_scout_board_is_preserved_via_export() {
   rc=$?
   set -e
 
-  expect_code 0 "$rc" "board-export: teardown should succeed and preserve the board"
+  expect_code 1 "$rc" "board-export: teardown must not remove an open board's owner"
+  assert_grep "owns open Lavish board lavish-review" "$case_dir/stderr" "board-export: missing refusal"
+  assert_present "$case_dir/state/task-x1.meta" "board-export: open board lost its owner"
   assert_contains "$out" "preserved:" "board-export: teardown did not print what it preserved"
   assert_present "$case_dir/data/task-x1/review.html" "board-export: board was not copied into data/task-x1"
   assert_contains "$(cat "$case_dir/data/task-x1/review.html")" "<!-- exported -->" \
@@ -5753,11 +5755,13 @@ test_scout_board_falls_back_to_plain_copy() {
   install_lavish_mock "$case_dir"
 
   set +e
-  FM_FAKE_LAVISH_NO_EXPORT=1 run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  FM_FAKE_LAVISH_NO_EXPORT=1 run_teardown "$case_dir" --force > "$case_dir/stdout" 2> "$case_dir/stderr"
   rc=$?
   set -e
 
-  expect_code 0 "$rc" "board-copy: teardown should succeed without lavish-axi export"
+  expect_code 1 "$rc" "board-copy: teardown must not remove an open board's owner"
+  assert_grep "owns open Lavish board lavish-review" "$case_dir/stderr" "board-copy: missing refusal"
+  assert_present "$case_dir/state/task-x1.meta" "board-copy: open board lost its owner"
   assert_present "$case_dir/data/task-x1/review.html" "board-copy: board was not copied"
   assert_contains "$(cat "$case_dir/data/task-x1/review.html")" "<h1>Board</h1>" \
     "board-copy: the copied board lost its content"
