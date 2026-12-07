@@ -5,6 +5,7 @@ import {
   Lexer, commandPosition, evalPayload, shellHeredocPayloads,
   shellHereStringPayloads, shellInvocation,
 } from "./fm-arm-command-policy.mjs";
+import { projectSources } from "./fm-remote-only-sources.mjs";
 
 const packageManagers = new Set(["bun", "npm", "pnpm", "yarn"]);
 const executors = new Set(["bunx", "npx"]);
@@ -69,15 +70,21 @@ function projectAt(scope, cwd) {
     locations.some((location) => location === root || location.startsWith(root + path.sep))))?.name;
 }
 
-function operands(args, valuedOptions = new Set()) {
-  const values = [];
+function operandIndices(args, valuedOptions) {
+  const indices = [];
+  let optionsEnded = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--") return [...values, ...args.slice(i + 1)];
-    if (valuedOptions.has(arg)) i++;
-    else if (!arg.startsWith("-")) values.push(arg);
+    if (optionsEnded) indices.push(i);
+    else if (arg === "--") optionsEnded = true;
+    else if (valuedOptions?.has(arg)) i++;
+    else if (!arg.startsWith("-")) indices.push(i);
   }
-  return values;
+  return indices;
+}
+
+function operands(args, valuedOptions) {
+  return operandIndices(args, valuedOptions).map((index) => args[index]);
 }
 
 const packageOptions = new Set(["-C", "--cwd", "--dir", "--prefix", "--filter", "-F", "--workspace", "-w"]);
@@ -86,8 +93,64 @@ const packageCommandOptions = new Set([...packageOptions, ...executorOptions]);
 const composeOptions = new Set(["-f", "--file", "-p", "--project-name", "--project-directory", "--profile", "--env-file"]);
 const composeRunOptions = new Set(["-e", "--env", "--entrypoint", "--name", "-l", "--label", "-p", "--publish", "-v", "--volume", "-w", "--workdir", "-u", "--user"]);
 
+const scriptActions = new Set(["run", "run-script"]);
+const bareScriptManagers = new Set(["pnpm", "yarn"]);
+const packageBuiltinActions = new Set(["add", "audit", "cache", "config", "dlx", "exec", "help", "info", "init", "install", "link", "list", "publish", "recursive", "remove", "update", "upgrade", "why", "workspace", "workspaces", "x"]);
+const packageDirectoryOptions = new Set(["-C", "--cwd", "--dir", "--prefix"]);
+const maxDepth = 16;
+const maxSourceVisits = 128;
+
+function literal(word) {
+  return word?.literal && !word.unquotedExpansion;
+}
+
+function packageScriptCall(name, words, args, cwd) {
+  if (!packageManagers.has(name)) return null;
+  const [actionIndex, scriptIndex] = operandIndices(args, packageCommandOptions);
+  const action = args[actionIndex];
+  const script = scriptActions.has(action) ? words[scriptIndex]
+    : bareScriptManagers.has(name) && !packageBuiltinActions.has(action) ? words[actionIndex] : null;
+  if (!literal(script)) return null;
+  for (let i = 0; i < actionIndex; i++) {
+    const [option, inline] = args[i].split(/=(.*)/s, 2);
+    if (!packageDirectoryOptions.has(option)) continue;
+    const value = inline === undefined ? words[++i] : words[i];
+    if (!literal(value)) return null;
+    cwd = path.resolve(cwd, inline ?? value.value);
+  }
+  return { cwd: physical(cwd), name: script.value };
+}
+
+const makeDirectories = new Set(["-C", "--directory"]);
+const makeFiles = new Set(["-f", "--file", "--makefile"]);
+const makeValuedOptions = new Set(["-I", "--include-dir", "-o", "--old-file", "-W", "--what-if", "--assume-new"]);
+
+function makeCall(words, cwd) {
+  const goals = [];
+  let file;
+  let optionsEnded = false;
+  for (let i = 0; i < words.length; i++) {
+    const value = words[i].value;
+    if (!optionsEnded && value === "--") { optionsEnded = true; continue; }
+    if (!optionsEnded && value.startsWith("-")) {
+      const [option, inline] = value.split(/=(.*)/s, 2);
+      if (makeDirectories.has(option) || makeFiles.has(option)) {
+        const operand = inline === undefined ? words[++i] : words[i];
+        if (!literal(operand)) return null;
+        if (makeDirectories.has(option)) cwd = path.resolve(cwd, inline ?? operand.value);
+        else file = inline ?? operand.value;
+      } else if (inline === undefined && makeValuedOptions.has(option)) i++;
+      continue;
+    }
+    if (literal(words[i]) && !value.includes("=")) goals.push(value);
+  }
+  return { cwd: physical(cwd), file, goals: goals.length ? goals : [null] };
+}
+
+const informationFlags = new Set(["--help", "--version", "-h", "-v"]);
+
 function heavyCommand(name, args) {
-  if (args.length === 1 && ["--help", "--version", "-h", "-v"].includes(args[0])) return false;
+  if (args.length === 1 && informationFlags.has(args[0])) return false;
   if (packageManagers.has(name)) {
     const [action, script, ...scriptArgs] = operands(args, packageCommandOptions);
     if (["run", "run-script", "recursive"].includes(action) && script && heavyScript.test(script)) return true;
@@ -147,8 +210,16 @@ function shellNodes(tokens) {
   return nodes;
 }
 
-function classify(command, scope, cwd, project = projectAt(scope, cwd), depth = 0) {
-  if (depth > 16) return null;
+function sourceMatch(body, scan, project, depth) {
+  if (scan.visiting.has(body.key) || scan.visits >= maxSourceVisits || depth > maxDepth) return null;
+  scan.visits++;
+  scan.visiting.add(body.key);
+  try { return classify(body.command, scan, body.cwd, project, depth); }
+  finally { scan.visiting.delete(body.key); }
+}
+
+function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), depth = 0) {
+  if (depth > maxDepth) return null;
   const { tokens } = new Lexer(command).tokenize();
   let before;
   for (const { tokens: node, after } of shellNodes(tokens)) {
@@ -160,9 +231,25 @@ function classify(command, scope, cwd, project = projectAt(scope, cwd), depth = 
     const args = words.map((word) => word.value);
     const query = position.wrappers.includes("command")
       && position.words.slice(position.prefixAssignments, position.index).some((word) => /^-[^-]*[vV]/.test(word.value));
-    if (project && !query && heavyCommand(name, args)) return project;
-
     const shell = shellInvocation(position);
+    if (project && !query && !(args.length === 1 && informationFlags.has(args[0]))) {
+      const call = packageScriptCall(name, words, args, cwd);
+      const body = call && scan.sources.packageScript(call.cwd, call.name);
+      if (body ? sourceMatch(body, scan, project, depth + 1) : heavyCommand(name, args)) return project;
+      if (name === "make" || name === "gmake") {
+        const make = makeCall(words, cwd);
+        for (const goal of make?.goals ?? []) {
+          const recipe = scan.sources.makeRecipes(make.cwd, make.file, goal);
+          if (recipe ? recipe.some((entry) => sourceMatch(entry, scan, project, depth + 1))
+            : goal && heavyScript.test(goal)) return project;
+        }
+      }
+      const shellFile = shell?.kind === "script" ? shell.payload
+        : position.command?.value.includes("/") ? position.command : null;
+      if (shellFile?.literal && scan.sources.shellFiles(cwd, shellFile)
+        .some((entry) => sourceMatch(entry, scan, project, depth + 1))) return project;
+    }
+
     const payloads = [
       ...position.wrapperPayloads,
       ...node.flatMap((token) => token.type === "group" ? [token.content] : (token.subs || []).map((sub) => sub.content)),
@@ -173,14 +260,14 @@ function classify(command, scope, cwd, project = projectAt(scope, cwd), depth = 
     ];
     for (const payload of payloads) {
       if (!payload) continue;
-      const match = classify(payload, scope, cwd, project, depth + 1);
+      const match = classify(payload, scan, cwd, project, depth + 1);
       if (match) return match;
     }
     if (["cd", "pushd"].includes(name) && !query && !pipeOrBackground.has(after) && !pipeOrBackground.has(before)) {
       const target = words.find((word) => !word.value.startsWith("-"));
       if (target?.literal && !target.unquotedExpansion) {
         cwd = physical(path.resolve(cwd, target.value));
-        project ||= projectAt(scope, cwd);
+        project ||= projectAt(scan.scope, cwd);
       }
     }
     before = after;
@@ -190,7 +277,8 @@ function classify(command, scope, cwd, project = projectAt(scope, cwd), depth = 
 
 export function refusal(command, cwd, scope) {
   if (!scope.project && scope.roots.length === 0) return;
-  const project = classify(command, scope, cwd);
+  const scan = { scope, sources: projectSources(scope), visiting: new Set(), visits: 0 };
+  const project = classify(command, scan, physical(cwd));
   if (project) {
     const guidance = scope.message ?? "Use the remote runner or wait for the PR check.";
     return `Firstmate: Local tests, project typechecks, and builds are disabled for ${project}. ${guidance}`;

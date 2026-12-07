@@ -1204,7 +1204,10 @@ Blank lines are ignored, and the whole file can be at most 4,096 bytes.
 Firstmate reads the list at spawn and relaunch.
 For a listed worker, the guard stays active in its worktree and when a command changes directory.
 For another worker with the guard installed, the guard applies to Bash commands started inside a listed checkout or commands that enter one with a literal `cd`.
-The guard checks command text, including literal shell wrappers, not arbitrary script files or commands constructed at runtime.
+The guard checks command text and follows local package scripts, Make recipes, and shell script files that a command names.
+It follows plain Make targets and prerequisites without evaluating Make variables, includes, or generated recipes.
+It limits how many files and nested calls it reads, and it does not resolve commands built at runtime.
+For package scripts and Make targets without a readable body, it still checks known test and build names.
 It does not restrict a developer's terminal or replace a process sandbox.
 
 Pi and Pi-signed use the worker extension, including Bash calls made through Code Mode.

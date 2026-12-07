@@ -67,3 +67,44 @@ if node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed >/dev/nu
   fail "duplicate guidance silently picked one of two messages"
 fi
 pass "duplicate guidance is refused rather than silently overridden"
+
+printf 'listed\n' > "$tmp/remote-only-tests"
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted)
+mkdir -p "$tmp/projects/listed/.github/release" "$tmp/projects/unlisted/.github/release"
+cat > "$tmp/projects/listed/package.json" <<'JSON'
+{
+  "scripts": {
+    "package:dev": "electron-builder",
+    "checks": "npm run loop && npm run unit",
+    "loop": "npm run checks",
+    "unit": "node --test",
+    "cycle": "npm run cycle",
+    "lint": "oxlint"
+  }
+}
+JSON
+printf '%s\n' 'verify: package-dev' 'package-dev:' $'\t@npm run package:dev' \
+  'lint:' $'\t@npm run lint' 'repeat:' $'\t@make repeat' > "$tmp/projects/listed/Makefile"
+printf '#!/bin/bash\nelectron-builder\n' > "$tmp/projects/listed/.github/release/package-demo.sh"
+printf '#!/bin/bash\noxlint\n' > "$tmp/projects/listed/.github/release/lint.sh"
+cp "$tmp/projects/listed/package.json" "$tmp/projects/listed/Makefile" "$tmp/projects/unlisted/"
+cp "$tmp/projects/listed/.github/release/"*.sh "$tmp/projects/unlisted/.github/release/"
+
+for command in 'npm run package:dev' 'npm run checks' 'pnpm run checks' 'pnpm checks' \
+  'yarn run package:dev' 'yarn package:dev' 'bun run package:dev' 'make package-dev' 'make verify' \
+  'bash .github/release/package-demo.sh' 'bash .github/release/package-*.sh'; do
+  result=$(hook "$tmp/projects/listed" "$command" "$scope")
+  assert_contains "$result" '"permissionDecision":"deny"' "script or recipe body hid a restricted command: $command"
+  [ -z "$(hook "$tmp/projects/unlisted" "$command" "$scope")" ] || fail "unlisted project refused $command"
+done
+result=$(hook "$tmp/projects/listed/subdir" 'npm run checks' "$scope")
+assert_contains "$result" '"permissionDecision":"deny"' "running in a project subdirectory hid a package script"
+result=$(hook "$tmp/projects/listed/subdir" 'make test' "$scope")
+assert_contains "$result" '"permissionDecision":"deny"' "a missing Makefile skipped the test target fallback"
+pass "listed projects cannot hide a build or test in package scripts, Make recipes, or release scripts"
+
+for command in 'npm run lint' 'pnpm lint' 'yarn lint' 'make lint' 'bash .github/release/lint.sh' \
+  'npm run cycle' 'make repeat' 'make --version'; do
+  [ -z "$(hook "$tmp/projects/listed" "$command" "$scope")" ] || fail "benign body, cycle, or query refused: $command"
+done
+pass "neutral lint bodies, recursive cycles, and version queries do not become test commands"
