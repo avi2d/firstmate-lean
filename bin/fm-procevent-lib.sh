@@ -616,6 +616,15 @@ fm_procevent_claim_state_root_field_valid() {  # <canonical-state-root>
   return 0
 }
 
+fm_procevent_guard_state_matches() {
+  perl -e '
+    my ($path, $device, $inode) = @ARGV;
+    my @s = stat($path);
+    exit !( @s && -d _ && $s[0] eq $device && $s[1] eq $inode
+      && $s[4] == $< && ($s[2] & 0022) == 0 );
+  ' "$@"
+}
+
 fm_procevent_claim_state_root_identity() {  # <state-root>
   local state=$1 canonical device inode owner mode
   canonical=$(fm_procevent_state_root_resolve "$state") || return 1
