@@ -4273,6 +4273,20 @@ wait_gone() {  # <pid-or-group-spec> [tries]
   return 1
 }
 
+HRET="$TMP_ROOT/board-teardown"
+new_task_endpoint "$HRET" closing
+new_task_endpoint "$HRET" keeping
+fm_test_track_procevent_home "$HRET"
+pe "$HRET" register-task lavish close-board closing -- bash -c 'echo $$ > "$1"; exec sleep 120' bash "$HRET/poller" >/dev/null || fail "register closing board"
+pe "$HRET" register-task lavish keep-board keeping -- sleep 120 >/dev/null || fail "register independent board"
+pe "$HRET" ensure-listening close-board >/dev/null || fail "start closing board"
+wait_for "$HRET/poller" || fail "board never polled"
+pe "$HRET" retire-task-lavish closing || fail "retire task boards"
+wait_gone "$(cat "$HRET/poller")" || fail "task teardown left its poll running"
+[ ! -e "$HRET/state/procevent/close-board.source" ] || fail "reconcile can relaunch a retired poll"
+[ -f "$HRET/state/procevent/keep-board.source" ] || fail "task teardown retired another task's board"
+pass "task retirement stops its poll without retiring a sibling board"
+
 HORPHAN="$TMP_ROOT/orphan-dead-owner"; new_home "$HORPHAN"
 fm_test_track_procevent_home "$HORPHAN"
 HKEEP="$TMP_ROOT/orphan-live-owner"; new_home "$HKEEP"
