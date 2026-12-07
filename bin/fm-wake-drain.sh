@@ -496,6 +496,10 @@ case "${1:-}" in
       [[ $ACTION_PROOF == *[![:space:]]* ]] && [ "${#ACTION_PROOF}" -le 512 ] || exit 2
     fi
     ;;
+  --claim-timeout)
+    [ "$#" -eq 1 ] && [ "$ACTOR" = main ] || exit 2
+    ACTION_MODE=claim-timeout
+    ;;
   --remind|--pending-action)
     [ "$#" -eq 1 ] || exit 2
     case "$1:$ACTOR" in --remind:main|--pending-action:branch) ;; *) exit 2 ;; esac
@@ -971,6 +975,24 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+if [ "$ACTION_MODE" = claim-timeout ]; then
+  fm_lock_acquire_wait_bounded "$FM_WAKE_QUEUE_LOCK" "$PRESENTATION_LOCK_TIMEOUT" || exit 1
+  DRAIN_LOCK_HELD=true
+  reclaim_stale_branch_grant_locked || exit 1
+  if [ -s "$FM_WAKE_QUEUE" ]; then
+    claim_main_rows_locked || exit 1
+    if [ -s "$MAIN_ROWS_FILE" ]; then
+      printf 'main\n'
+      exit 0
+    fi
+    if ! rows_file_valid "$ELIGIBLE_ROWS_FILE"; then
+      exit 1
+    fi
+  fi
+  printf 'branch-or-consumed\n'
+  exit 0
+fi
 
 if [ "$ACTION_MODE" = remind ] || [ "$ACTION_MODE" = pending-action ]; then
   if [ "$ACTOR" = main ]; then
