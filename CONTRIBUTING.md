@@ -78,12 +78,21 @@ The pre-push check is the fast tier: `bin/fm-test-run.sh --changed` runs the tes
 The core is the `fm-test-run` and `fm-test-fixtures` contract tests.
 The pipeline publishes that evidence itself, so never hand-commit `.no-mistakes/` paths onto a feature branch; CI rejects them as tracked personal fleet paths.
 
-Check and test the toolbelt before pushing:
+Check and test the toolbelt before pushing.
+The secrets scan checks committed branch changes, including unpushed commits.
+The daily CI run scans commits since the previous scheduled run.
 
 ```sh
 while IFS= read -r script; do /bin/bash -n "$script" || exit; done < <(bin/fm-lint.sh --list-files)   # syntax-check the shell surface fm-lint.sh will cover (changed files locally, full set in CI/on main)
 bin/fm-lint.sh   # lint that shell surface plus GitHub workflows via pinned actionlint; the single owner CI and the no-mistakes gate both run
-git fetch origin main && bunx --package @avi2dg/checks@0.89.0 checks-secrets origin/main HEAD   # the Secrets scan over the commits your branch adds, unpushed ones included (needs Bun). The daily CI run on main runs the same scan over the commits that landed since the previous scheduled run
+git fetch origin main &&
+core_version=0.0.0-g181d1c7d33216ee238589cab112173881d313449 &&
+core_dir=$(mktemp -d) &&
+core_archive="$core_dir/avi2dg-mantis-$core_version.tgz" &&
+curl -fsSL "https://github.com/avi2d/mantis/releases/download/core-$core_version/avi2dg-mantis-$core_version.tgz" -o "$core_archive" &&
+printf '%s  %s\n' '77a5b0494b7ec49e30d55fd48c13f50966f58f02aa3ed027f09b86dac9712fb1' "$core_archive" | shasum -a 256 -c - &&
+bunx --package "$core_archive" mantis check secrets --base origin/main
+rm -rf "${core_dir:?}"
 bin/fm-test-run.sh tests/<subject>.test.sh   # one script (primary local focus path, timed)
 bin/fm-test-run.sh tests/<a>.test.sh tests/<b>.test.sh   # several subjects at once: bounded automatic concurrency
 bin/fm-test-run.sh --family pure-contract-unit   # ordinary family-scoped local path (serial, timed)
