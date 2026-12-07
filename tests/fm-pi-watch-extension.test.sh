@@ -917,7 +917,7 @@ test_pi_hung_branch_settlement_keeps_successors_and_falls_back_to_main() {
   local repo home plugin log stop close2 out status
   repo="$TMP_ROOT/pi-branch-settlement-root"
   home="$TMP_ROOT/pi-branch-settlement-home"
-  export CLAIM_OWNER=${1:-main}
+  local claim_owner=${1:-main}
   log="$TMP_ROOT/pi-branch-settlement.log"
   stop="$TMP_ROOT/pi-branch-settlement.stop"
   close2="$TMP_ROOT/pi-branch-settlement.close2"
@@ -948,8 +948,11 @@ trap 'exit 0' TERM INT
 while [ ! -e "$FM_STOP_FILE" ]; do sleep 0.02; done
 SH
   chmod +x "$repo/bin/fm-watch-arm.sh"
-  printf '%s\n' '[ "$1" = --claim-timeout ] || exit 2' 'printf "%s\\n" "$CLAIM_OWNER"' > "$repo/bin/fm-wake-drain.sh"
-  out=$(PLUGIN="$plugin" FM_HOME="$home" FM_ROOT_OVERRIDE="$repo" FM_ARM_LOG="$log" FM_STOP_FILE="$stop" FM_CLOSE2="$close2" FM_PI_BRANCH_SETTLEMENT_TIMEOUT_MS=500 node --input-type=module 2>&1 <<'EOF'
+  cat > "$repo/bin/fm-wake-drain.sh" <<'SH'
+[ "$1" = --claim-timeout ] || exit 2
+printf '%s\n' "$CLAIM_OWNER"
+SH
+  out=$(CLAIM_OWNER="$claim_owner" PLUGIN="$plugin" FM_HOME="$home" FM_ROOT_OVERRIDE="$repo" FM_ARM_LOG="$log" FM_STOP_FILE="$stop" FM_CLOSE2="$close2" FM_PI_BRANCH_SETTLEMENT_TIMEOUT_MS=500 node --input-type=module 2>&1 <<'EOF'
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
