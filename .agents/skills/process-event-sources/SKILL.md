@@ -122,7 +122,9 @@ The crew-hosted recovery ordering and arm-and-acknowledge rule are owned by the 
 : Never append a raw result to a task's status history; that log is a bounded event record, not a payload channel.
 : A source whose adapter returns a terminal verdict for the captured result has already retired itself, except a worker-owned board, which stays registered and keeps its stop-and-conclude note with its owner until that owner acknowledges the terminal round as described above.
   An ordinary ended review needs no cleanup from you and produces no further wake.
-  Retire any other finished source with the adapter's `retire`, which stays safe and idempotent even for one that already retired.
+  For stale Lavish listeners, run `bin/fm-procevent.sh list` in the owning home and confirm which reviews have finished.
+  Run `bin/fm-procevent.sh retire <source-id>` for each confirmed source, then list again to verify it is gone.
+  Do not kill processes by script name: other homes use the same runner.
   Retirement stops future completions; it is independent of acknowledging a result already captured, which only `handled` does.
 
 `process-event source stranded` or `process-event source failed to start` (queue keys `procevent:<source-id>:stranded:<claim-token>` and `procevent:<source-id>:launch-failed:<registration-identity>-<episode-nonce>`)

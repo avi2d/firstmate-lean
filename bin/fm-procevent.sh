@@ -414,7 +414,7 @@ adapter_self_announcing() {  # <adapter>
 
 source_file()  { printf '%s/%s.source\n' "$REG" "$1"; }
 source_field() {  # <source-id> <field>
-  sed -n "s/^$2=//p" "$(source_file "$1")" | head -1
+  sed -n -e '/^argv:$/q' -e "s/^$2=//p" "$(source_file "$1")" | head -1
 }
 source_kind() { source_field "$1" kind; }
 source_owner_task() { source_field "$1" owner_task; }
@@ -1675,13 +1675,7 @@ cmd_owner_watchdog() {  # <source-id> <runner-pid> <runner-identity> <ready-file
       0) ;;
       *) continue ;;
     esac
-    state_identity=$(fm_procevent_claim_state_root_identity "$STATE" 2>/dev/null || true)
-    current_device=
-    current_inode=
-    [ -z "$state_identity" ] \
-      || IFS=$'\t' read -r _ current_device current_inode _ _ <<< "$state_identity"
-    if [ "$current_device" = "$state_device" ] \
-      && [ "$current_inode" = "$state_inode" ] \
+    if fm_procevent_guard_state_matches "$STATE" "$state_device" "$state_inode" \
       && fm_procevent_owner_alive "$STATE" "$lease"; then
       misses=0
       continue
@@ -2274,7 +2268,8 @@ cmd_handled() {
 
 cmd_retire_task_lavish() {
   local task=${1-} file id
-  [ "$#" -eq 1 ] && fm_pr_task_id_valid "$task" || usage
+  [ "$#" -eq 1 ] || usage
+  fm_pr_task_id_valid "$task" || usage
   for file in "$REG"/*.source; do
     [ -f "$file" ] && [ ! -L "$file" ] || continue
     id=${file##*/}
@@ -2292,7 +2287,10 @@ cmd_retire() {
   fm_procevent_source_id_valid "$id" || die "source id must be path-safe: $id"
   case "$condition" in
     '') [ "$#" -eq 1 ] || usage ;;
-    --if-lavish-task) [ "$#" -eq 3 ] && fm_pr_task_id_valid "$3" || usage ;;
+    --if-lavish-task)
+      [ "$#" -eq 3 ] || usage
+      fm_pr_task_id_valid "$3" || usage
+      ;;
     --if-absent) [ "$#" -eq 2 ] || usage ;;
     --if-owner)
       [ "$#" -eq 3 ] || usage
