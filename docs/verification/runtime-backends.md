@@ -25,6 +25,25 @@ Pi SDK 1.6.0 supervisor: nested denied merge refused; allowed control reached Ba
 Pi SDK 1.6.0 worker: nested denied merge refused; allowed control reached Bash
 ```
 
+## Remote-only worker commands
+
+Verified on 2026-12-07 on Linux with Pi 1.8.0 and Claude Code 2.1.309.
+Both replays use synthetic model responses and harmless Bash stand-ins for `bun` and `tsc`.
+Pi runs the commands through Code Mode, and Claude Code uses the settings rendered for a raw launch.
+
+To repeat the check for installed tools:
+
+```sh
+bash tests/fm-remote-only-tests-live.test.sh
+```
+
+```text
+Pi 1.8.0 listed: bun test and tsc --noEmit refused before Bash
+Pi 1.8.0 unlisted: bun test and tsc --noEmit reached fixture Bash
+Claude Code 2.1.309 listed: bun test and tsc --noEmit refused before Bash
+Claude Code 2.1.309 unlisted: bun test and tsc --noEmit reached fixture Bash
+```
+
 ## Pi project trust
 
 [`fm-spawn.sh --help`](../../bin/fm-spawn.sh) owns the project-trust approval contract and compatibility fallback.

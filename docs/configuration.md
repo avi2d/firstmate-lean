@@ -10,6 +10,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Firstmate's code, private files, or project location | [FM_HOME](#fm_home) and [operational home layout](#operational-home-layout-and-state) |
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend) and [harness support](#harness-support) |
 | Worker accounts, excluded tools, or launch environment | [Pi account pin](#worker-account-pin-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
+| Projects that run tests and builds outside the worker host | [Remote-only tests](#remote-only-tests) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [Calm preference](#calm-preference-configcalm), and [Pi tool-time cap](#pi-tool-time-cap) |
 | Refusing merges by repository owner | [Merge-denied owners](#merge-denied-owners) |
@@ -1191,6 +1192,31 @@ Names present in the registry produce no report; unknown or unverified names do 
 Each relaunch installs a fresh worker extension with the home's current list, so the replacement performs the same check.
 
 [`bin/fm-exclude-tools-lib.sh`](../bin/fm-exclude-tools-lib.sh) implements parsing and pre-launch validation for this contract; [`bin/fm-spawn.sh`](../bin/fm-spawn.sh)'s header owns the launch-flag mechanics.
+
+## Remote-only tests
+
+Create the optional, gitignored `config/remote-only-tests` file in the Firstmate home to refuse local tests, whole-project typechecks, and builds for selected projects.
+Use the exact project registry name on each line and leave other projects out.
+Names start with a letter, digit, or underscore and use only letters, digits, underscores, dots, and hyphens.
+Blank lines are ignored, and the file can be at most 4,096 bytes.
+
+Firstmate reads the list at spawn and relaunch.
+For a listed worker, the guard stays active in its worktree and when a command changes directory.
+For another worker with the guard installed, the guard applies to Bash commands started inside a listed checkout or commands that enter one with a literal `cd`.
+The guard checks command text, including literal shell wrappers, not arbitrary script files or commands constructed at runtime.
+It does not restrict a developer's terminal or replace a process sandbox.
+
+Pi and Pi-signed use the worker extension, including Bash calls made through Code Mode.
+A raw Claude Code launch uses a Bash `PreToolUse` hook passed in session settings.
+For a listed worker, Firstmate refuses a raw launch it cannot protect, including Claude Code launches with `--bare` or separate `--settings`.
+A blocked worker can run `maracuya-ci bin/remote-run` on ServaRica or wait for the maracuya-ci PR check.
+The worker cannot disable the guard with a command flag or environment variable.
+
+When the source file exists, [execution-home seeding](remote-workers.md) copies it to the execution home's `config/remote-only-tests`.
+A missing source leaves the execution home's copy alone.
+An empty source replaces the execution home's list with an empty list.
+Update the execution host's Firstmate code and reseed or set the file on that host before launching or relaunching its workers.
+The project repositories need no changes.
 
 ## Worker account pin (config/pi-account)
 

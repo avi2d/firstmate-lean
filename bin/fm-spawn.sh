@@ -1822,6 +1822,25 @@ resolve_project_dir_arg() {
 
 PROJ_ABS="$(cd "$(resolve_project_dir_arg "$PROJ")" && pwd)"
 PROJ_NAME=$(python3 "$SCRIPT_DIR/fm-project-name.py" "$DATA/projects.md" "$PROJ_ABS") || exit 1
+REMOTE_ONLY_SCOPE=
+remote_only_file="$CONFIG/remote-only-tests"
+remote_only_present=$(fm_config_source_present "$remote_only_file") || exit 1
+if [ "$remote_only_present" = 1 ]; then
+  [ -f "$remote_only_file" ] && [ ! -L "$remote_only_file" ] || {
+    echo "error: $remote_only_file must be a regular file" >&2
+    exit 1
+  }
+  command -v node >/dev/null 2>&1 || {
+    echo "error: $remote_only_file requires Node.js to prepare the worker guard" >&2
+    exit 1
+  }
+  remote_only_policy="$FM_ROOT/bin/fm-remote-only-tests.mjs"
+  REMOTE_ONLY_SCOPE=$(node "$remote_only_policy" scope "$remote_only_file" "$PROJECTS" "$PROJ_NAME") || exit 1
+  if [ "$RAW_LAUNCH" = 1 ]; then
+    LAUNCH=$(node "$remote_only_policy" claude-launch "$LAUNCH" "$REMOTE_ONLY_SCOPE") || exit 1
+    REMOTE_ONLY_SCOPE=
+  fi
+fi
 WT=""
 BRIEF="$DATA/$ID/brief.md"
 if [ "$RELAUNCH" -eq 0 ] && git -C "$PROJ_ABS" rev-parse --git-dir >/dev/null 2>&1 &&
@@ -3061,6 +3080,13 @@ esac
     merge_guard_import=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$FM_ROOT/.pi/extensions/lib/fm-merge-guard.ts")
     merge_guard_setup=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print join ", ", map { encode_json(decode_utf8($_)) } @ARGV' -- "$FM_ROOT" "$CONFIG")
     merge_guard_scope=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json({ kind => "worker", project => decode_utf8($ARGV[0]), base => decode_utf8($ARGV[1]), owners => $ARGV[2] })' -- "$WT" "$BASE_BRANCH" "$merge_policy_owners")
+    remote_only_import=
+    remote_only_install=
+    if [ -n "$REMOTE_ONLY_SCOPE" ] && [ "$RAW_LAUNCH" = 0 ]; then
+      remote_only_path=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$FM_ROOT/.pi/extensions/lib/fm-remote-only-tests.ts")
+      remote_only_import="import { installRemoteOnlyTests } from $remote_only_path;"
+      remote_only_install="installRemoteOnlyTests(pi, $REMOTE_ONLY_SCOPE);"
+    fi
     cat >"$STATE/$ID.pi-ext.ts" <<EOF
 // Firstmate semantic busy-state events, turn-end notification, and - when this
 // worker was launched with opted-in stream observation - foreground model-stream
@@ -3077,6 +3103,7 @@ esac
 import { execFile } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { installMergeGuard } from $merge_guard_import;
+$remote_only_import
 const notifyTurnEnd = $busy_notify_turnend;
 const streamMonitoring = $pi_stream_monitoring;
 const excludeTools = "$EXCLUDE_TOOLS".split(",").filter(Boolean);
@@ -3123,6 +3150,7 @@ const providerLimitReset = async (entries: any[], provider: string): Promise<num
 };
 export default async function (pi: any) {
   installMergeGuard(pi, $merge_guard_setup, $merge_guard_scope);
+  $remote_only_install
   let checkedExclusions = false;
   let shutDown = false;
   // session_shutdown precedes invalidation, so a set flag means pi and ctx are dead and nothing may be recorded.

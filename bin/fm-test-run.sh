@@ -306,7 +306,7 @@ family_for_basename() {
     fm-herdr-lab.test.sh|fm-lint.test.sh|\
     fm-lint-workflows.test.sh|\
     fm-operational-input.test.sh|fm-pi-primary-types.test.sh|fm-read-repetition.test.sh|\
-    fm-tool-time-cap.test.sh|\
+    fm-tool-time-cap.test.sh|fm-remote-only-tests.test.sh|\
     fm-harness-adapter-references.test.sh|fm-project-mode.test.sh|\
     fm-send-settle.test.sh|\
     fm-supervision-instructions.test.sh|fm-task-delivery.test.sh|\
@@ -370,7 +370,7 @@ family_for_basename() {
     fm-quota-array-dispatch-live-e2e.test.sh|\
     fm-herdr-submit-confirm-live-e2e.test.sh|\
     fm-agent-sandbox-live-e2e.test.sh|\
-    fm-read-repetition-live.test.sh|fm-merge-guard-live.test.sh)
+    fm-read-repetition-live.test.sh|fm-merge-guard-live.test.sh|fm-remote-only-tests-live.test.sh)
       printf '%s\n' live-harness-optin
       ;;
     fm-backend-herdr.test.sh|fm-backend.test.sh|\
@@ -1494,6 +1494,10 @@ families_for_changed_path() {
     bin/fm-startup-memory-budget.sh|bin/fm-startup-memory-budget-lib.sh)
       printf '%s\n' session-bootstrap
       ;;
+    bin/fm-remote-only-tests.mjs|.pi/extensions/lib/fm-remote-only-tests.ts|tests/fixtures/fm-remote-only-tests-*.mjs)
+      printf '%s\n' __script__:fm-remote-only-tests.test.sh __script__:fm-remote-only-tests-live.test.sh
+      printf '%s\n' __script__:fm-remote-exec-seed.test.sh __script__:fm-spawn-dispatch-profile.test.sh
+      ;;
     bin/fm-remote*|bin/fm-on.sh)
       printf '%s\n' remote-transport
       ;;
@@ -1536,6 +1540,10 @@ families_for_changed_path() {
       printf '%s\n' __script__:fm-merge-pretool-check.test.sh
       printf '%s\n' __script__:fm-merge-guard-live.test.sh
       printf '%s\n' __script__:fm-spawn-dispatch-profile.test.sh
+      ;;
+    bin/fm-arm-command-policy.mjs)
+      printf '%s\n' __script__:fm-arm-pretool-check.test.sh __script__:fm-cd-pretool-check.test.sh
+      printf '%s\n' __script__:fm-merge-pretool-check.test.sh __script__:fm-remote-only-tests.test.sh
       ;;
     bin/fm-merge-denied-owners-lib.sh)
       printf '%s\n' __script__:fm-merge-local.test.sh
