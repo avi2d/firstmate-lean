@@ -37,16 +37,25 @@ function readPolicy(file) {
   return buffer.toString("utf8", 0, total);
 }
 
+function isPolicyText(text) {
+  return Boolean(text.trim()) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(text);
+}
+
 export function readScope(file, projects, project) {
   const names = new Set();
+  const deny = new Set();
   let message = null;
   for (const line of readPolicy(file).split(/\r?\n/).filter(Boolean)) {
     if (line.startsWith("message=")) {
       const text = line.slice("message=".length);
-      if (message !== null || !text.trim() || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(text)) {
+      if (message !== null || !isPolicyText(text)) {
         throw new Error("remote-only-tests accepts one nonempty message= line with no control characters");
       }
       message = text;
+    } else if (line.startsWith("deny=")) {
+      const text = line.slice("deny=".length);
+      if (!isPolicyText(text)) throw new Error("remote-only-tests needs nonempty deny= text with no control characters");
+      deny.add(text);
     } else if (projectName.test(line)) {
       names.add(line);
     } else {
@@ -56,6 +65,7 @@ export function readScope(file, projects, project) {
   return {
     project: names.has(project) ? project : null,
     message,
+    deny: [...deny],
     roots: Array.from(names, (name) => {
       const root = path.resolve(projects, name);
       return { name, paths: [...new Set([root, physical(root)])] };
@@ -91,7 +101,13 @@ const packageOptions = new Set(["-C", "--cwd", "--dir", "--prefix", "--filter", 
 const executorOptions = new Set(["-p", "--package", "-c", "--call"]);
 const packageCommandOptions = new Set([...packageOptions, ...executorOptions]);
 const composeOptions = new Set(["-f", "--file", "-p", "--project-name", "--project-directory", "--profile", "--env-file"]);
-const composeRunOptions = new Set(["-e", "--env", "--entrypoint", "--name", "-l", "--label", "-p", "--publish", "-v", "--volume", "-w", "--workdir", "-u", "--user"]);
+const dockerOptions = new Set(["--config", "-H", "--host", "-c", "--context", "-l", "--log-level"]);
+const containerOptions = new Set([
+  "-e", "--env", "--env-file", "--entrypoint", "--name", "-l", "--label", "--label-file",
+  "-p", "--publish", "-v", "--volume", "--volumes-from", "--mount", "-w", "--workdir",
+  "-u", "--user", "-h", "--hostname", "--platform", "--pull", "--network", "--network-alias",
+  "--add-host", "--cpus", "--memory", "--gpus", "--group-add", "--device", "--security-opt",
+]);
 
 const scriptActions = new Set(["run", "run-script"]);
 const bareScriptManagers = new Set(["pnpm", "yarn"]);
@@ -160,7 +176,7 @@ function heavyCommand(name, args) {
     return Boolean(action && heavyScript.test(action));
   }
   if (executors.has(name)) return launchedCommand(args);
-  if (["vitest", "jest", "playwright-test", "ava", "mocha", "electron-builder", "electron-vite"].includes(name)) return true;
+  if (["vitest", "jest", "playwright-test", "ava", "mocha", "electron-builder"].includes(name)) return true;
   if (name === "playwright") return operands(args)[0] === "test";
   if (name === "node") return args.includes("--test");
   if (name === "tsc" || name === "tsc.js" || name === "vue-tsc") {
@@ -169,26 +185,39 @@ function heavyCommand(name, args) {
   }
   const action = operands(args)[0];
   if (name === "expo") return ["export", "export:embed", "prebuild", "run:android", "run:ios", "build:android", "build:ios"].includes(action);
-  if (["eas", "next", "vite", "turbo", "nx"].includes(name)) return action === "build" || action === "test" || action === "typecheck";
+  if (["eas", "next", "vite", "electron-vite", "turbo", "nx"].includes(name)) return action === "build" || action === "test" || action === "typecheck";
   if (["webpack", "rollup", "tsup", "electron-packager"].includes(name)) return true;
   if (name === "gradle" || name === "gradlew" || name === "gradlew.bat") {
     return operands(args).some((arg) => /^(?:assemble|bundle|build|test|check|lint|connected)/i.test(arg.split(":").at(-1)));
   }
-  if (name === "docker" || name === "docker-compose") {
-    const compose = name === "docker-compose" ? args : args[0] === "compose" ? args.slice(1) : null;
-    if (!compose) return false;
-    const [verb] = operands(compose, composeOptions);
-    if (verb === "build") return true;
-    if (verb !== "run" && verb !== "exec") return false;
-    const run = compose.slice(compose.indexOf(verb) + 1);
-    const [service, executable] = operands(run, composeRunOptions);
-    if (!service) return false;
-    if (testService.test(service) || executable === "test") return true;
-    if (!executable) return false;
-    const command = run.slice(run.indexOf(service) + 1);
-    return heavyCommand(path.basename(command[0] || ""), command.slice(1));
-  }
   return false;
+}
+
+function containerOperation(name, args) {
+  if (name !== "docker" && name !== "docker-compose") return null;
+  const [index] = operandIndices(args, dockerOptions);
+  const subcommand = args[index];
+  const compose = name === "docker-compose" || subcommand === "compose";
+  const module = ["compose", "buildx", "container", "image"].includes(subcommand);
+  const start = name === "docker-compose" ? 0 : module ? index + 1 : index;
+  const nested = args.slice(start);
+  const [verbIndex] = operandIndices(nested, compose ? composeOptions : undefined);
+  const verb = nested[verbIndex];
+  const options = nested.slice(verbIndex + 1);
+  if (options.length === 1 && options[0] === "--help") return null;
+  if (verb === "build") return { heavy: true };
+  if (verb !== "run" && verb !== "exec") return null;
+  const [imageIndex] = operandIndices(options, containerOptions);
+  if (imageIndex === undefined) return null;
+  const command = options.slice(imageIndex + 1);
+  const entrypoint = options.slice(0, imageIndex).findLastIndex((arg) => /^--entrypoint(?:=|$)/.test(arg));
+  if (entrypoint >= 0) {
+    const entry = options[entrypoint].startsWith("--entrypoint=") ? options[entrypoint].slice("--entrypoint=".length)
+      : options[entrypoint + 1];
+    if (entry) command.unshift(entry);
+  }
+  if (compose && (testService.test(options[imageIndex]) || command[0] === "test")) return { heavy: true };
+  return { heavy: false, command: command.map(quote).join(" ") };
 }
 
 function launchedCommand(args) {
@@ -202,7 +231,7 @@ function shellNodes(tokens) {
   let node = [];
   for (const token of tokens) {
     if (token.type === "op") {
-      if (node.length) nodes.push({ tokens: node, after: token.value });
+      if (node.length) nodes.push({ tokens: node, after: token.value, next: token.end });
       node = [];
     } else node.push(token);
   }
@@ -218,11 +247,16 @@ function sourceMatch(body, scan, project, depth) {
   finally { scan.visiting.delete(body.key); }
 }
 
+function matchesDeny(text, { deny }) {
+  return deny?.some((substring) => text.includes(substring));
+}
+
 function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), depth = 0) {
   if (depth > maxDepth) return null;
+  if (project && matchesDeny(command, scan.scope)) return project;
   const { tokens } = new Lexer(command).tokenize();
   let before;
-  for (const { tokens: node, after } of shellNodes(tokens)) {
+  for (const { tokens: node, after, next } of shellNodes(tokens)) {
     let offset = 0;
     while (node[offset]?.type === "word" && !node[offset].quoted && commandPrefixes.has(node[offset].value)) offset++;
     const position = commandPosition(node.slice(offset));
@@ -234,20 +268,24 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
     const shell = shellInvocation(position);
     if (project && !query && !(args.length === 1 && informationFlags.has(args[0]))) {
       const call = packageScriptCall(name, words, args, cwd);
-      const body = call && scan.sources.packageScript(call.cwd, call.name);
+      const body = call && scan.sources?.packageScript(call.cwd, call.name);
       if (body ? sourceMatch(body, scan, project, depth + 1) : heavyCommand(name, args)) return project;
       if (name === "make" || name === "gmake") {
         const make = makeCall(words, cwd);
         for (const goal of make?.goals ?? []) {
-          const recipe = scan.sources.makeRecipes(make.cwd, make.file, goal);
+          const recipe = scan.sources?.makeRecipes(make.cwd, make.file, goal);
           if (recipe ? recipe.some((entry) => sourceMatch(entry, scan, project, depth + 1))
             : goal && heavyScript.test(goal)) return project;
         }
       }
       const shellFile = shell?.kind === "script" ? shell.payload
         : position.command?.value.includes("/") ? position.command : null;
-      if (shellFile?.literal && scan.sources.shellFiles(cwd, shellFile)
+      if (shellFile?.literal && scan.sources?.shellFiles(cwd, shellFile, shell?.kind === "script")
         .some((entry) => sourceMatch(entry, scan, project, depth + 1))) return project;
+
+      const container = containerOperation(name, args);
+      if (container?.heavy) return project;
+      if (container?.command && classify(container.command, { ...scan, sources: null }, cwd, project, depth + 1)) return project;
     }
 
     const payloads = [
@@ -267,7 +305,10 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
       const target = words.find((word) => !word.value.startsWith("-"));
       if (target?.literal && !target.unquotedExpansion) {
         cwd = physical(path.resolve(cwd, target.value));
-        project ||= projectAt(scan.scope, cwd);
+        if (!project) {
+          project = projectAt(scan.scope, cwd);
+          if (project && next !== undefined && matchesDeny(command.slice(next), scan.scope)) return project;
+        }
       }
     }
     before = after;

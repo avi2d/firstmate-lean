@@ -116,14 +116,15 @@ assert_contains "$(cat "$TMP_ROOT/seed.err")" "missing session lab-missing" "the
 : > "$FM_FAKE_DOCTOR_ARGV"
 pass "fm-remote-exec-seed: a missing lab session refuses without repairing the fleet"
 
-printf 'scratch\nfuture-project\nmessage=Use the shared CI lane.\n' > "$PARENT/config/remote-only-tests"
+printf 'scratch\nfuture-project\nmessage=Use the shared CI lane.\ndeny=tools/opaque-checks.mjs\n' \
+  > "$PARENT/config/remote-only-tests"
 seed --exec --session lab-x execone exec-alias "$REMOTE_ROOT" "$REMOTE_HOME" scratch > "$TMP_ROOT/seed.out" \
   || fail "the execution-home seed failed: $(cat "$TMP_ROOT/seed.err")"
 cmp -s "$PARENT/config/remote-only-tests" "$REMOTE_HOME/config/remote-only-tests" \
   || fail "the execution home dropped or narrowed the test policy"
 assert_contains "$(cat "$TMP_ROOT/seed.out")" 'remote-only-tests: installed' "the seed did not confirm that it copied the test policy"
 mv "$PARENT/config/remote-only-tests" "$TMP_ROOT/remote-only-tests.expected"
-pass "seed copies the routing message and the complete list, including projects not yet seeded"
+pass "seed preserves the message, deny patterns, and projects not yet seeded"
 assert_contains "$(cat "$TMP_ROOT/seed.out")" "provisioned: $REMOTE_HOME projects=1" \
   "the seed did not report the provisioned execution home"
 assert_contains "$(cat "$TMP_ROOT/seed.out")" "session: lab-x" \

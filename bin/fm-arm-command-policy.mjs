@@ -198,14 +198,14 @@ export class Lexer {
         continue;
       }
       if (char === "\n") {
-        this.tokens.push({ type: "op", value: "newline" });
         this.index += 1;
+        this.tokens.push({ type: "op", value: "newline", end: this.index });
         if (this.pendingHeredocs.length > 0) this.skipHeredocBodies();
         continue;
       }
       const control = this.readControlOperator();
       if (control) {
-        this.tokens.push({ type: "op", value: control });
+        this.tokens.push({ type: "op", value: control, end: this.index });
         continue;
       }
       const redirection = this.readRedirection();

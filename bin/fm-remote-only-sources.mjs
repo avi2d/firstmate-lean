@@ -145,8 +145,8 @@ export function projectSources(scope) {
     return bodies;
   }
 
-  function shellFiles(cwd, word) {
-    if (!shellExtension.test(word.value)) return [];
+  function shellFiles(cwd, word, explicitInterpreter) {
+    if (!explicitInterpreter && !shellExtension.test(word.value)) return [];
     let names = [word.value];
     if (word.unquotedExpansion) {
       const basename = path.basename(word.value);

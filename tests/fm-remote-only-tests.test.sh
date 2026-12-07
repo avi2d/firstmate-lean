@@ -75,6 +75,10 @@ cat > "$tmp/projects/listed/package.json" <<'JSON'
 {
   "scripts": {
     "package:dev": "electron-builder",
+    "package:pair": "bash .github/release/package-pair.sh",
+    "build": "echo This is the host package script",
+    "dev": "electron-vite dev --watch",
+    "verify": "node scripts/opaque-checks.mjs",
     "checks": "npm run loop && npm run unit",
     "loop": "npm run checks",
     "unit": "node --test",
@@ -84,15 +88,23 @@ cat > "$tmp/projects/listed/package.json" <<'JSON'
 }
 JSON
 printf '%s\n' 'verify: package-dev' 'package-dev:' $'\t@npm run package:dev' \
-  'lint:' $'\t@npm run lint' 'repeat:' $'\t@make repeat' > "$tmp/projects/listed/Makefile"
+  'lint:' $'\t@npm run lint' 'repeat:' $'\t@make repeat' 'run-dev:' $'\t@npm run dev' \
+  > "$tmp/projects/listed/Makefile"
 printf '#!/bin/bash\nelectron-builder\n' > "$tmp/projects/listed/.github/release/package-demo.sh"
 printf '#!/bin/bash\noxlint\n' > "$tmp/projects/listed/.github/release/lint.sh"
+printf '%s\n' '#!/bin/sh' \
+  'docker run --rm --platform linux/amd64 fixture bash -lc "npm run build"' \
+  > "$tmp/projects/listed/.github/release/package-pair.sh"
+printf '%s\n' '#!/bin/sh' 'docker build -t fixture .' > "$tmp/projects/listed/.github/release/container-build"
 cp "$tmp/projects/listed/package.json" "$tmp/projects/listed/Makefile" "$tmp/projects/unlisted/"
-cp "$tmp/projects/listed/.github/release/"*.sh "$tmp/projects/unlisted/.github/release/"
+cp "$tmp/projects/listed/.github/release/"* "$tmp/projects/unlisted/.github/release/"
 
 for command in 'npm run package:dev' 'npm run checks' 'pnpm run checks' 'pnpm checks' \
   'yarn run package:dev' 'yarn package:dev' 'bun run package:dev' 'make package-dev' 'make verify' \
-  'bash .github/release/package-demo.sh' 'bash .github/release/package-*.sh'; do
+  'bash .github/release/package-demo.sh' 'bash .github/release/package-*.sh' \
+  'npm run package:pair' 'bash .github/release/package-pair.sh' 'sh .github/release/container-build' \
+  'docker build -t fixture .' 'docker buildx build .' 'docker run --rm --entrypoint bash fixture -lc "npx electron-builder"' \
+  'electron-vite build' 'vite build'; do
   result=$(hook "$tmp/projects/listed" "$command" "$scope")
   assert_contains "$result" '"permissionDecision":"deny"' "script or recipe body hid a restricted command: $command"
   [ -z "$(hook "$tmp/projects/unlisted" "$command" "$scope")" ] || fail "unlisted project refused $command"
@@ -104,7 +116,27 @@ assert_contains "$result" '"permissionDecision":"deny"' "a missing Makefile skip
 pass "listed projects cannot hide a build or test in package scripts, Make recipes, or release scripts"
 
 for command in 'npm run lint' 'pnpm lint' 'yarn lint' 'make lint' 'bash .github/release/lint.sh' \
-  'npm run cycle' 'make repeat' 'make --version'; do
+  'npm run cycle' 'make repeat' 'make --version' 'docker run --rm fixture echo build' \
+  'make run-dev' 'electron-vite dev --watch' 'vite dev' 'npm run verify'; do
   [ -z "$(hook "$tmp/projects/listed" "$command" "$scope")" ] || fail "benign body, cycle, or query refused: $command"
 done
-pass "neutral lint bodies, recursive cycles, and version queries do not become test commands"
+pass "lint, development mode, harmless container commands, cycles, and queries do not become test commands"
+
+printf '%s\n' 'deny=scripts/opaque-checks.mjs' 'deny=node  another.mjs' >> "$tmp/remote-only-tests"
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted)
+for command in 'npm run verify' 'node scripts/opaque-checks.mjs' 'node  another.mjs'; do
+  result=$(hook "$tmp/projects/listed" "$command" "$scope")
+  assert_contains "$result" '"permissionDecision":"deny"' "home deny text missed a command or its script body: $command"
+  [ -z "$(hook "$tmp/projects/unlisted" "$command" "$scope")" ] || fail "home deny text restricted an unlisted project"
+done
+result=$(hook "$tmp/projects/unlisted" 'cd ../listed && node  another.mjs' "$scope")
+assert_contains "$result" '"permissionDecision":"deny"' "changing into a listed project hid a literal deny match"
+[ -z "$(hook "$tmp/projects/unlisted" 'node  another.mjs && cd ../listed && echo done' "$scope")" ] \
+  || fail "a deny match before entering a listed project was treated as inside it"
+[ -z "$(hook "$tmp/projects/listed" 'node another.mjs' "$scope")" ] \
+  || fail "literal deny text treated a different whitespace sequence as a match"
+printf 'deny=\n' >> "$tmp/remote-only-tests"
+if node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed >/dev/null 2>&1; then
+  fail "empty deny text could match every command"
+fi
+pass "nonempty literal deny patterns cover opaque runners only inside the listed scope"
