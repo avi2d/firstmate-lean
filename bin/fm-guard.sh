@@ -47,6 +47,10 @@
 # the plain arm. Always exits 0: the guard warns, it never blocks.
 set -u
 
+case "${1:-}" in
+  --help|-h) printf '%s\n' 'Usage: fm-guard.sh'; exit 0 ;;
+esac
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"

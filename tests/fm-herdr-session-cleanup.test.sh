@@ -25,6 +25,27 @@ export FM_HERDR_SESSION_CLEANUP_SOURCE_ONLY=1
 . "$ROOT/bin/fm-herdr-session-cleanup.sh"
 unset FM_HERDR_SESSION_CLEANUP_SOURCE_ONLY
 
+# Help is informational even when a cleanup candidate exists.
+HELP_BIN="$TMP_ROOT/help-bin"
+mkdir -p "$HELP_BIN" "$TMP_ROOT/help-home/state"
+cat > "$HELP_BIN/herdr" <<'SH'
+#!/usr/bin/env bash
+printf 'called\n' >> "$FM_HELP_TRACE"
+exit 91
+SH
+chmod +x "$HELP_BIN/herdr"
+: > "$TMP_ROOT/help-home/state/task.herdr-presentation"
+for flag in --help -h; do
+  out=$(PATH="$HELP_BIN:$PATH" FM_HOME="$TMP_ROOT/help-home" \
+    FM_STATE_OVERRIDE="$TMP_ROOT/help-home/state" FM_HELP_TRACE="$TMP_ROOT/help-trace" \
+    bash "$ROOT/bin/fm-herdr-session-cleanup.sh" "$flag" 2>&1) \
+    || fail "$flag must succeed: $out"
+  assert_contains "$out" 'Usage:' "$flag must print usage"
+  [ ! -e "$TMP_ROOT/help-trace" ] || fail "$flag called herdr"
+  [ -f "$TMP_ROOT/help-home/state/task.herdr-presentation" ] || fail "$flag removed the journal"
+done
+pass "cleanup help never calls herdr or removes the journal"
+
 # The idle-shell proof now lives in the backend as
 # fm_backend_herdr_pane_idle_shell_pid; prove it still reads Linux argv
 # arrays (no argv0 field) and rejects malformed executable identities.
