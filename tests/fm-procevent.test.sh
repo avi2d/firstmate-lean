@@ -64,7 +64,7 @@ chmod +x "$BLOCKER"
 STARTED_BLOCKER="$TMP_ROOT/started-blocker.sh"
 cat > "$STARTED_BLOCKER" <<'SH'
 #!/usr/bin/env bash
-printf 'started\n' > "$1"
+printf '%s\n' "$$" > "$1"
 shift
 exec "$@"
 SH
@@ -4277,7 +4277,7 @@ HRET="$TMP_ROOT/board-teardown"
 new_task_endpoint "$HRET" closing
 new_task_endpoint "$HRET" keeping
 fm_test_track_procevent_home "$HRET"
-pe "$HRET" register-task lavish close-board closing -- bash -c 'echo $$ > "$1"; exec sleep 120' bash "$HRET/poller" >/dev/null || fail "register closing board"
+pe "$HRET" register-task lavish close-board closing -- "$STARTED_BLOCKER" "$HRET/poller" sleep 120 >/dev/null || fail "register closing board"
 pe "$HRET" register-task lavish keep-board keeping -- sleep 120 >/dev/null || fail "register independent board"
 pe "$HRET" ensure-listening close-board >/dev/null || fail "start closing board"
 wait_for "$HRET/poller" || fail "board never polled"
