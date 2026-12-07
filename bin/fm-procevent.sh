@@ -2272,12 +2272,27 @@ cmd_handled() {
   fi
 }
 
+cmd_retire_task_lavish() {
+  local task=${1-} file id
+  [ "$#" -eq 1 ] && fm_pr_task_id_valid "$task" || usage
+  for file in "$REG"/*.source; do
+    [ -f "$file" ] && [ ! -L "$file" ] || continue
+    id=${file##*/}
+    id=${id%.source}
+    fm_procevent_source_id_valid "$id" || continue
+    [ "$(source_owner_task "$id")" = "$task" ] || continue
+    cmd_retire "$id" --if-lavish-task "$task" || return 1
+  done
+  return 0
+}
+
 cmd_retire() {
   local id=${1-} condition=${2-} adapter='' sep='' expected_owner='' owner='' pid='' token='' identity='' stop_state owner_state
   local extension_binding_digest='' round_owner=''
   fm_procevent_source_id_valid "$id" || die "source id must be path-safe: $id"
   case "$condition" in
     '') [ "$#" -eq 1 ] || usage ;;
+    --if-lavish-task) [ "$#" -eq 3 ] && fm_pr_task_id_valid "$3" || usage ;;
     --if-absent) [ "$#" -eq 2 ] || usage ;;
     --if-owner)
       [ "$#" -eq 3 ] || usage
@@ -2296,6 +2311,13 @@ cmd_retire() {
     *) usage ;;
   esac
   fm_procevent_source_lock_acquire "$id" || die "cannot lock source: $id"
+  if [ "$condition" = --if-lavish-task ] && {
+    [ "$(read_adapter "$id")" != lavish ] || [ "$(source_kind "$id")" != task-owned ] ||
+      [ "$(source_owner_task "$id")" != "$3" ]
+  }; then
+    fm_procevent_source_lock_release "$id"
+    return 0
+  fi
   if source_retirement_blocked_locked "$id"; then
     round_owner=$(source_owner_task "$id")
     fm_procevent_source_lock_release "$id"
@@ -2724,6 +2746,7 @@ case "${1-}" in
   reconcile)          shift; cmd_reconcile "$@" ;;
   classify)           shift; cmd_classify "$@" ;;
   handled)            shift; cmd_handled "$@" ;;
+  retire-task-lavish)  shift; cmd_retire_task_lavish "$@" ;;
   retire)             shift; cmd_retire "$@" ;;
   sweep-home)         shift; cmd_sweep_home "$@" ;;
   binding-retirement-preflight) shift; cmd_binding_retirement_preflight "$@" ;;
