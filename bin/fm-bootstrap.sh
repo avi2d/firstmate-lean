@@ -460,7 +460,7 @@ crew_dispatch_validate() {
     elif [(.rules // [])[]? | .select? // empty | select(. != "quota-balanced")] | length > 0 then
       "unknown select: " + ([ (.rules // [])[]? | .select? // empty | select(. != "quota-balanced") ] | unique | join(", "))
     elif .array_order == "preference" and ([(.rules // [])[]? | select(has("select"))] | length > 0) then "select quota-balanced conflicts with array_order preference"
-    elif malformed_claude_accounts(configured_profiles) then "claude_account needs a clauth profile name and the claude harness or a Pi claude-bridge/ model with provider claude"
+    elif malformed_claude_accounts(configured_profiles) then "claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude"
     elif has("shared_quota") and (.shared_quota | type) != "boolean" then "shared_quota must be true or false when present"
     elif has("default") and ((.default | type) != "object" and (.default | type) != "array") then "default must be a profile object or non-empty profile array"
     elif has("default") and ((.default | type) == "array" and (.default | length) == 0) then "default needs at least one profile"

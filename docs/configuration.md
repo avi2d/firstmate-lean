@@ -1246,8 +1246,8 @@ The task record shows `account=` and `account_provider=`.
 
 ## Claude accounts (config/claude-accounts)
 
-A home with several Claude subscriptions managed by the `clauth` account manager can list each account as its own candidate in a dispatch profile array, so the array spends one account before another.
-A profile names its account with `claude_account`, the clauth profile name, such as `main` for a Max plan and `second` for a Pro plan.
+A home with several Claude subscriptions can list each account as a separate candidate in a dispatch profile array.
+Set `claude_account` to the ID that subquo reports for that Claude account, such as `main`.
 A profile without `claude_account` resolves and launches on the worker's ambient Claude login, except on a Pi `claude-bridge/` model, which needs an account once the map below declares one, as [launch checks](#launch-checks-records-and-inheritance) describe.
 
 ### Map each account to a login
@@ -1255,21 +1255,20 @@ A profile without `claude_account` resolves and launches on the worker's ambient
 `config/claude-accounts` is local and gitignored, and maps each account to the login its workers launch on, one account per line:
 
 ```text
-# clauth profile  login
+# subquo account ID  login
 main    ordinary
 second  /Users/me/.claude-accounts/second
 ```
 
 - `ordinary` is the machine's default Claude login, launched with `CLAUDE_CONFIG_DIR` unset.
-  It counts as that account only while `clauth status --json` reports the profile active, so a candidate or launch refuses when clauth reports another profile or cannot answer.
+  Map `ordinary` to the subquo ID for that login and update your configuration if you change the default Claude login.
 - An absolute path is a Claude config directory signed in to that account.
   Create it once with `CLAUDE_CONFIG_DIR=<path> claude`, then `/login` as that account.
 - Blank lines and `#` comment lines are ignored.
   A duplicate account, a relative path, or a control character is a configuration error that names the line.
 
-A mapped directory holds its own login rather than clauth's stored token.
-Claude Code refreshes and rotates its token, and on macOS keys its Keychain entry to the config directory, so a worker sharing clauth's token would sign clauth and its sessions out.
-Firstmate only reads clauth and never runs `clauth switch`, which would move the machine's login under every running session.
+Sign in directly in each mapped directory.
+Do not copy credentials between directories, because Claude Code rotates login tokens.
 
 ### Launch scope
 
@@ -1287,7 +1286,7 @@ Without a current subquo reading for that account, the account is unverified.
 - `all_models` remaining is 100 minus the larger of the 5-hour and 7-day utilization, and a per-model weekly window such as `7d fable` adds `model:fable`.
 - A profile `floor`, such as `{ "scope": "all_models", "min_percent": 30 }`, makes the account ineligible below 30% remaining, and 0% remaining is exhausted.
   A floor can be skipped only when every window holding it below the floor resets within 24 hours and none is exhausted.
-- An account is ineligible if the home does not map it, an `ordinary` login is not active in clauth, or the account has no current subquo reading.
+- An account is ineligible if the home does not map it or subquo has no current reading for its ID.
   An unverifiable account is never treated as available.
 - Subquo does not rank accounts by spending priority.
   Use `"array_order": "preference"` to order named accounts.
@@ -1295,12 +1294,12 @@ Without a current subquo reading for that account, the account is unverified.
 
 ### Launch checks, records, and inheritance
 
-`fm-spawn.sh --claude-account <name>` refuses before any worker endpoint, local copy, or task record exists unless the map declares the account, an `ordinary` account is the active clauth profile, and `claude auth status` says its login is signed in.
+Before creating a worker, `fm-spawn.sh --claude-account <name>` requires a mapped login and checks sign-in with `claude auth status`.
+The map selects the login, and the sign-in check does not compare its identity to the subquo account ID.
 That check runs with the same cleared environment as the worker account pin check.
 The spawn prints and records `claude_account=<name>`.
 A ship or scout for a project placed on an [execution home](remote-workers.md) runs that check on the host, against the host's own `config/claude-accounts`, and refuses before this home records the task when the host does not map the account or runs code too old to apply it.
 Once the map declares an account, a ship or scout spawn or relaunch on a Pi `claude-bridge/<id>` model that names no account refuses before any of those exist, or before the running worker stops, and names `--claude-account` and the declared accounts.
-Without an account the bridge would run on the terminal's ambient Claude login, which clauth folder attach signs out, so the worker would stop at its first turn.
 A relaunch that keeps the same harness and model, or lands on a Pi `claude-bridge/<id>` model, keeps the account under the same check before the running worker stops, and a relaunch onto another profile drops it.
 `fm-control.sh <id> relaunch --claude-account <name>` sets or replaces the account for the replacement.
 
@@ -1624,7 +1623,7 @@ This section is the single owner of the canonical schema and its per-field seman
       "min_confidence": 0.85,
       "floor": { "scope": "<quota scope>", "min_percent": 20, "provider": "<subquo provider>" },
       "use": [
-        { "harness": "<adapter>", "model": "<optional model>", "effort": "<low|medium|high|xhigh|max|ultra, optional>", "provider": "<optional subquo provider>", "quota_scope": "<optional quota scope>", "claude_account": "<optional clauth profile>", "floor": { "scope": "<quota scope>", "min_percent": 50 } }
+        { "harness": "<adapter>", "model": "<optional model>", "effort": "<low|medium|high|xhigh|max|ultra, optional>", "provider": "<optional subquo provider>", "quota_scope": "<optional quota scope>", "claude_account": "<optional subquo Claude account ID>", "floor": { "scope": "<quota scope>", "min_percent": 50 } }
       ],
       "why": "<optional rationale that helps firstmate choose>"
     }
@@ -1645,7 +1644,7 @@ This section is the single owner of the canonical schema and its per-field seman
 | `use` and optional top-level `default` | Accept one profile object or a non-empty array of profile objects; the single-object form remains fully backward-compatible. |
 | Profile `harness` | Required in every profile. |
 | Profile `model` and `effort`; rule `why` | Optional. |
-| Profile `claude_account` | Optional clauth profile name that launches the profile on that Claude account, so one array can hold one account per candidate; see [Claude accounts](#claude-accounts-configclaude-accounts). |
+| Profile `claude_account` | Optional subquo Claude account ID that selects a login from the [Claude account map](#claude-accounts-configclaude-accounts). |
 | Top-level `preferred_provider` | Optional provider-family preference, applied after eligibility checks under `quota-array-dispatch`. |
 | Top-level `shared_quota` | Optional; see "Shared-quota opt-out" below. |
 

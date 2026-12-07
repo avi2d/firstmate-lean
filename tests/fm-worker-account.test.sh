@@ -66,14 +66,7 @@ esac
   printf 'ARGS=%s\n' "\$*"
 } > '$dir/pi-worker'
 SH
-  cat > "$fakebin/clauth" <<SH
-#!/usr/bin/env bash
-printf "called\n" >> '$dir/clauth-calls'
-[ "\$*" = 'status --json' ] || exit 2
-[ -f '$dir/clauth-active' ] || exit 1
-printf '{"schema":2,"active_profile":"%s","profiles":[{"name":"main"},{"name":"second"}]}\n' "\$(cat '$dir/clauth-active')"
-SH
-  chmod +x "$fakebin/claude" "$fakebin/pi" "$fakebin/clauth"
+  chmod +x "$fakebin/claude" "$fakebin/pi"
   cp "$fakebin/pi" "$fakebin/pi-signed"
 }
 
@@ -280,7 +273,7 @@ test_pi_claude_bridge_without_an_account_refuses_where_accounts_are_declared() {
   new_case pi-bridge-no-account pi
   signed_in_claude_root "$CASE/main"
   signed_in_claude_root "$CASE/second"
-  printf '%s\n' '# clauth profile -> login' "main $CASE/main" "second $CASE/second" > "$HOME_DIR/config/claude-accounts"
+  printf '%s\n' "main $CASE/main" "second $CASE/second" > "$HOME_DIR/config/claude-accounts"
   out=$(spawn_ship "$id" --harness pi --model claude-bridge/claude-opus-5-5 --effort high); rc=$?
   expect_code 1 "$rc" "a Pi claude-bridge ship with no account must refuse where accounts are declared: $out"
   assert_refused_before_launch "$id" "$out" "--model claude-bridge/claude-opus-5-5 requires --claude-account"
@@ -315,29 +308,24 @@ test_pi_claude_bridge_without_an_account_is_unchanged_elsewhere() {
   pass "a bridge spawn without an account refuses even without declared accounts while other providers remain available"
 }
 
-test_claude_account_ordinary_requires_clauth_to_report_it_active() {
+test_ordinary_account_rejects_ambient_credentials_and_uses_default_login() {
   local out rc id=cacct-ordinary
   new_case ordinary-account pi
-  signed_in_claude_root "$HOME_DIR/user-home/.claude"
   printf '%s\n' 'main ordinary' > "$HOME_DIR/config/claude-accounts"
-  out=$(spawn_ship "$id-noclauth" --model claude-bridge/claude-opus-5-5 --claude-account main); rc=$?
-  expect_code 1 "$rc" "an ordinary account must refuse when clauth cannot confirm it"
-  assert_refused_before_launch "$id-noclauth" "$out" "clauth status --json failed, so the ordinary login cannot be confirmed as main"
-  printf 'second' > "$CASE/clauth-active"
-  out=$(spawn_ship "$id-other" --model claude-bridge/claude-opus-5-5 --claude-account main); rc=$?
-  expect_code 1 "$rc" "an ordinary account must refuse while another clauth profile is active"
-  assert_refused_before_launch "$id-other" "$out" "which clauth reports is profile 'second'"
-  printf 'main' > "$CASE/clauth-active"
+  out=$(spawn_ship "$id-signed-out" --model claude-bridge/claude-opus-5-5 --claude-account main); rc=$?
+  expect_code 1 "$rc" "an ordinary account must refuse when only the ambient login is signed in"
+  assert_refused_before_launch "$id-signed-out" "$out" "maps account main to the ordinary login, which is not signed in"
+  signed_in_claude_root "$HOME_DIR/user-home/.claude"
   out=$(spawn_ship "$id" --model claude-bridge/claude-opus-5-5 --claude-account main); rc=$?
-  expect_code 0 "$rc" "an ordinary account clauth reports active should launch: $out"
-  [ "$(cat "$CASE/claude-checks")" = unset ] \
-    || fail "the ordinary check must run with CLAUDE_CONFIG_DIR unset: $(cat "$CASE/claude-checks")"
+  expect_code 0 "$rc" "an ordinary account with a signed-in default root should launch: $out"
+  [ "$(cat "$CASE/claude-checks")" = $'unset\nunset' ] \
+    || fail "both ordinary checks must run with CLAUDE_CONFIG_DIR unset: $(cat "$CASE/claude-checks")"
   run_pane
   assert_grep "CLAUDE_CONFIG_DIR=unset" "$CASE/pi-worker" "the ordinary account must drop an ambient root"
-  pass "an ordinary account launches only while clauth reports that profile active"
+  pass "an ordinary account uses the signed-in default login, not ambient credentials"
 }
 
-test_named_account_without_subquo_row_must_not_call_clauth() {
+test_named_account_launch_reports_unavailable_subquo_quota() {
   local out rc id=cacct-no-subquo
   new_case no-subquo pi
   signed_in_claude_root "$CASE/second"
@@ -350,9 +338,8 @@ test_named_account_without_subquo_row_must_not_call_clauth() {
   printf '%s\n' 'status: clear' 'profile: --harness pi --model claude-bridge/claude-opus-5-5 --claude-account second' > "$HOME_DIR/data/$id/dispatch-resolve.out"
   out=$(spawn_ship "$id" --harness pi --model claude-bridge/claude-opus-5-5 --claude-account second --dispatch-override "account quota regression"); rc=$?
   expect_code 0 "$rc" "the unavailable quota reading skips the gate: $out"
-  assert_absent "$CASE/clauth-calls" "a named account with no subquo row must not call clauth"
   assert_contains "$out" 'quota gate could not measure claude/second' "the skip names the unavailable account reading"
-  pass "a named account with no subquo row must not call clauth"
+  pass "a named account launch reports unavailable quota"
 }
 
 test_claude_account_refusals() {
@@ -395,8 +382,8 @@ test_a_pin_governs_only_its_own_runner
 test_claude_account_reaches_a_pi_claude_bridge_worker
 test_pi_claude_bridge_without_an_account_refuses_where_accounts_are_declared
 test_pi_claude_bridge_without_an_account_is_unchanged_elsewhere
-test_claude_account_ordinary_requires_clauth_to_report_it_active
+test_ordinary_account_rejects_ambient_credentials_and_uses_default_login
 test_claude_account_refusals
-test_named_account_without_subquo_row_must_not_call_clauth
+test_named_account_launch_reports_unavailable_subquo_quota
 
 echo "# all fm-worker-account tests passed"
