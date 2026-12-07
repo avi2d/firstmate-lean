@@ -23,6 +23,7 @@ config/pi-account  optional per-home worker account pin for Pi launches; LOCAL, 
 config/claude-accounts  optional map from clauth profile to the Claude login a profile's claude_account launches on; LOCAL, gitignored, not inherited; see docs/configuration.md "Claude accounts"
 config/crew-dispatch.json  optional worker dispatch profiles; LOCAL, gitignored; firstmate-maintained but human-editable natural-language rules that choose a per-task harness/model/effort profile (section 4)
 config/project-capacity  optional per-machine count of workers each named project admits at once, read from the root home by every local home; LOCAL, gitignored; see docs/configuration.md "Project capacity"
+config/remote-only-tests  optional project list for remote-only tests and builds; LOCAL, gitignored; execution-home seeding carries it when present; see docs/configuration.md "Remote-only tests"
 config/project-tiers  optional dispatch tiers for tasks-axi homes; LOCAL, gitignored, not inherited; see docs/configuration.md "Project tiers"
 config/lane-capacity  optional lane cap and limits for this home, read by bin/fm-capacity.sh and the opt-in that makes its watcher publish state/lane-capacity.json; LOCAL, gitignored; see docs/configuration.md "Lane capacity"
 config/backlog-backend  backlog backend override; LOCAL, gitignored; absent or "tasks-axi" = the configured tasks-axi backend, "manual" = force routine backlog updates to hand-editing

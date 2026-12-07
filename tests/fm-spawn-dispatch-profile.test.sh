@@ -1424,6 +1424,21 @@ test_raw_launch_cannot_bypass_excluded_tools() {
   pass "an explicit launch command cannot bypass the configured exclusion list"
 }
 
+test_listed_project_refuses_raw_launch_that_drops_worker_hooks() {
+  local rec id out status
+  id='remote-only-raw'
+  rec=$(make_spawn_case "$id" pi "$id")
+  read_case_record "$rec"
+  printf '%s\n' "${PROJ_DIR##*/}" > "$HOME_DIR/config/remote-only-tests"
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" "pi Unguarded")
+  status=$?
+  expect_code 1 "$status" "listed project accepted a raw Pi launch with no guard"
+  assert_contains "$out" "config/remote-only-tests" "the launch refusal did not name the guard"
+  [ ! -s "$LAUNCH_LOG" ] || fail "the unguarded Pi command reached the pane"
+  [ ! -e "$HOME_DIR/state/$id.meta" ] || fail "the unguarded Pi command published a task record"
+  pass "a listed project refuses a raw launch that drops the worker's guard"
+}
+
 test_pi_exclude_tools_malformed_entry_refuses_before_endpoint() {
   local rec id out status bad n=0
   for bad in 'two words' 'a,b' 'mcp__srv__tool;rm' '*' 'mcp__srv__*Admin' 'quote'"'"'d' "mcp__srv__\$X"; do
@@ -1802,6 +1817,7 @@ test_worker_hooks_refuse_nested_merges_without_home_config_access
 test_pi_exclude_tools_worker_registry_reports
 test_pi_exclude_tools_absent_and_empty_lists
 test_raw_launch_cannot_bypass_excluded_tools
+test_listed_project_refuses_raw_launch_that_drops_worker_hooks
 test_pi_exclude_tools_malformed_entry_refuses_before_endpoint
 test_pi_exclude_tools_read_failure_refuses_before_launch
 test_pi_exclude_tools_do_not_leak_across_homes

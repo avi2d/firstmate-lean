@@ -116,8 +116,15 @@ assert_contains "$(cat "$TMP_ROOT/seed.err")" "missing session lab-missing" "the
 : > "$FM_FAKE_DOCTOR_ARGV"
 pass "fm-remote-exec-seed: a missing lab session refuses without repairing the fleet"
 
+printf 'scratch\nfuture-project\nmessage=Use the shared CI lane.\ndeny=tools/opaque-checks.mjs\n' \
+  > "$PARENT/config/remote-only-tests"
 seed --exec --session lab-x execone exec-alias "$REMOTE_ROOT" "$REMOTE_HOME" scratch > "$TMP_ROOT/seed.out" \
   || fail "the execution-home seed failed: $(cat "$TMP_ROOT/seed.err")"
+cmp -s "$PARENT/config/remote-only-tests" "$REMOTE_HOME/config/remote-only-tests" \
+  || fail "the execution home dropped or narrowed the test policy"
+assert_contains "$(cat "$TMP_ROOT/seed.out")" 'remote-only-tests: installed' "the seed did not confirm that it copied the test policy"
+mv "$PARENT/config/remote-only-tests" "$TMP_ROOT/remote-only-tests.expected"
+pass "seed preserves the message, deny patterns, and projects not yet seeded"
 assert_contains "$(cat "$TMP_ROOT/seed.out")" "provisioned: $REMOTE_HOME projects=1" \
   "the seed did not report the provisioned execution home"
 assert_contains "$(cat "$TMP_ROOT/seed.out")" "session: lab-x" \
@@ -191,6 +198,15 @@ seed --exec --session lab-x execone exec-alias "$REMOTE_ROOT" "$REMOTE_HOME" scr
   || fail "a same-route rerun stopped converging: $(cat "$TMP_ROOT/seed.err")"
 [ "$(grep -c '^- execone ' "$REG")" = 1 ] || fail "a same-route rerun duplicated the registry record"
 pass "fm-remote-exec-seed: a same-route rerun converges with a single registry record"
+cmp -s "$TMP_ROOT/remote-only-tests.expected" "$REMOTE_HOME/config/remote-only-tests" \
+  || fail "a same-route rerun without a source policy erased the execution home's policy"
+: > "$PARENT/config/remote-only-tests"
+seed --exec --session lab-x execone exec-alias "$REMOTE_ROOT" "$REMOTE_HOME" scratch > "$TMP_ROOT/seed.out" \
+  || fail "a same-route rerun with an empty policy failed: $(cat "$TMP_ROOT/seed.err")"
+[ -f "$REMOTE_HOME/config/remote-only-tests" ] && [ ! -s "$REMOTE_HOME/config/remote-only-tests" ] \
+  || fail "a same-route rerun did not replace the prior policy with the empty policy"
+rm "$PARENT/config/remote-only-tests"
+pass "an absent source preserves the policy, while an explicit empty source clears it"
 
 SUPERVISOR_LAVISH=127.0.0.1:24387
 seed --exec --session lab-x --lavish-address "$SUPERVISOR_LAVISH" execone exec-alias "$REMOTE_ROOT" "$REMOTE_HOME" scratch \

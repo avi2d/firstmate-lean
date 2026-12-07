@@ -15,6 +15,7 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 PROJECTS="${FM_PROJECTS_OVERRIDE:-$FM_HOME/projects}"
+CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 REG="$DATA/remote-homes.md"
 MAX_MANIFEST_BYTES=1048576
@@ -209,11 +210,22 @@ EOF
   PROJECTS_CSV="${PROJECTS_CSV}${PROJECTS_CSV:+, }$project"
 done
 
+REMOTE_ONLY_SOURCE="$CONFIG/remote-only-tests"
+REMOTE_ONLY_B64=
+if [ -e "$REMOTE_ONLY_SOURCE" ] || [ -L "$REMOTE_ONLY_SOURCE" ]; then
+  [ -f "$REMOTE_ONLY_SOURCE" ] && [ ! -L "$REMOTE_ONLY_SOURCE" ] \
+    || die "$REMOTE_ONLY_SOURCE must be a regular file"
+  head -c 4097 "$REMOTE_ONLY_SOURCE" > "$TMP/remote-only-tests" || die "cannot read $REMOTE_ONLY_SOURCE"
+  node "$SCRIPT_DIR/fm-remote-only-tests.mjs" scope "$TMP/remote-only-tests" "$PROJECTS" "" >/dev/null \
+    || die "cannot seed $REMOTE_ONLY_SOURCE"
+  REMOTE_ONLY_B64=$(encode < "$TMP/remote-only-tests")
+fi
 {
   printf 'schema=fm-remote-exec-home-provision.v1\n'
   printf 'id_b64=%s\n' "$(printf '%s' "$ID" | encode)"
   printf 'session_b64=%s\n' "$(printf '%s' "$EXEC_SESSION" | encode)"
   [ -z "$LAVISH_ADDRESS" ] || printf 'lavish_address_b64=%s\n' "$(printf '%s' "$LAVISH_ADDRESS" | encode)"
+  [ ! -f "$TMP/remote-only-tests" ] || printf 'remote_only_tests_b64=%s\n' "$REMOTE_ONLY_B64"
   printf 'project_count=%s\n' "${#PROJECT_NAMES[@]}"
   cat "$TMP/project.records"
 } > "$TMP/manifest"
@@ -272,5 +284,8 @@ printf '%s\n' "$PROVISION_OUT"
 [ "$PREFLIGHT_MODE" != check ] || printf 'session: %s\n' "$EXEC_SESSION"
 if [ -n "$LAVISH_ADDRESS" ] && ! grep -Fqx "lavish-address: $LAVISH_ADDRESS" <<< "$PROVISION_OUT"; then
   die "the remote code root predates --lavish-address and did not record it; update that host and rerun the same seed"
+fi
+if [ -f "$TMP/remote-only-tests" ] && ! grep -Fqx 'remote-only-tests: installed' <<< "$PROVISION_OUT"; then
+  die "the remote code root did not install config/remote-only-tests; update that host and rerun the same seed"
 fi
 printf 'home=%s:%s\n' "$HOST" "$REMOTE_HOME"

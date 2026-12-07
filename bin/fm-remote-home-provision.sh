@@ -70,6 +70,7 @@ rollback() {
       restore_owned_file config/backlog-backend || true
       restore_owned_file config/herdr-session || true
       restore_owned_file config/lavish-axi-supervisor-address || true
+      if [ -f "$TMP/remote-only-tests" ]; then restore_owned_file config/remote-only-tests || true; fi
       restore_owned_file data/projects.md || true
       [ "$CREATED_BACKLOG" -eq 0 ] || rm -f -- "$FM_HOME/data/backlog.md"
     fi
@@ -91,6 +92,13 @@ CHARTER_B64=$(manifest_value "$TMP/manifest" charter_b64 || true)
 SESSION_B64=$(manifest_value "$TMP/manifest" session_b64 || true)
 LAVISH_ADDRESS_B64=$(manifest_value "$TMP/manifest" lavish_address_b64 || true)
 COUNT=$(manifest_value "$TMP/manifest" project_count || true)
+if grep -q '^remote_only_tests_b64=' "$TMP/manifest"; then
+  REMOTE_ONLY_B64=$(manifest_value "$TMP/manifest" remote_only_tests_b64) \
+    || die "manifest carries multiple remote-only-tests policies"
+  base64_decode_to "$REMOTE_ONLY_B64" "$TMP/remote-only-tests" || die "manifest remote-only-tests is not valid base64"
+  node "$SCRIPT_DIR/fm-remote-only-tests.mjs" scope "$TMP/remote-only-tests" "$FM_HOME/projects" "" >/dev/null \
+    || die "manifest carries an invalid remote-only-tests policy"
+fi
 base64_decode_to "$ID_B64" "$TMP/id" || die "manifest id is not valid base64"
 [ -z "$CHARTER_B64" ] || die "execution-home manifest must not carry a charter"
 SESSION=fm-remote
@@ -152,6 +160,7 @@ if [ -e "$FM_HOME" ] || [ -L "$FM_HOME" ]; then
   mkdir -p "$TMP/before/data"
   mkdir -p "$TMP/before/config"
   owned_files=(data/projects.md .fm-exec-home config/backlog-backend config/herdr-session config/lavish-axi-supervisor-address)
+  if [ -f "$TMP/remote-only-tests" ]; then owned_files+=(config/remote-only-tests); fi
   for rel in "${owned_files[@]}"; do
     existing="$FM_HOME/$rel"
     if [ -e "$existing" ] || [ -L "$existing" ]; then
@@ -251,6 +260,10 @@ if [ -n "$LAVISH_ADDRESS" ]; then
   printf '%s\n' "$LAVISH_ADDRESS" > "$FM_HOME/config/lavish-axi-supervisor-address.tmp.$$"
   mv -f -- "$FM_HOME/config/lavish-axi-supervisor-address.tmp.$$" "$FM_HOME/config/lavish-axi-supervisor-address"
 fi
+if [ -f "$TMP/remote-only-tests" ]; then
+  cp "$TMP/remote-only-tests" "$FM_HOME/config/remote-only-tests.tmp.$$"
+  mv -f -- "$FM_HOME/config/remote-only-tests.tmp.$$" "$FM_HOME/config/remote-only-tests"
+fi
 cp "$PROJECT_REG" "$FM_HOME/data/projects.md.tmp.$$"
 mv -f -- "$FM_HOME/data/projects.md.tmp.$$" "$FM_HOME/data/projects.md"
 printf '%s\n' "$ID" > "$FM_HOME/$MARKER.tmp.$$"
@@ -258,6 +271,7 @@ mv -f -- "$FM_HOME/$MARKER.tmp.$$" "$FM_HOME/$MARKER"
 PUBLISHED=1
 release_provision_lock
 trap - EXIT
+[ ! -f "$TMP/remote-only-tests" ] || printf 'remote-only-tests: installed\n'
 rm -rf -- "$TMP"
 printf 'provisioned: %s projects=%s\n' "$FM_HOME" "$COUNT"
 [ -z "$LAVISH_ADDRESS" ] || printf 'lavish-address: %s\n' "$LAVISH_ADDRESS"
