@@ -124,6 +124,9 @@ The crew-hosted recovery ordering and arm-and-acknowledge rule are owned by the 
   An ordinary ended review needs no cleanup from you and produces no further wake.
   For stale Lavish listeners, run `bin/fm-procevent.sh list` in the owning home and confirm which reviews have finished.
   Run `bin/fm-procevent.sh retire <source-id>` for each confirmed source, then list again to verify it is gone.
+  If teardown refuses a task with open boards, conclude each review and acknowledge its captured rounds first.
+  Once every review for that task is finished, `bin/fm-procevent.sh retire-task-lavish <task-id>` retires its remaining Lavish registrations without touching another task's boards.
+  Retry teardown after the registrations are gone.
   Do not kill processes by script name: other homes use the same runner.
   Retirement stops future completions; it is independent of acknowledging a result already captured, which only `handled` does.
 
