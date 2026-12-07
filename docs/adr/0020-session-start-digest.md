@@ -64,8 +64,8 @@ In manual mode, or when tasks-axi is unavailable, the script prints only section
 
 A context re-emit after a clear or a compaction prints the same one-line work under way with no endpoint read, counts instead of held and blocked rows, and a manifest of the context files instead of their bodies.
 
-The whole digest runs as one child of the script under FM_SESSION_START_TIMEOUT, default 120 seconds.
-Each per-task endpoint read runs in its own crash-isolated child under FM_SESSION_START_ENDPOINT_TIMEOUT, default 10 seconds, so one hung backend becomes that task's error verdict.
+The whole digest runs as one child of the script under FM_SESSION_START_TIMEOUT, default 65 seconds.
+Each local per-task endpoint read runs in its own crash-isolated child under FM_SESSION_START_ENDPOINT_TIMEOUT, default 10 seconds, so one hung backend becomes that task's error verdict.
 Hosts without timeout, gtimeout, or perl use the shared pure-Bash watchdog.
 The deferred network stage runs outside that bound in its own process group under its own deadline.
 On any nonzero child exit the parent prints a STARTUP TRUNCATED banner that names the stage that did not finish and every section never printed, and still exits 0.

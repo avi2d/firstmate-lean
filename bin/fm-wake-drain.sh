@@ -531,13 +531,13 @@ assert_watcher_liveness() {
 # turn has completed and before this acknowledgement consumes its queue rows.
 # The helper ignores non-presentation and legacy keys, so this is a narrow
 # receipt path rather than a second interpretation of general check wakes.
-inactive_outcome_fingerprints() { # <sequence> <key-prefix> [<rows-file>]
-  local cutoff=$1 prefix=$2 rows=${3:-} epoch seq kind key payload
+inactive_outcome_fingerprints() { # <sequence> <key-prefix> <rows>
+  local cutoff=$1 prefix=$2 rows=$3 epoch seq kind key payload
   while IFS=$(printf '\t') read -r epoch seq kind key payload; do
     [ "$kind" = check ] || continue
     case "$seq" in ''|*[!0-9]*) continue ;; esac
     [ "$seq" -le "$cutoff" ] || continue
-    if [ -n "$rows" ] && ! grep -qxF "$seq" "$rows"; then continue; fi
+    case $'\n'$rows$'\n' in *$'\n'"$seq"$'\n'*) ;; *) continue ;; esac
     case "$key" in
       "$prefix"*) printf '%s\n' "${key#"$prefix"}" ;;
     esac
@@ -1060,8 +1060,8 @@ if [ -n "$ACK_THROUGH" ]; then
     BEGIN { n=split(ENVIRON["FM_AWK_PENDING"], open, "\n"); for (i=1; i<=n; i++) keep["s" open[i]]=1 }
     NF >= 5 && !("s" $2 in keep) { print $2 }
   ') || exit 1
-  ACK_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-outcome:' <(printf '%s\n' "$ack_sequences")) || exit 1
-  ACK_NOTICE_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-reconcile:' <(printf '%s\n' "$ack_sequences")) || exit 1
+  ACK_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-outcome:' "$ack_sequences") || exit 1
+  ACK_NOTICE_FINGERPRINTS=$(inactive_outcome_fingerprints "$ACK_THROUGH" 'inactive-reconcile:' "$ack_sequences") || exit 1
   fm_lock_release "$FM_WAKE_QUEUE_LOCK"
   DRAIN_LOCK_HELD=false
   if ! acknowledge_inactive_outcomes acknowledge "$ACK_FINGERPRINTS" \

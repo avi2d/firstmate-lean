@@ -625,6 +625,10 @@ cmd_register_task() {
   done
   [ -f "$(adapter_script "$adapter")" ] || die "no installed adapter for: $adapter"
   state_root_bind create || die "cannot safely prepare the process-event state root"
+  # Serialize endpoint validation and registration with teardown's board scan.
+  BOARD_CONTROL_LOCK="$STATE/.control-$task.lock"
+  fm_lock_try_acquire "$BOARD_CONTROL_LOCK" || die "task $task is busy; retry board registration"
+  trap 'fm_lock_release "$BOARD_CONTROL_LOCK"' EXIT
   fm_backend_validate_task_endpoint "$STATE/$task.meta" "$task" >/dev/null \
     || die "cannot own a board for task $task; its captured feedback would reach no endpoint"
   (umask 077; mkdir -p "$REG") || die "cannot prepare the process-event registry"
@@ -894,10 +898,15 @@ publish_result() {  # <result-file>
         message="Lavish review feedback is captured for task $owner_task at $result. Read it with bin/fm-procevent-lavish.sh read $result, apply the round, and re-arm the board with the reply."
       fi
       ring_meta="$STATE/$owner_task.meta"
-      remote_host=''
-      if [ -f "$ring_meta" ] && [ ! -L "$ring_meta" ]; then
-        remote_host=$(fm_meta_get "$ring_meta" remote_host)
+      if [ ! -f "$ring_meta" ] || [ -L "$ring_meta" ]; then
+        # Older homes can retain a capture after its owning task was removed.
+        if fm_wake_append check "procevent:$id:$seq" "check: $line result=state/procevent-inbox/$id.$seq.result"; then
+          status=0
+        fi
+        fm_procevent_source_lock_release "$id"
+        return "$status"
       fi
+      remote_host=$(fm_meta_get "$ring_meta" remote_host)
       if [ -n "$remote_host" ]; then
         feedback=$("$SCRIPT_DIR/fm-procevent-lavish.sh" read "$result") || {
           fm_procevent_source_lock_release "$id"

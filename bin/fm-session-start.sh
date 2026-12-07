@@ -105,12 +105,14 @@ stage() {  # <stage-name>: breadcrumb for the parent's truncation banner
 . "$SCRIPT_DIR/fm-session-lock-lib.sh"
 
 if [ -z "${FM_SESSION_START_STAGE_FILE:-}" ]; then
-  SESSION_START_BUDGET=${FM_SESSION_START_TIMEOUT:-120}
+  # Leave the parent time to emit the banner before Pi ends its 90s tool call.
+  DEFAULT_START_BUDGET=65
+  SESSION_START_BUDGET=${FM_SESSION_START_TIMEOUT:-$DEFAULT_START_BUDGET}
   # A non-positive or non-numeric budget is not a budget (`timeout 0` disables
   # the deadline outright), so an unusable value falls back to the default
   # rather than silently removing the bound.
-  case "$SESSION_START_BUDGET" in ''|*[!0-9]*) SESSION_START_BUDGET=120 ;; esac
-  [ "$SESSION_START_BUDGET" -gt 0 ] 2>/dev/null || SESSION_START_BUDGET=120
+  case "$SESSION_START_BUDGET" in ''|*[!0-9]*) SESSION_START_BUDGET=$DEFAULT_START_BUDGET ;; esac
+  [ "$SESSION_START_BUDGET" -gt 0 ] 2>/dev/null || SESSION_START_BUDGET=$DEFAULT_START_BUDGET
   SESSION_START_STAGE_FILE=$(mktemp "${TMPDIR:-/tmp}/fm-session-start-stage.XXXXXX" 2>/dev/null) || SESSION_START_STAGE_FILE=
   if [ -z "$SESSION_START_STAGE_FILE" ]; then
     # Without a breadcrumb the bound still holds; only the banner's precision
@@ -935,6 +937,56 @@ fm_session_start_remote_endpoint() {
   fm_lock_release "$lock"
 }
 
+# Run up to six independent remote reads together. Keep digest order and join
+# only our own children (not the detached startup network worker).
+PROBE_DIR=
+PROBE_COUNT=0
+PROBE_PIDS=()
+PROBE_LABELS=()
+flush_remote_rows() {
+  local n
+  for ((n=0; n<PROBE_COUNT; n++)); do
+    if wait "${PROBE_PIDS[n]}" && [ -s "$PROBE_DIR/$n" ]; then
+      cat "$PROBE_DIR/$n"
+    else
+      printf 'remote startup probe failed: %s (not confirmed)\n' "${PROBE_LABELS[n]}"
+    fi
+  done
+  PROBE_COUNT=0
+}
+run_remote_row() {
+  case "$1" in
+    capacity) shift; remote_capacity_row "$@" ;;
+    task) shift; remote_task_row "$@" ;;
+  esac
+}
+remote_row() {
+  local label=$1
+  shift
+  if [ -z "$PROBE_DIR" ]; then
+    PROBE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/fm-startup-probes.XXXXXXXX") || { run_remote_row "$@"; return; }
+    trap 'rm -rf -- "$PROBE_DIR"' EXIT
+  fi
+  run_remote_row "$@" > "$PROBE_DIR/$PROBE_COUNT" &
+  PROBE_PIDS[PROBE_COUNT]=$!
+  PROBE_LABELS[PROBE_COUNT]=$label
+  PROBE_COUNT=$((PROBE_COUNT + 1))
+  if [ "$PROBE_COUNT" -ge 6 ]; then flush_remote_rows; fi
+}
+remote_capacity_row() {
+  local route=$1 capacity_out
+  if capacity_out=$(fm_run_timed 15 "$SCRIPT_DIR/fm-on.sh" "$route" fm-session-start.sh --heavy-limit 2>&1); then
+    printf '%s: %s\n' "$route" "$capacity_out"
+  else
+    printf '%s: heavy worker limit unavailable\n' "$route"
+  fi
+}
+remote_task_row() {
+  local meta=$1 id=$2 window=$3 endpoint
+  fm_session_start_remote_endpoint "$meta" "$id" "$window"
+  print_meta_line "$meta" "$id" "$endpoint"
+}
+
 # --- 6. fleet-state digest ---------------------------------------------
 # Before CONTEXT: a harness cuts an oversized digest from the tail, and live
 # fleet identity is what that cut must never take.
@@ -960,16 +1012,13 @@ if [ "$READ_ONLY" -eq 0 ] && [ -f "$DATA/remote-homes.md" ] && [ ! -L "$DATA/rem
   while IFS= read -r route_line || [ -n "$route_line" ]; do
     case "$route_line" in '- '*) ;; *) continue ;; esac
     if ! fm_remote_registry_parse_line "$route_line"; then
+      flush_remote_rows
       printf 'remote: invalid execution-home route\n'
       continue
     fi
-    route=$FM_REMOTE_REGISTRY_ID
-    if capacity_out=$(fm_run_timed 15 "$SCRIPT_DIR/fm-on.sh" "$route" fm-session-start.sh --heavy-limit 2>&1); then
-      printf '%s: %s\n' "$route" "$capacity_out"
-    else
-      printf '%s: heavy worker limit unavailable\n' "$route"
-    fi
+    remote_row "$FM_REMOTE_REGISTRY_ID" capacity "$FM_REMOTE_REGISTRY_ID"
   done < "$DATA/remote-homes.md"
+  flush_remote_rows
 fi
 print_other_homes
 print_backlog_compact "$DATA/backlog.md" "data/backlog.md"
@@ -987,8 +1036,11 @@ for meta in "$STATE"/*.meta; do
   window=$(fm_meta_get "$meta" window)
   target=$(fm_backend_target_of_meta "$meta")
   if [ -n "$(fm_meta_get "$meta" remote_host)" ]; then
-    fm_session_start_remote_endpoint "$meta" "$id" "$window"
-  elif [ -n "$window" ]; then
+    remote_row "$id" task "$meta" "$id" "$window"
+    continue
+  fi
+  flush_remote_rows
+  if [ -n "$window" ]; then
     backend=$(fm_backend_of_meta "$meta")
     endpoint_rc=0
     fm_session_start_endpoint_read "$backend" "${target:-$window}" "fm-$id" || endpoint_rc=$?
@@ -1007,6 +1059,7 @@ for meta in "$STATE"/*.meta; do
   fi
   print_meta_line "$meta" "$id" "$endpoint"
 done
+flush_remote_rows
 [ "$META_FOUND" -eq 1 ] || printf '(none)\n'
 
 subsection "Finished workspaces still open"

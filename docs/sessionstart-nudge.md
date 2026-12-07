@@ -56,9 +56,10 @@ Some digest work remains local but unbounded:
 - Tool version probes.
 - The backlog listing.
 
-So the whole digest still runs as one bounded child, default 120s via `FM_SESSION_START_TIMEOUT`.
+So the whole digest still runs as one bounded child, default 65s via `FM_SESSION_START_TIMEOUT`.
 
-Each per-task endpoint liveness read runs serially in its own crash-isolated child, bounded by `FM_SESSION_START_ENDPOINT_TIMEOUT` (default 10s; a non-numeric or zero value falls back to the default).
+Remote endpoint and capacity reads run in bounded batches.
+Each local per-task endpoint liveness read runs serially in its own crash-isolated child, bounded by `FM_SESSION_START_ENDPOINT_TIMEOUT` (default 10s; a non-numeric or zero value falls back to the default).
 So a read that hangs or dies becomes that task's own `endpoint: error` line and the digest continues.
 With a wedged backend the stage's ceiling is tasks times that per-read bound and can itself reach the digest bound.
 
