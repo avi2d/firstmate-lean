@@ -894,7 +894,47 @@ remote_worker_teardown() {
   return "$rc"
 }
 
+guard_open_lavish_boards() {  # <task-id> <preserve-scout-copy: 0|1>
+  local id=$1 reg="$STATE/procevent" source artifact dest name tmp use_export=0 open_board=
+  [ -d "$reg" ] || return 0
+  if [ "$2" = 1 ] && command -v lavish-axi >/dev/null 2>&1 && lavish-axi export --help >/dev/null 2>&1; then
+    use_export=1
+  fi
+  for source in "$reg"/*.source; do
+    [ -e "$source" ] || continue
+    grep -qxF 'adapter=lavish' "$source" || continue
+    grep -qxF "owner_task=$id" "$source" || continue
+    open_board=${source##*/}
+    [ "$2" = 1 ] || break
+    artifact=$(awk '/^argv:$/ { in_argv = 1; next } in_argv && ++n == 3 { print; exit }' "$source") \
+      || { echo "error: teardown refused: cannot read the Lavish board path from $source" >&2; return 1; }
+    [ -n "$artifact" ] || { echo "error: teardown refused: $source records no board path" >&2; return 1; }
+    name=${artifact##*/}
+    dest="$DATA/$id/$name"
+    mkdir -p "$DATA/$id" || { echo "error: teardown refused: cannot create $DATA/$id to preserve $artifact" >&2; return 1; }
+    tmp=$(umask 077; mktemp "$DATA/$id/.board.XXXXXX") || { echo "error: teardown refused: cannot stage the preserved board in $DATA/$id" >&2; return 1; }
+    if [ "$use_export" = 1 ]; then
+      if ! lavish-axi export "$artifact" --out "$tmp" >/dev/null; then
+        rm -f -- "$tmp"
+        echo "error: teardown refused: lavish-axi export failed to preserve $artifact" >&2
+        return 1
+      fi
+    elif ! cp -- "$artifact" "$tmp"; then
+      rm -f -- "$tmp"
+      echo "error: teardown refused: cannot copy $artifact to $dest" >&2
+      return 1
+    fi
+    mv -f -- "$tmp" "$dest" || { rm -f -- "$tmp"; echo "error: teardown refused: cannot place the preserved board at $dest" >&2; return 1; }
+    echo "preserved: $dest"
+  done
+  if [ -n "$open_board" ]; then
+    echo "REFUSED: task $id owns open Lavish board ${open_board%.source}; conclude and retire it before teardown" >&2
+    return 1
+  fi
+}
+
 if [ -n "$(fm_meta_get "$META" remote_route)" ]; then
+  guard_open_lavish_boards "$ID" 0 || exit 1
   if remote_worker_teardown; then remote_teardown_rc=0; else remote_teardown_rc=$?; fi
   exit "$remote_teardown_rc"
 fi
@@ -905,6 +945,11 @@ fi
 WT=$(fm_meta_get "$META" worktree)
 PROJ=$(fm_meta_get "$META" project)
 fm_backend_validate_task_endpoint "$META" "$ID" || exit 1
+if [ "$TEARDOWN_META_KIND" = scout ]; then
+  guard_open_lavish_boards "$ID" 1 || exit 1
+else
+  guard_open_lavish_boards "$ID" 0 || exit 1
+fi
 BACKEND=$FM_BACKEND_VALIDATED_BACKEND
 T=$FM_BACKEND_VALIDATED_TARGET
 # The recorded backend, including every sibling its adapter sources, has to
@@ -2186,39 +2231,6 @@ require_owned_task_worktree_slot || exit 1
 
 validate_pr_poll_cleanup "$STATE" "$ID" || exit 1
 
-preserve_scout_lavish_boards() {  # <task-id>
-  local id=$1 reg="$STATE/procevent" source artifact dest name tmp use_export=0
-  [ -d "$reg" ] || return 0
-  if command -v lavish-axi >/dev/null 2>&1 && lavish-axi export --help >/dev/null 2>&1; then
-    use_export=1
-  fi
-  for source in "$reg"/*.source; do
-    [ -e "$source" ] || continue
-    grep -qxF 'adapter=lavish' "$source" || continue
-    grep -qxF "owner_task=$id" "$source" || continue
-    artifact=$(awk '/^argv:$/ { in_argv = 1; next } in_argv && ++n == 3 { print; exit }' "$source") \
-      || { echo "error: teardown refused: cannot read the Lavish board path from $source" >&2; return 1; }
-    [ -n "$artifact" ] || { echo "error: teardown refused: $source records no board path" >&2; return 1; }
-    name=${artifact##*/}
-    dest="$DATA/$id/$name"
-    mkdir -p "$DATA/$id" || { echo "error: teardown refused: cannot create $DATA/$id to preserve $artifact" >&2; return 1; }
-    tmp=$(umask 077; mktemp "$DATA/$id/.board.XXXXXX") || { echo "error: teardown refused: cannot stage the preserved board in $DATA/$id" >&2; return 1; }
-    if [ "$use_export" = 1 ]; then
-      if ! lavish-axi export "$artifact" --out "$tmp" >/dev/null; then
-        rm -f -- "$tmp"
-        echo "error: teardown refused: lavish-axi export failed to preserve $artifact" >&2
-        return 1
-      fi
-    elif ! cp -- "$artifact" "$tmp"; then
-      rm -f -- "$tmp"
-      echo "error: teardown refused: cannot copy $artifact to $dest" >&2
-      return 1
-    fi
-    mv -f -- "$tmp" "$dest" || { rm -f -- "$tmp"; echo "error: teardown refused: cannot place the preserved board at $dest" >&2; return 1; }
-    echo "preserved: $dest"
-  done
-}
-
 if [ "$KIND" = scout ] && [ "$FORCE" != "--force" ]; then
   REPORT="$DATA/$ID/report.md"
   if [ ! -f "$REPORT" ]; then
@@ -2469,11 +2481,6 @@ fi
 # Fix 3 (see script header): sweep remote job workers abandoned by an already
 # pruned code root. Best effort - a sweep failure never blocks this teardown.
 "$SCRIPT_DIR/fm-remote-job-reap-orphans.sh" >&2 || true
-
-# Preserve every Lavish board this scout armed before the scratch copy returns.
-if [ "$KIND" = scout ]; then
-  preserve_scout_lavish_boards "$ID" || exit 1
-fi
 
 # Best-effort: drop the local task branch so the shared repo does not accumulate refs.
 if ! teardown_owns_worktree; then

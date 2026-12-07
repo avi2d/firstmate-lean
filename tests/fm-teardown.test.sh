@@ -5724,7 +5724,7 @@ EOF
   printf '%s\n' "$case_dir"
 }
 
-test_scout_board_is_preserved_via_export() {
+test_teardown_cannot_remove_open_board_owner_after_export() {
   local case_dir rc out
   case_dir=$(make_scout_board_case board-export)
   install_lavish_mock "$case_dir"
@@ -5735,7 +5735,9 @@ test_scout_board_is_preserved_via_export() {
   rc=$?
   set -e
 
-  expect_code 0 "$rc" "board-export: teardown should succeed and preserve the board"
+  expect_code 1 "$rc" "board-export: teardown must not remove an open board's owner"
+  assert_grep "owns open Lavish board lavish-review" "$case_dir/stderr" "board-export: missing refusal"
+  assert_present "$case_dir/state/task-x1.meta" "board-export: open board lost its owner"
   assert_contains "$out" "preserved:" "board-export: teardown did not print what it preserved"
   assert_present "$case_dir/data/task-x1/review.html" "board-export: board was not copied into data/task-x1"
   assert_contains "$(cat "$case_dir/data/task-x1/review.html")" "<!-- exported -->" \
@@ -5747,17 +5749,19 @@ test_scout_board_is_preserved_via_export() {
   pass "teardown preserves an armed scout board via lavish-axi export"
 }
 
-test_scout_board_falls_back_to_plain_copy() {
+test_force_cannot_remove_open_board_owner_after_copy() {
   local case_dir rc
   case_dir=$(make_scout_board_case board-copy)
   install_lavish_mock "$case_dir"
 
   set +e
-  FM_FAKE_LAVISH_NO_EXPORT=1 run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  FM_FAKE_LAVISH_NO_EXPORT=1 run_teardown "$case_dir" --force > "$case_dir/stdout" 2> "$case_dir/stderr"
   rc=$?
   set -e
 
-  expect_code 0 "$rc" "board-copy: teardown should succeed without lavish-axi export"
+  expect_code 1 "$rc" "board-copy: teardown must not remove an open board's owner"
+  assert_grep "owns open Lavish board lavish-review" "$case_dir/stderr" "board-copy: missing refusal"
+  assert_present "$case_dir/state/task-x1.meta" "board-copy: open board lost its owner"
   assert_present "$case_dir/data/task-x1/review.html" "board-copy: board was not copied"
   assert_contains "$(cat "$case_dir/data/task-x1/review.html")" "<h1>Board</h1>" \
     "board-copy: the copied board lost its content"
@@ -6004,8 +6008,8 @@ test_automatic_cleanup_keeps_merged_worker_paused_after_done
 test_automatic_cleanup_keeps_unmerged_worker
 test_automatic_cleanup_keeps_scout_without_reviewed_decisions
 test_automatic_cleanup_retires_reviewed_scout
-test_scout_board_is_preserved_via_export
-test_scout_board_falls_back_to_plain_copy
+test_teardown_cannot_remove_open_board_owner_after_export
+test_force_cannot_remove_open_board_owner_after_copy
 test_scout_board_copy_failure_refuses_cleanup
 test_scout_report_without_references_refuses_cleanup
 test_recorded_open_pr_is_not_landed_even_when_content_is_in_default
