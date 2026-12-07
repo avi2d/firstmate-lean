@@ -5724,7 +5724,7 @@ EOF
   printf '%s\n' "$case_dir"
 }
 
-test_scout_board_is_preserved_via_export() {
+test_teardown_cannot_remove_open_board_owner_after_export() {
   local case_dir rc out
   case_dir=$(make_scout_board_case board-export)
   install_lavish_mock "$case_dir"
@@ -5749,7 +5749,7 @@ test_scout_board_is_preserved_via_export() {
   pass "teardown preserves an armed scout board via lavish-axi export"
 }
 
-test_scout_board_falls_back_to_plain_copy() {
+test_force_cannot_remove_open_board_owner_after_copy() {
   local case_dir rc
   case_dir=$(make_scout_board_case board-copy)
   install_lavish_mock "$case_dir"
@@ -6008,8 +6008,8 @@ test_automatic_cleanup_keeps_merged_worker_paused_after_done
 test_automatic_cleanup_keeps_unmerged_worker
 test_automatic_cleanup_keeps_scout_without_reviewed_decisions
 test_automatic_cleanup_retires_reviewed_scout
-test_scout_board_is_preserved_via_export
-test_scout_board_falls_back_to_plain_copy
+test_teardown_cannot_remove_open_board_owner_after_export
+test_force_cannot_remove_open_board_owner_after_copy
 test_scout_board_copy_failure_refuses_cleanup
 test_scout_report_without_references_refuses_cleanup
 test_recorded_open_pr_is_not_landed_even_when_content_is_in_default
