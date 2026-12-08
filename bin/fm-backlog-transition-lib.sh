@@ -410,6 +410,13 @@ fm_tasks_axi() {
   fm_exec_timed "$bound" "$bound" tasks-axi "$@"
 }
 
+fm_backlog_row_timeout() {
+  local secs=${FM_BACKLOG_ROW_TIMEOUT_SECS:-10}
+  case "$secs" in ''|*[!0-9]*) secs=10 ;; esac
+  [ "$secs" -gt 0 ] 2>/dev/null || secs=10
+  printf '%s\n' "$secs"
+}
+
 # Print one row's `tasks-axi show` output (plus stderr) from the addressing
 # fm_backlog_tasks_axi_addressing resolved, with `--file` only for the markdown
 # backend. Addressing or backend-resolution errors return before tasks-axi runs;
@@ -433,22 +440,24 @@ fm_tasks_axi() {
 # process-wide because these scripts are short-lived and a backend that wedged
 # once will wedge again within the same run.
 fm_backlog_row_show() {  # <resolved-data-dir> <id> [flag...]
-  local data=$1 id=$2 out status addressing_status secs=${FM_BACKLOG_ROW_TIMEOUT_SECS:-10}
+  local data=$1 id=$2 out status addressing_status secs
   local config=${FM_CONFIG_OVERRIDE:-${FM_HOME:-$(dirname "$data")}/config} script_dir
   shift 2
-  # Enforce fm-timeout-lib.sh's bound contract arithmetically: the digits test
-  # alone accepts padded zero such as 00. Tolerate a value too large for the
-  # shell to compare at all.
-  case "$secs" in ''|*[!0-9]*) secs=10 ;; esac
-  [ "$secs" -gt 0 ] 2>/dev/null || secs=10
+  secs=$(fm_backlog_row_timeout)
   if [ "$(fm_backlog_backend_value "$config")" = backlog-md ]; then
     if [ "$FM_BACKLOG_ROW_SHOW_WEDGED" = 1 ]; then
       printf 'Backlog.md show %s skipped: the backlog backend already exceeded its %ss read bound\n' "$id" "$secs"
       return 124
     fi
     script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-    FM_DATA_OVERRIDE="$data" FM_CONFIG_OVERRIDE="$config" fm_run_timed "$secs" bash "$script_dir/fm-tasks-axi.sh" show "$id" "$@"
-    return $?
+    out=$(FM_DATA_OVERRIDE="$data" FM_CONFIG_OVERRIDE="$config" fm_run_timed "$secs" bash "$script_dir/fm-tasks-axi.sh" show "$id" "$@" 2>&1)
+    status=$?
+    if [ "$status" -eq 124 ]; then
+      printf 'Backlog.md show %s exceeded its %ss read bound\n' "$id" "$secs"
+    else
+      printf '%s\n' "$out"
+    fi
+    return "$status"
   fi
   fm_backlog_tasks_axi_addressing "$data"
   addressing_status=$?
