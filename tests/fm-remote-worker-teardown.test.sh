@@ -202,7 +202,7 @@ stale_bytes=$(wc -c < "$stale_block" | tr -d ' ')
 } > "$TMP_ROOT/stale.result"
 mkdir -p "$HOME_DIR/state/remote-feeds/lab"
 rm -f "$TMP_ROOT/stop-feed-loop"
-(
+feed_pump() {
   while [ ! -e "$TMP_ROOT/stop-feed-loop" ]; do
     {
       printf 'schema=fm-remote-feed-cursor.v1\n'
@@ -211,15 +211,15 @@ rm -f "$TMP_ROOT/stop-feed-loop"
     } > "$HOME_DIR/state/remote-feeds/lab/w1.cursor"
     FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-procevent-remote-feed.sh" ingest lab "$TMP_ROOT/stale.result" >/dev/null 2>&1 || true
   done
-) &
-feed_loop=$!
+}
+feed_pump &
 out=$(FM_TEST_HOP_MODE=ok FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-teardown.sh" w1 2>&1) || {
   : > "$TMP_ROOT/stop-feed-loop"
-  wait "$feed_loop"
+  wait
   fail "remote cleanup refused: $out"
 }
 : > "$TMP_ROOT/stop-feed-loop"
-wait "$feed_loop"
+wait
 [ ! -e "$HOME_DIR/state/w1.meta" ] || fail "a racing feed left the task record behind"
 [ ! -e "$HOME_DIR/state/w1.status" ] || fail "a feed break that landed mid-teardown recreated the retired status"
 FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-procevent-remote-feed.sh" retire-task lab w1 >/dev/null \
