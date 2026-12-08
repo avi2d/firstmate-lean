@@ -297,6 +297,38 @@ make_backlog_md_home() {
   printf '%s\n' backlog-md > "$1/config/backlog-backend"
 }
 
+test_finished_scan_does_not_reload_the_board_for_each_captain_call() {
+  local home="$TMP_ROOT/finished-scan" id out reads
+  make_backlog_md_home "$home"
+  for id in done held; do
+    mkdir -p "$home/data/$id"
+    printf 'report\n' > "$home/data/$id/report.md"
+    printf 'kind=scout\ndecisions_reviewed=1\ndecision_keys=call-%s\n' "$id" > "$home/state/$id.meta"
+  done
+  write_backlog_md_ticket "$home/data/backlog/tasks/task-call-done.md" call-done Done
+  printf '%s\n' '<!-- SECTION:DESCRIPTION:BEGIN -->' 'Resolution recorded by fm-captain-hold.' \
+    'Captain decision: proceed' 'Captain hold origin: done' '<!-- SECTION:DESCRIPTION:END -->' \
+    >> "$home/data/backlog/tasks/task-call-done.md"
+  printf '%s\n' '---' 'id: call-held' 'title: Open call' 'status: Waiting' \
+    'labels: ["waiting-on:captain"]' '---' > "$home/data/backlog/tasks/task-call-held.md"
+  cat > "$home/count.cjs" <<'JS'
+const fs = require('node:fs');
+const read = fs.readFileSync;
+fs.readFileSync = function(file, ...args) {
+  if (file === process.env.COUNT_TICKET) fs.appendFileSync(process.env.COUNT_LOG, 'read\n');
+  return read.call(this, file, ...args);
+};
+JS
+  : > "$home/reads"
+  out=$(FM_HOME="$home" NODE_OPTIONS="--require=\"$home/count.cjs\"" \
+    COUNT_TICKET="$home/data/backlog/tasks/task-call-done.md" COUNT_LOG="$home/reads" \
+    "$ROOT/bin/fm-finished-cleanup.sh" list) || fail "finished workspace scan failed"
+  assert_equals 'finished workspace open: done' "$out" "the scan must list only the answered call's scout"
+  reads=$(awk 'END {print NR}' "$home/reads")
+  assert_equals 1 "$reads" "one finished workspace scan should read the ticket once"
+  pass "finished workspace scan reads the board once across answered and open calls"
+}
+
 make_priority_board() {
   local bin=$1 home=$2
   make_backlog_md_home "$home"
@@ -705,6 +737,7 @@ test_numbered_ticket_does_not_ship_on_legacy_slug_or_number_only
 test_backlog_md_keeps_drafts_visible_without_making_them_dispatchable
 run_priority_board_twins
 test_backlog_md_lifecycle_preserves_a_running_slug_id
+test_finished_scan_does_not_reload_the_board_for_each_captain_call
 test_numbered_followup_replay_does_not_allocate_another_id_after_archiving backlog-md
 test_adapter_followups_over_157_tasks_do_not_read_each_task
 test_adapter_followup_marker_past_the_list_cut_is_not_refiled
