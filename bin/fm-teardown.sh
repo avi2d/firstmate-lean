@@ -854,6 +854,9 @@ remote_worker_teardown() {
   busy_gen=$(fm_meta_get "$META" busy_gen)
   retire_busy_state "$STATE" "$ID" "$busy_gen" || return 1
   [ ! -e "$CONFIG/fleet-ledger" ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG "$SCRIPT_DIR/fm-fleet-ledger.sh" cleaned_up "$ID" || true
+  # Stop the feed before retiring the log, so a later break cannot recreate it.
+  "$SCRIPT_DIR/fm-procevent-remote-feed.sh" retire-task "$route" "$ID" \
+    || echo "warning: $ID's status-feed cursor for $route was not retired; it is ignored once no record names the task" >&2
   teardown_retire_status "$STATE" "$ID" || return 1
   window=$(fm_meta_get "$META" window)
   fm_wake_queue_prune_task "$STATE" "$ID" "$window" 2>/dev/null || true
@@ -886,8 +889,6 @@ remote_worker_teardown() {
   rm -f "$STATE/.remote-agent-$ID" "$STATE/.remote-ring-$ID" "$STATE/.remote-ring-escalated-$ID" \
     "$STATE/.remote-ci-ring-$ID" "$STATE/.remote-ci-ring-escalated-$ID" \
     || return 1
-  "$SCRIPT_DIR/fm-procevent-remote-feed.sh" retire-task "$route" "$ID" \
-    || echo "warning: $ID's status-feed cursor for $route was not retired; it is ignored once no record names the task" >&2
   fm_lock_release "$META_LOCK"
   META_LOCK_HELD=0
   if [ "$remote_target" != pending ] && [ "$kind" != scout ] && [ "$mode" != local-only ]; then

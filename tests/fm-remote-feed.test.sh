@@ -195,6 +195,45 @@ test_vacated_task_leaves_no_record() {
   printf 'remote_route=%s\n' "$ROUTE" > "$PARENT/state/w1.meta"
   pass "a result for a vacated task writes no record"
 }
+test_retired_status_stays_retired() {
+  reset_w1
+  printf 'working [at=400]: baseline line\n' >> "$REMOTE/state/w1.status"
+  feed_empty_vector "$TMP_ROOT/retired-base.result"
+  remote_env "$ADAPTER" ingest "$ROUTE" "$TMP_ROOT/retired-base.result" >/dev/null \
+    || fail "baseline ingest failed"
+  s1=$(wc -c < "$REMOTE/state/w1.status" | tr -d ' ')
+  h1=$(sha256_file "$REMOTE/state/w1.status")
+  rm -f -- "$REMOTE/state/w1.status" "$PARENT/state/w1.status"
+  (printf 'w1 %s %s\n' "$s1" "$h1") | feed_result "$TMP_ROOT/retired-break.result"
+  assert_grep 'reason=missing' "$TMP_ROOT/retired-break.result" "a missing host log surfaces no break"
+  remote_env "$ADAPTER" ingest "$ROUTE" "$TMP_ROOT/retired-break.result" 11 > "$TMP_ROOT/retired.out" \
+    || fail "ingest of a post-retirement break failed"
+  assert_grep 'appended=0' "$TMP_ROOT/retired.out" "a post-retirement break appends a line"
+  assert_grep 'break=missing' "$TMP_ROOT/retired.out" "a post-retirement break hides its reason"
+  assert_absent "$PARENT/state/w1.status" "a post-retirement break recreated the retired log"
+  pass "a break for a retired status adopts the cursor and writes no line"
+}
+test_stale_block_after_feed_retirement_skips() {
+  reset_w1
+  printf 'working [at=500]: baseline line\n' >> "$REMOTE/state/w1.status"
+  feed_empty_vector "$TMP_ROOT/stale-base.result"
+  remote_env "$ADAPTER" ingest "$ROUTE" "$TMP_ROOT/stale-base.result" >/dev/null \
+    || fail "baseline ingest failed"
+  s1=$(wc -c < "$REMOTE/state/w1.status" | tr -d ' ')
+  h1=$(sha256_file "$REMOTE/state/w1.status")
+  rm -f -- "$REMOTE/state/w1.status"
+  (printf 'w1 %s %s\n' "$s1" "$h1") | feed_result "$TMP_ROOT/stale-break.result"
+  remote_env "$ADAPTER" retire-task "$ROUTE" w1 >/dev/null \
+    || fail "feed retirement failed"
+  rm -f -- "$PARENT/state/w1.status"
+  remote_env "$ADAPTER" ingest "$ROUTE" "$TMP_ROOT/stale-break.result" 12 > "$TMP_ROOT/stale.out" \
+    || fail "ingest of a stale post-retirement block failed"
+  assert_grep 'record=retired' "$TMP_ROOT/stale.out" "a stale post-retirement block reports its skip"
+  assert_absent "$PARENT/state/w1.status" "a stale post-retirement block recreated the status log"
+  assert_absent "$PARENT/state/remote-feeds/$ROUTE/w1.cursor" "a stale post-retirement block recreated the feed cursor"
+  assert_absent "$PARENT/state/.remote-feed-mirrored-w1" "a stale post-retirement block recreated the mirror identity"
+  pass "a stale block after feed retirement writes nothing"
+}
 test_documents_land_in_task_tree() {
   reset_w1
   rm -rf -- "$PARENT/data/w1" "$PARENT/data/other"
@@ -322,5 +361,7 @@ fm_test_run \
   test_review_question_pointer_stays_confined \
   test_oversize_review_question_is_refused \
   test_vacated_task_leaves_no_record \
+  test_retired_status_stays_retired \
+  test_stale_block_after_feed_retirement_skips \
   test_ensure_armed_is_idempotent \
   test_runner_applies_one_window
