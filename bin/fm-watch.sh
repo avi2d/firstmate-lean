@@ -2381,6 +2381,20 @@ task_captain_call_open() {  # <task>
   return 0
 }
 
+# A call that linked no worker key holds a decision only while it is the task's
+# one open decision: a second one may be an independent blocker the call never saw.
+captain_call_holds_decision() {  # <task> <key>
+  local open
+  if status_captain_wait_load "$STATE" "$1"; then
+    status_captain_wait_records_decision "$STATE" "$1" "$2" && return 0
+    [ "$FM_CAPTAIN_WAIT_KIND" = unmatched ] || return 1
+    open=$(status_own_open_decisions_incremental "$STATE/$1.status") || return 1
+    [ "$open" = "${open%%$'\n'*}" ] && [ "${open%%$'\t'*}" = "$2" ]
+    return
+  fi
+  task_captain_call_open "$1"
+}
+
 # Opt-in durable decision-age backstop. The shared fold owns all transitions;
 # its separate timed view preserves source [at=] values without changing drain
 # output. Scan only this home's logs, excluding its outbound parent channel.
@@ -2435,12 +2449,10 @@ EOF
       rows="$rows$task"$'\t'"$key"$'\t'"$opened"$'\t'"$last"$'\t'"$delay"$'\n'
       [ "$now" -ge "$opened" ] && [ "$((now - opened))" -ge "$threshold" ] || continue
       [ "$last" -eq 0 ] || [ "$((now - last))" -ge "$delay" ] || continue
-      if status_captain_wait_load "$STATE" "$task"; then
-        status_captain_wait_records_decision "$STATE" "$task" "$key" && continue
-      else
+      if ! status_captain_wait_load "$STATE" "$task"; then
         status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" && continue
-        task_captain_call_open "$task" && continue
       fi
+      captain_call_holds_decision "$task" "$key" && continue
       if [ -z "$due_opened" ] || [ "$opened" -lt "$due_opened" ]; then
         due_task=$task; due_key=$key; due_opened=$opened; due_delay=$delay
         if [ "$last" -ne 0 ]; then
@@ -2518,8 +2530,9 @@ captain_call_stale_bound() {  # <window-key> <task> [dialog]
   local key=$1 task=$2 dialog=${3:-}
   STALE_WAIT_DECLARATION=
   if status_captain_wait_load "$STATE" "$task"; then
-    [ -z "$dialog" ] && status_captain_wait_matches_latest "$STATE" "$task"
-    return $?
+    [ -z "$dialog" ] || return 1
+    status_captain_wait_matches_latest "$STATE" "$task" && return 0
+    [ "$FM_CAPTAIN_WAIT_KIND" = unmatched ] || return 1
   fi
   task_captain_call_open "$task" || return 1
   STALE_WAIT_DECLARATION=$(captain_call_declaration "$task" "$CAPTAIN_CALL_IDENTITY")
@@ -3701,6 +3714,10 @@ while :; do
     if [ -n "$stalled_items" ]; then
       while IFS= read -r stalled_item || [ -n "$stalled_item" ]; do
         [ -n "$stalled_item" ] || continue
+        IFS=$'\t' read -r stalled_type stalled_task stalled_key _ <<< "$stalled_item"
+        if [ "$stalled_type" = question ] && captain_call_holds_decision "$stalled_task" "$stalled_key"; then
+          continue
+        fi
         reason="check: stalled-qa: $(stalled_qa_item_reason "$stalled_item")" || continue
         fm_wake_append check stalled-qa "$reason" || exit 1
         stalled_qa_record_escalated "$STATE" "$stalled_item" || exit 1
