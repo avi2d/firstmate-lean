@@ -300,7 +300,7 @@ make_backlog_md_home() {
 test_finished_scan_does_not_reload_the_board_for_each_captain_call() {
   local home="$TMP_ROOT/finished-scan" id out reads
   make_backlog_md_home "$home"
-  for id in done held; do
+  for id in 'done' held; do
     mkdir -p "$home/data/$id"
     printf 'report\n' > "$home/data/$id/report.md"
     printf 'kind=scout\ndecisions_reviewed=1\ndecision_keys=call-%s\n' "$id" > "$home/state/$id.meta"

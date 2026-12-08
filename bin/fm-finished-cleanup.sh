@@ -19,39 +19,26 @@ ship_reported_done() {
   [ "$verb" = "done" ]
 }
 
-finished() {
-  local id=$1 meta="$STATE/$1.meta" kind rc
-  kind=$(awk -F= '$1 == "kind" { print substr($0,6); exit }' "$meta")
-  case "$kind" in
-    scout)
-      [ -f "$DATA/$id/report.md" ] || return 1
-      "$SCRIPT_DIR/fm-captain-hold.sh" settled "$id" >/dev/null 2>&1 || return 1
-      rc=0
-      "$SCRIPT_DIR/fm-captain-hold.sh" open "$id" >/dev/null 2>&1 || rc=$?
-      [ "$rc" -eq 1 ]
+ship_finished() {
+  local id=$1 meta="$STATE/$1.meta"
+  ship_reported_done "$id" || return 1
+  fm_pr_metadata_identity_parse "$meta" || return 1
+  case "$FM_PR_META_PROVIDER" in
+    github)
+      fm_pr_github_read_record "$FM_PR_META_HOST" "${FM_PR_META_PATH%%/*}" "${FM_PR_META_PATH#*/}" "$FM_PR_META_NUMBER" || return 1
       ;;
-    ship)
-      ship_reported_done "$id" || return 1
-      fm_pr_metadata_identity_parse "$meta" || return 1
-      case "$FM_PR_META_PROVIDER" in
-        github)
-          fm_pr_github_read_record "$FM_PR_META_HOST" "${FM_PR_META_PATH%%/*}" "${FM_PR_META_PATH#*/}" "$FM_PR_META_NUMBER" || return 1
-          ;;
-        gitlab)
-          fm_pr_gitlab_read_record "$FM_PR_META_HOST" "$FM_PR_META_PATH" "$FM_PR_META_NUMBER" || return 1
-          ;;
-        forgejo)
-          fm_pr_forgejo_read_record "$FM_PR_META_HOST" "$FM_PR_META_PATH" "$FM_PR_META_NUMBER" || return 1
-          ;;
-        gerrit)
-          fm_pr_gerrit_read_record "$FM_PR_META_HOST" "$FM_PR_META_NUMBER" || return 1
-          ;;
-        *) return 1 ;;
-      esac
-      [ "$FM_PR_RECORD_MERGED" = true ] && ship_reported_done "$id"
+    gitlab)
+      fm_pr_gitlab_read_record "$FM_PR_META_HOST" "$FM_PR_META_PATH" "$FM_PR_META_NUMBER" || return 1
+      ;;
+    forgejo)
+      fm_pr_forgejo_read_record "$FM_PR_META_HOST" "$FM_PR_META_PATH" "$FM_PR_META_NUMBER" || return 1
+      ;;
+    gerrit)
+      fm_pr_gerrit_read_record "$FM_PR_META_HOST" "$FM_PR_META_NUMBER" || return 1
       ;;
     *) return 1 ;;
   esac
+  [ "$FM_PR_RECORD_MERGED" = true ] && ship_reported_done "$id"
 }
 
 case "${1:-}" in list|sweep) action=$1 ;; *) printf 'usage: %s list|sweep\n' "$0" >&2; exit 2 ;; esac
@@ -59,12 +46,27 @@ if [ "$action" = sweep ]; then
   registration=$("$SCRIPT_DIR/fm-pr-check.sh" scan 2>&1) || registration="PR registration failed: $registration"
   [ -z "$registration" ] || printf '%s\n' "$registration"
 fi
+reported_scouts=()
 for meta in "$STATE"/*.meta; do
   [ -f "$meta" ] && [ ! -L "$meta" ] || continue
   id=${meta##*/}
   id=${id%.meta}
   fm_pr_task_id_valid "$id" || continue
-  finished "$id" || continue
+  case "$(awk -F= '$1 == "kind" { print substr($0,6); exit }' "$meta")" in
+    scout)
+      [ -f "$DATA/$id/report.md" ] || continue
+      if [ "$action" = list ]; then
+        reported_scouts+=("$id")
+        continue
+      fi
+      "$SCRIPT_DIR/fm-captain-hold.sh" settled "$id" >/dev/null 2>&1 || continue
+      rc=0
+      "$SCRIPT_DIR/fm-captain-hold.sh" open "$id" >/dev/null 2>&1 || rc=$?
+      [ "$rc" -eq 1 ] || continue
+      ;;
+    ship) ship_finished "$id" || continue ;;
+    *) continue ;;
+  esac
   if [ "$action" = list ]; then
     printf 'finished workspace open: %s\n' "$id"
     continue
@@ -79,3 +81,6 @@ for meta in "$STATE"/*.meta; do
     printf 'finished workspace cleanup result: %s (exit %s): %s\n' "$id" "$rc" "$(printf '%s' "$out" | tr '\n' ' ')"
   fi
 done
+if [ "${#reported_scouts[@]}" -gt 0 ]; then
+  "$SCRIPT_DIR/fm-captain-hold.sh" finished-scouts "${reported_scouts[@]}"
+fi

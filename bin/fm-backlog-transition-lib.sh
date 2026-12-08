@@ -497,7 +497,7 @@ fm_backlog_row_list() {  # <resolved-data-dir> [flag...]
   fi
 }
 
-fm_backlog_row_probe() {  # <data-dir> <id>
+fm_backlog_row_probe() {  # <data-dir> <id> [row-reader]
   local data authorized_data=$1 id=$2 out state held blocked hold_kind command_status source_status
   FM_BACKLOG_ROW_PRIORITY=
   FM_BACKLOG_ROW_BLOCKED_BY=
@@ -517,7 +517,7 @@ fm_backlog_row_probe() {  # <data-dir> <id>
     FM_BACKLOG_ROW_ERROR=$FM_BACKLOG_TRANSITION_ERROR
     return "$source_status"
   fi
-  out=$(fm_backlog_row_show "$data" "$id")
+  out=$("${3:-fm_backlog_row_show}" "$data" "$id")
   command_status=$?
   [ "$command_status" -ne 124 ] || FM_BACKLOG_ROW_SHOW_WEDGED=1
   if [ "$command_status" -ne 0 ]; then
