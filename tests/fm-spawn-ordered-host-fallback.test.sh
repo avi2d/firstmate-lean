@@ -8,7 +8,7 @@ set -u
 TMP_ROOT=$(fm_test_tmproot fm-spawn-ordered-host-fallback)
 HOME_DIR="$TMP_ROOT/home"
 mkdir -p "$HOME_DIR/data" "$HOME_DIR/state" "$HOME_DIR/config" "$HOME_DIR/projects"
-for proj in ordered unreach allfull solo narrow withlocal launchdefer; do
+for proj in ordered unreach allfull solo narrow withlocal launchdefer badroute; do
   mkdir -p "$HOME_DIR/projects/$proj"
   git -C "$HOME_DIR/projects/$proj" init -q
   git -C "$HOME_DIR/projects/$proj" config user.email "test@example.com"
@@ -23,6 +23,7 @@ cat > "$HOME_DIR/data/projects.md" <<'EOF'
 - narrow [direct-PR host=route-two] - an omitted route never takes the task (added 2026-01-01)
 - withlocal [direct-PR host=route-one,local] - the local machine is the last resort (added 2026-01-01)
 - launchdefer [direct-PR host=route-one,route-two] - a launch deferral falls through (added 2026-01-01)
+- badroute [direct-PR host=route-bad,route-two] - a non-transient refusal stops with its own error (added 2026-01-01)
 - justlocal [direct-PR host=local] - a bare local places nothing remotely (added 2026-01-01)
 - dup [direct-PR host=route-one,route-one] - a duplicate route (added 2026-01-01)
 - localfirst [direct-PR host=local,route-one] - local anywhere but last (added 2026-01-01)
@@ -32,6 +33,7 @@ cat > "$HOME_DIR/data/remote-homes.md" <<EOF
 - route-one - first execution home (host: host-one; root: $TMP_ROOT/code-one; home: $TMP_ROOT/exec-one; session: fm-lab-test; scope: workers; projects: ordered; added 2026-01-01)
 - route-two - second execution home (host: host-two; root: $TMP_ROOT/code-two; home: $TMP_ROOT/exec-two; session: fm-lab-test; scope: workers; projects: ordered; added 2026-01-01)
 - route-gone - unreachable execution home (host: host-gone; root: $TMP_ROOT/code-gone; home: $TMP_ROOT/exec-gone; session: fm-lab-test; scope: workers; projects: ordered; added 2026-01-01)
+- route-bad - refusing execution home (host: host-bad; root: $TMP_ROOT/code-bad; home: $TMP_ROOT/exec-bad; session: fm-lab-test; scope: workers; projects: ordered; added 2026-01-01)
 EOF
 
 run_placement() {
@@ -66,6 +68,11 @@ case "$*" in
   *' capabilities') printf 'fm-remote-worker-control.v2\n' ;;
   *' admit '*)
     printf 'admit route=%s\n' "$route" >> "${FM_HOME:?}/contact.log"
+    case "$route" in
+      route-bad)
+        printf '%s\n' '--claude-account main needs a login declared for it in config/claude-accounts' >&2
+        exit 1 ;;
+    esac
     case ",${FM_TEST_DEFER_ROUTES:-}," in
       *",$route,"*) printf 'defer: host already holds 6 worker(s) at its declared limit 6\n'; exit 75 ;;
     esac
@@ -148,5 +155,22 @@ out=$(FM_TEST_DEFER_ROUTES=route-one FM_MAC_LOAD_MOCK_5MIN=999 run_spawn local-l
 grep -F 'admit route=route-one' "$HOME_DIR/contact.log" >/dev/null || fail "the trailing local skipped its entry"
 printf '%s\n' "$out" | grep -F 'five-minute load average' >/dev/null || fail "the trailing local did not reach the local machine: $out"
 pass "a trailing local is the last resort after its entries defer"
+
+new_scout bad-first badroute
+: > "$HOME_DIR/contact.log"
+ORD_TMP="$TMP_ROOT/ordered-stderr-check"
+mkdir -p "$ORD_TMP"
+OLD_TMPDIR="${TMPDIR:-}"
+export TMPDIR="$ORD_TMP"
+rc=0
+out=$(run_spawn bad-first badroute) || rc=$?
+if [ -z "$OLD_TMPDIR" ]; then unset TMPDIR; else export TMPDIR="$OLD_TMPDIR"; fi
+[ "$rc" -ne 0 ] || fail "a non-transient first-entry refusal exited zero: $out"
+assert_contains "$out" "--claude-account main needs a login declared for it in config/claude-accounts" "a non-transient refusal hid the route's own error"
+grep -F 'route=route-two' "$HOME_DIR/contact.log" >/dev/null && fail "a non-transient refusal fell through to the second entry"
+leftover=$(find "$ORD_TMP" -maxdepth 1 -name 'fm-spawn-ordered-stderr.*' -print)
+[ -z "$leftover" ] || fail "a non-transient refusal left its capture behind: $leftover"
+[ ! -e "$HOME_DIR/state/bad-first.meta" ] && [ ! -L "$HOME_DIR/state/bad-first.meta" ] || fail "a non-transient refusal published a task record"
+pass "ordered_nontransient_not_silent_exit_1: a non-transient refusal prints its captured error, exits non-zero, and leaves no capture file"
 
 echo "# fm-spawn-ordered-host-fallback.test.sh: all assertions passed"
