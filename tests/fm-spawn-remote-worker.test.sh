@@ -116,7 +116,8 @@ rc=0
 out=$(FM_TEST_LAUNCH_DEFER=1 FM_TEST_NO_RECEIPT=1 remote_spawn remote-unconfirmed-defer --claude-account main) || rc=$?
 [ "$rc" -ne 75 ] && [ "$rc" -ne 0 ] || fail "unconfirmed defer allowed a local fallback: $out"
 assert_grep 'remote_target=pending' "$HOME_DIR/state/remote-unconfirmed-defer.meta" "unconfirmed defer removed the pending record"
-pass "unconfirmed remote defer preserves the pending record instead of starting another worker"
+assert_no_grep 'worktree=/remote/home' "$HOME_DIR/state/remote-unconfirmed-defer.meta" "unconfirmed launch falsely records the execution home as its worktree"
+pass "unconfirmed remote defer preserves the pending record without naming the execution home as its worktree"
 
 new_remote_scout remote-error
 rc=0
