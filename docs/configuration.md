@@ -2613,6 +2613,11 @@ A board a sandboxed worker declared with `needs-decision [key=board-handoff]` bu
 Run the handoff on the supervising machine, not through `fm-on.sh`.
 For a remote task, it copies the named HTML page from the task's data directory before opening it locally.
 If the route prohibits HTML reads, supply a local copy and pass `--local-copy`.
+Before the handoff opens the page, it runs `bin/board-sections/check-sections.py` on the page it will show.
+A page that breaks the section set in `bin/board-sections/presets.json` is refused before it opens.
+The refusal and the check output go back to the worker's steering inbox, never to the captain.
+For a remote task the handoff fetches the page's local sibling files next to the copy first, so the check sees what the captain would see.
+Briefs for work that produces a page carry that page type's section list from `bin/fm-board-section-template.sh`, set with `bin/fm-brief.sh --report-type <type>`.
 After opening the artifact as required above, the worker arms it with `bin/fm-procevent-lavish.sh arm <artifact.html> --for <task-id>` and never runs `lavish-axi poll` itself.
 
 `arm` prints `armed` only after the process-event owner confirms this registration generation's listener is running, and otherwise returns nonzero without that line.

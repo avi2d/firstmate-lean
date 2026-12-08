@@ -22,6 +22,19 @@ usage() {
   exit 2
 }
 
+fm_lavish_board_mkdir() {
+  local base=$1 rest=$2 part dir
+  dir=$base
+  while [ -n "$rest" ]; do
+    part=${rest%%/*}
+    if [ "$part" = "$rest" ]; then rest=; else rest=${rest#*/}; fi
+    case "$part" in ''|.|..) fail "unsafe board reference: $2" ;; esac
+    dir="$dir/$part"
+    [ ! -L "$dir" ] || fail "unsafe board directory: $dir"
+    [ -d "$dir" ] || mkdir -m 700 "$dir" || fail "cannot create board directory: $dir"
+  done
+}
+
 BOARD=
 LOCAL_COPY=0
 TASK=
@@ -87,7 +100,8 @@ if [ "$(fm_meta_get "$META" window)" = "remote:$TASK" ] && [ "$LOCAL_COPY" -eq 0
   [ ! -L "$BOARD" ] || fail "unsafe local board path: $BOARD"
   [ ! -e "$BOARD" ] || [ -f "$BOARD" ] || fail "unsafe local board path: $BOARD"
   TMP=$(mktemp "$DEST/.board.XXXXXX") || fail "cannot stage the board"
-  trap 'rm -f -- "$TMP"' EXIT
+  REFS_TMP=$(mktemp "$DEST/.refs.XXXXXX") || fail "cannot stage the board reference list"
+  trap 'rm -f -- "$TMP" "$REFS_TMP"' EXIT
   "$SCRIPT_DIR/fm-on.sh" "$ROUTE" fm-remote-file.sh get "$REL/$PAGE" 1048576 > "$TMP" || {
     printf 'Could not read %s on route %s. Restricted routes do not permit HTML reads.\n' "$REL/$PAGE" "$ROUTE" >&2
     printf 'Supply a local copy at %s, then run: fm-lavish-board-handoff.sh --local-copy %q --for %q\n' "$BOARD" "$BOARD" "$TASK" >&2
@@ -95,6 +109,46 @@ if [ "$(fm_meta_get "$META" window)" = "remote:$TASK" ] && [ "$LOCAL_COPY" -eq 0
   }
   grep -q 'queuePrompt' "$TMP" || fail "remote board carries no queuePrompt: $REL/$PAGE"
   mv -f -- "$TMP" "$BOARD" || fail "cannot install the local board copy"
+  python3 - "$BOARD" "$REFS_TMP" <<'PY' || fail "cannot list the board references: $REL/$PAGE"
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlsplit
+import sys
+
+seen = []
+
+
+class Refs(HTMLParser):
+    def handle_starttag(self, tag, attrs):
+        for name, value in attrs:
+            if name in ("src", "href") and value:
+                parts = urlsplit(value)
+                if parts.scheme or parts.netloc or not parts.path:
+                    continue
+                if parts.path not in seen:
+                    seen.append(parts.path)
+
+
+Refs().feed(Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace"))
+Path(sys.argv[2]).write_text("".join(line + "\n" for line in seen))
+PY
+  ref_count=0
+  while IFS= read -r ref || [ -n "$ref" ]; do
+    [ -n "$ref" ] || continue
+    case "$ref" in
+      ../*|*/../*|*/..|..|/*|*/|*\\*|*[[:cntrl:]]*|*%2e*|*%2E*|*%2f*|*%2F*) fail "remote board references an unsafe path: $ref" ;;
+    esac
+    ref=${ref#./}
+    [ -n "$ref" ] && [ "$ref" != "$PAGE" ] || continue
+    ref_count=$((ref_count + 1))
+    [ "$ref_count" -le 64 ] || fail "remote board references more than 64 local files"
+    target="$DEST/$ref"
+    case "$target" in "$DEST/"*) ;; *) fail "remote board escapes its directory: $ref" ;; esac
+    [ "${ref%/*}" = "$ref" ] || fm_lavish_board_mkdir "$DEST" "${ref%/*}"
+    "$SCRIPT_DIR/fm-on.sh" "$ROUTE" fm-remote-file.sh get "$REL/$ref" 1048576 > "$TMP" || fail "cannot fetch the board reference $REL/$ref on route $ROUTE"
+    [ ! -L "$target" ] || fail "unsafe local board path: $target"
+    mv -f -- "$TMP" "$target" || fail "cannot install the board reference: $target"
+  done < "$REFS_TMP"
   trap - EXIT
 fi
 [ -f "$BOARD" ] || fail "board page is not a file: $BOARD"
@@ -102,6 +156,19 @@ fi
 # A page without queuePrompt can never deliver an answer.
 grep -q 'queuePrompt' "$BOARD" \
   || fail "board page carries no queuePrompt: $BOARD"
+
+SECTION_CHECK="$SCRIPT_DIR/board-sections/check-sections.py"
+[ -f "$SECTION_CHECK" ] || fail "board section gate is missing: $SECTION_CHECK"
+command -v python3 >/dev/null 2>&1 || fail "board section gate needs python3, which is not installed"
+SECTION_OUT=
+if ! SECTION_OUT=$(python3 "$SECTION_CHECK" "$BOARD" 2>&1); then
+  SECTION_FIRST=$(printf '%s\n' "$SECTION_OUT" | head -n 1 | head -c 2000)
+  REFUSAL="board refused for $TASK: the page breaks the mandatory section set: $SECTION_FIRST. Fix the page and declare needs-decision [key=board-handoff] again with the corrected page."
+  "$SCRIPT_DIR/fm-send.sh" "$TASK" --resolve-key board-handoff "$REFUSAL" >/dev/null 2>&1 \
+    || "$SCRIPT_DIR/fm-send.sh" "$TASK" "$REFUSAL" >/dev/null 2>&1 \
+    || printf 'fm-lavish-board-handoff: worker inbox unreachable for %s\n' "$TASK" >&2
+  fail "$REFUSAL"
+fi
 
 command -v lavish-axi >/dev/null 2>&1 \
   || fail "lavish-axi is not installed"

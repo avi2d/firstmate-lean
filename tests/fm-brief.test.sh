@@ -1976,4 +1976,50 @@ test_branch_prefix_command_is_shell_safe
 test_crewmate_scaffolds_forbid_pool_administration
 test_ship_and_scout_name_the_per_task_scratch_root
 
+test_scout_report_type_carries_preset_template() {
+  local home brief brief_text template
+  home="$TMP_ROOT/report-type-scout"
+  mkdir -p "$home/data"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-report-scout some-proj --scout --report-type plan >/dev/null 2>&1 || fail "a scout --report-type plan scaffold was refused"
+  brief="$home/data/brief-report-scout/brief.md"
+  [ -f "$brief" ] || fail "a scout --report-type plan scaffold left no brief behind"
+  brief_text=$(cat "$brief")
+  template=$("$ROOT/bin/fm-board-section-template.sh" plan) || fail "the template helper refused the plan type"
+  assert_contains "$brief_text" "$template" "the scout brief did not carry the preset template block"
+  pass "fm-brief.sh: a scout --report-type carries the preset template"
+}
+
+test_ship_report_type_carries_preset_template() {
+  local home brief brief_text template
+  home="$TMP_ROOT/report-type-ship"
+  mkdir -p "$home/data"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-report-ship some-proj --mode direct-PR --report-type research >/dev/null 2>&1 || fail "a ship --report-type research scaffold was refused"
+  brief="$home/data/brief-report-ship/brief.md"
+  [ -f "$brief" ] || fail "a ship --report-type research scaffold left no brief behind"
+  brief_text=$(cat "$brief")
+  template=$("$ROOT/bin/fm-board-section-template.sh" research) || fail "the template helper refused the research type"
+  assert_contains "$brief_text" "$template" "the ship brief did not carry the preset template block"
+  pass "fm-brief.sh: a ship --report-type carries the preset template"
+}
+
+test_report_type_unknown_is_refused_before_writing() {
+  local home out rc=0
+  home="$TMP_ROOT/report-type-bogus"
+  mkdir -p "$home/data"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-report-bogus some-proj --scout --report-type bogus 2>&1) || rc=$?
+  expect_code 1 "$rc" "a scout --report-type bogus scaffold must be refused"
+  assert_contains "$out" "unknown report type" "the refusal did not name the bad type"
+  [ ! -e "$home/data/brief-report-bogus/brief.md" ] || fail "a refused --report-type scaffold left a brief behind"
+  rc=0
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-report-bogus-ship some-proj --mode direct-PR --report-type bogus 2>&1) || rc=$?
+  expect_code 1 "$rc" "a ship --report-type bogus scaffold must be refused"
+  [ ! -e "$home/data/brief-report-bogus-ship/brief.md" ] || fail "a refused ship --report-type scaffold left a brief behind"
+  pass "fm-brief.sh: an unknown --report-type is refused before writing"
+}
+
+test_scout_report_type_carries_preset_template
+test_ship_report_type_carries_preset_template
+test_report_type_unknown_is_refused_before_writing
+
+
 
