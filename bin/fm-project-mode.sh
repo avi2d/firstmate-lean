@@ -264,12 +264,38 @@ if [ "$BRANCH_PREFIX_QUERY" -eq 1 ]; then
   exit 0
 fi
 if [ "$PLACEMENT_QUERY" -eq 1 ]; then
+  # An ordered fallback list: comma-separated route ids, no spaces, tried in
+  # order. A trailing `local` names the local machine as the last resort; a
+  # bare `local` is no remote placement at all. A route left out of the list
+  # is not eligible for the project. Duplicates and a non-final `local` are
+  # malformed, exactly like a hostile token.
   case "$hostval" in
-    '' ) ;;
-    -*|*[!A-Za-z0-9._-]* )
-      echo "error: malformed host= placement \"$hostval\" for $NAME in $REG" >&2
-      exit 3 ;;
+    ''|local) echo ""; exit 0 ;;
   esac
+  ordered_rest=$hostval
+  ordered_seen="|"
+  while :; do
+    case "$ordered_rest" in
+      *,*) ordered_item=${ordered_rest%%,*}; ordered_rest=${ordered_rest#*,} ;;
+      *) ordered_item=$ordered_rest; ordered_rest=; ordered_last=1 ;;
+    esac
+    case "$ordered_item" in
+      ''|-*|*[!A-Za-z0-9._-]*)
+        echo "error: malformed host= placement \"$hostval\" for $NAME in $REG" >&2
+        exit 3 ;;
+    esac
+    case "$ordered_seen" in
+      *"|$ordered_item|"*)
+        echo "error: malformed host= placement \"$hostval\" for $NAME in $REG: duplicate route \"$ordered_item\"" >&2
+        exit 3 ;;
+    esac
+    ordered_seen="$ordered_seen$ordered_item|"
+    if [ "$ordered_item" = local ] && [ -n "$ordered_rest" ]; then
+      echo "error: malformed host= placement \"$hostval\" for $NAME in $REG: local names the local machine and must be the last entry" >&2
+      exit 3
+    fi
+    [ "${ordered_last:-0}" -eq 1 ] && break
+  done
   echo "$hostval"
   exit 0
 fi
