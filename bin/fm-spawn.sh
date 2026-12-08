@@ -1410,11 +1410,80 @@ if [ "$RELAUNCH" -eq 0 ] && [ "$LOCAL_OVERRIDE" -eq 0 ] && [ "${#POS[@]}" -ge 2 
   remote_project=$SPAWN_PROJECT_NAME
   remote_placement=$("$SCRIPT_DIR/fm-project-mode.sh" --placement "$remote_project") || exit 1
   if [ -n "$remote_placement" ]; then
-    remote_host=$(fm_remote_registry_field "$DATA/remote-homes.md" "$remote_placement" host 2>/dev/null || true)
-    [ -n "$remote_host" ] || { echo "error: no execution-home route for $remote_placement" >&2; exit 1; }
-    remote_rc=0
-    spawn_remote_worker "$remote_placement" "$remote_project" "$remote_host" || remote_rc=$?
-    exit "$remote_rc"
+    case "$remote_placement" in
+      *,*)
+        # Ordered fallback: try each entry in order. A remote entry falls
+        # through to the next only when the attempt left nothing published
+        # (no task record) and the refusal is a deferral (75) or an unknown
+        # transport outcome (124/255). A trailing `local` drops through to
+        # the local flow below. Any other refusal stops with that code.
+        ordered_rest=$remote_placement
+        ordered_rc=0
+        ordered_tried=
+        ordered_local=0
+        ordered_err=$(mktemp "${TMPDIR:-/tmp}/fm-spawn-ordered-stderr.XXXXXX") || exit 1
+        while [ -n "$ordered_rest" ]; do
+          case "$ordered_rest" in
+            *,*) ordered_candidate=${ordered_rest%%,*}; ordered_rest=${ordered_rest#*,} ;;
+            *) ordered_candidate=$ordered_rest; ordered_rest= ;;
+          esac
+          if [ "$ordered_candidate" = local ]; then
+            if [ -n "$ordered_rest" ]; then
+              echo "error: malformed host= placement \"$remote_placement\" for $remote_project: local names the local machine and must be the last entry" >&2
+              rm -f "$ordered_err"
+              exit 1
+            fi
+            ordered_local=1
+            break
+          fi
+          ordered_host=$(fm_remote_registry_field "$DATA/remote-homes.md" "$ordered_candidate" host 2>/dev/null || true)
+          if [ -z "$ordered_host" ]; then
+            echo "error: no execution-home route for $ordered_candidate (from host=$remote_placement for $remote_project)" >&2
+            rm -f "$ordered_err"
+            exit 1
+          fi
+          ordered_rc=0
+          : >"$ordered_err"
+          spawn_remote_worker "$ordered_candidate" "$remote_project" "$ordered_host" 2>"$ordered_err" || ordered_rc=$?
+          if [ "$ordered_rc" -eq 0 ]; then
+            rm -f "$ordered_err"
+            exit 0
+          fi
+          case "$ordered_rc" in 75|124|255) ;; *) exit "$ordered_rc" ;; esac
+          if [ -e "$STATE/$ID.meta" ] || [ -L "$STATE/$ID.meta" ]; then
+            exit "$ordered_rc"
+          fi
+          if [ "$SPAWN_TASK_LOCK_HELD" = 1 ]; then
+            SPAWN_TASK_LOCK_HELD=0
+            fm_lock_release "$SPAWN_TASK_LOCK" || true
+          fi
+          if [ "$SPAWN_META_LOCK_HELD" = 1 ]; then
+            SPAWN_META_LOCK_HELD=0
+            fm_lock_release "$SPAWN_META_LOCK" || true
+          fi
+          ordered_tried="${ordered_tried:+$ordered_tried,}$ordered_candidate"
+        done
+        if [ "$ordered_local" -eq 1 ]; then
+          rm -f "$ordered_err"
+          : # Trailing `local`: continue with the local flow below.
+        else
+          cat "$ordered_err" >&2
+          rm -f "$ordered_err"
+          case "$ordered_rc" in
+            75) echo "error: every route in host=$remote_placement for $remote_project deferred (tried $ordered_tried); task $ID was not launched and its backlog item stays queued - dispatch it again once a host has room" >&2 ;;
+            *) echo "error: every route in host=$remote_placement for $remote_project was unreachable (tried $ordered_tried); task $ID was not launched - rerun the same command to reconcile" >&2 ;;
+          esac
+          exit "$ordered_rc"
+        fi
+        ;;
+      *)
+        remote_host=$(fm_remote_registry_field "$DATA/remote-homes.md" "$remote_placement" host 2>/dev/null || true)
+        [ -n "$remote_host" ] || { echo "error: no execution-home route for $remote_placement" >&2; exit 1; }
+        remote_rc=0
+        spawn_remote_worker "$remote_placement" "$remote_project" "$remote_host" || remote_rc=$?
+        exit "$remote_rc"
+        ;;
+    esac
   fi
 fi
 if [ "$RELAUNCH" -eq 0 ]; then

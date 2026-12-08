@@ -502,8 +502,8 @@ seed_first_seen() {  # <state> <task> <age>
   wait_first_seen "$1" "$2" "$(status_declared_wait_line "$1/$2.status")" "$(( $(date +%s) - $3 ))" >/dev/null
 }
 
-bounded_wait_watch_case() {  # <name> <axi-status-toon> -> case dir, after the watcher ran
-  local dir state out pid wt
+bounded_wait_watch_case() {  # <name> <axi-status-toon> [status-line] -> case dir, after the watcher nudged once with no supervisor wake
+  local dir state out pid wt i
   dir=$(make_case "$1"); state="$dir/state"; wt="$dir/wt"
   mkdir -p "$dir/config" "$wt"
   : > "$dir/config/wait-no-turns"
@@ -528,7 +528,11 @@ SCRIPT
 cat '$dir/axi-status.toon'
 SCRIPT
   chmod +x "$dir/fakebin/herdr" "$dir/fakebin/no-mistakes"
-  printf 'paused [at=1793000000]: no-mistakes drive waits for its next gate or CI verdict | owner=no-mistakes | recheck=2099-01-02T00:00Z\n' > "$state/t.status"
+  if [ -n "${3:-}" ]; then
+    printf '%s\n' "$3" > "$state/t.status"
+  else
+    printf 'paused [at=1793000000]: no-mistakes drive waits for its next gate or CI verdict | owner=no-mistakes | recheck=2099-01-02T00:00Z\n' > "$state/t.status"
+  fi
   prime_status_seen "$state" "$state/t.status" || fail "priming status failed"
   seed_first_seen "$state" t 1300
   rm -f "$state/.last-check"
@@ -537,8 +541,34 @@ SCRIPT
     FM_SEND_LOG="$dir/send.log" FM_SEND_SETTLE=0 FM_POLL=1 FM_SIGNAL_GRACE=1 \
     FM_CHECK_INTERVAL=1 FM_HEARTBEAT=999999 "$WATCH" > "$out" 2>&1 &
   pid=$!
-  wait_for_exit "$pid" 100 || { kill "$pid" 2>/dev/null || true; fail "watcher did not finish: $(cat "$out")"; }
+  i=0
+  while [ "$i" -lt 100 ] && [ ! -f "$state/t.inbox/001.msg" ]; do sleep 0.1; i=$((i + 1)); done
+  [ -f "$state/t.inbox/001.msg" ] || { kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fail "the worker got no nudge: $(ls -a "$state" 2>/dev/null; cat "$out")"; }
+  sleep 2
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -TERM "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  else
+    wait "$pid" 2>/dev/null || true
+    fail "the watcher woke the supervisor on the first overdue sight instead of nudging only: $(cat "$out")"
+  fi
   printf '%s\n' "$dir"
+}
+
+bounded_wait_escalate() {  # <case dir> -> run the watcher again after the second window, expecting a supervisor wake
+  local dir=$1 state="$1/state" out="$1/watch-escalate.out" pid sig nudge f
+  nudge=
+  for f in "$state"/.wait-nudge-t--*; do [ -e "$f" ] || continue; nudge=$f; break; done
+  [ -n "$nudge" ] || fail "no nudge marker to age: $(ls -a "$state")"
+  sig=$(cut -d: -f1 < "$nudge") || fail "could not read the nudge marker"
+  printf '%s:1' "$sig" > "$nudge" || fail "could not age the nudge marker"
+  rm -f "$state/.last-check" "$state/.watcher-down"
+  PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$state" FM_CONFIG_OVERRIDE="$dir/config" \
+    FM_SEND_LOG="$dir/send.log" FM_SEND_SETTLE=0 FM_POLL=1 FM_SIGNAL_GRACE=1 \
+    FM_CHECK_INTERVAL=1 FM_HEARTBEAT=999999 "$WATCH" > "$out" 2>&1 &
+  pid=$!
+  wait_for_exit "$pid" 100 || { kill "$pid" 2>/dev/null || true; fail "the watcher did not escalate after the second window: $(cat "$out")"; }
+  printf '%s\n' "$out"
 }
 
 bounded_wait_inbox_body() {  # <case dir>
@@ -547,16 +577,20 @@ bounded_wait_inbox_body() {  # <case dir>
 }
 
 test_watcher_does_not_leave_a_runless_no_mistakes_wait_silent() {
-  local dir body
+  local dir body out
   dir=$(bounded_wait_watch_case wait-bound-no-run "$(printf 'current_branch: fm/stall\nruns_on_current_branch: 0\n')")
-  assert_contains "$(cat "$dir/watch.out")" "check: wait-declaration: wait overdue: t paused waiting on no-mistakes, still standing" \
-    "the watcher did not raise the bounded wait: $(cat "$dir/watch.out")"
-  assert_contains "$(cat "$dir/watch.out")" "; no no-mistakes run exists for branch fm/stall" \
-    "the supervisor wake did not say the branch has no run: $(cat "$dir/watch.out")"
+  assert_no_grep 'check: wait-declaration:' "$dir/watch.out" "the first overdue sight woke the supervisor instead of nudging only"
   body=$(bounded_wait_inbox_body "$dir")
+  assert_contains "$body" "recheck 2099-01-02T00:00Z" "the nudge did not name the overdue recheck"
+  assert_contains "$body" "run no-mistakes axi status and act" "the nudge did not tell the worker to run no-mistakes axi status and act"
   assert_contains "$body" "no no-mistakes run exists for branch fm/stall" "the worker steer did not say the branch has no run"
   assert_contains "$(cat "$dir/send.log")" "Firstmate instruction waiting" "the worker doorbell was not rung"
-  pass "a wait on no-mistakes with no run for the branch reaches firstmate and the worker at the bound"
+  [ ! -e "$dir/state/t.inbox/002.msg" ] || fail "the first overdue sight sent more than one nudge"
+  out=$(bounded_wait_escalate "$dir")
+  assert_contains "$(cat "$out")" "check: wait-declaration: wait overdue: t paused waiting on no-mistakes, still standing" "the unchanged wait did not escalate after the second window: $(cat "$out")"
+  assert_contains "$(cat "$out")" "; no no-mistakes run exists for branch fm/stall" "the escalation did not say the branch has no run: $(cat "$out")"
+  [ ! -e "$dir/state/t.inbox/002.msg" ] || fail "the escalation sent a second nudge"
+  pass "a wait on no-mistakes with no run for the branch nudges once, then reaches firstmate after the second window"
 }
 
 test_watcher_does_not_leave_a_wait_on_a_parked_gate_silent() {
@@ -575,11 +609,32 @@ gate: review
 EOF
 )
   dir=$(bounded_wait_watch_case wait-bound-parked "$toon")
-  assert_contains "$(cat "$dir/watch.out")" "; no-mistakes run 01REVIEWPARKED01 for branch fm/stall is parked at review waiting on the agent" \
-    "the supervisor wake did not name the parked gate: $(cat "$dir/watch.out")"
+  local out
+  assert_no_grep 'check: wait-declaration:' "$dir/watch.out" "the first overdue sight woke the supervisor instead of nudging only"
   body=$(bounded_wait_inbox_body "$dir")
+  assert_contains "$body" "recheck 2099-01-02T00:00Z" "the nudge did not name the overdue recheck"
+  assert_contains "$body" "run no-mistakes axi status and act" "the nudge did not tell the worker to run no-mistakes axi status and act"
   assert_contains "$body" "parked at review waiting on the agent" "the worker steer did not name the parked gate"
-  pass "a wait on no-mistakes whose run is parked at a gate reaches firstmate and the worker at the bound"
+  [ ! -e "$dir/state/t.inbox/002.msg" ] || fail "the first overdue sight sent more than one nudge"
+  out=$(bounded_wait_escalate "$dir")
+  assert_contains "$(cat "$out")" "; no-mistakes run 01REVIEWPARKED01 for branch fm/stall is parked at review waiting on the agent" "the escalation did not name the parked gate: $(cat "$out")"
+  [ ! -e "$dir/state/t.inbox/002.msg" ] || fail "the escalation sent a second nudge"
+  pass "a wait on no-mistakes whose run is parked at a gate nudges once, then reaches firstmate after the second window"
+}
+
+test_agent_overdue_nudges_once_before_escalating() {
+  local dir body out past
+  past='paused [at=1793000000]: no-mistakes drive waits for its next gate | owner=no-mistakes | recheck=2000-01-01T00:00Z'
+  dir=$(bounded_wait_watch_case wait-declared-past "$(printf 'current_branch: fm/stall\nruns_on_current_branch: 0\n')" "$past")
+  assert_no_grep 'check: wait-declaration:' "$dir/watch.out" "a declared-past recheck woke the supervisor instead of nudging only"
+  body=$(bounded_wait_inbox_body "$dir")
+  assert_contains "$body" "recheck 2000-01-01T00:00Z" "the nudge did not name the overdue recheck"
+  assert_contains "$body" "run no-mistakes axi status and act" "the nudge did not tell the worker to run no-mistakes axi status and act"
+  [ ! -e "$dir/state/t.inbox/002.msg" ] || fail "a declared-past recheck sent more than one nudge"
+  out=$(bounded_wait_escalate "$dir")
+  assert_contains "$(cat "$out")" "check: wait-declaration: wait overdue: t paused waiting on no-mistakes, recheck 2000-01-01T00:00Z passed" "the unchanged wait did not escalate after the second window: $(cat "$out")"
+  [ ! -e "$dir/state/t.inbox/002.msg" ] || fail "the escalation sent a second nudge"
+  pass "a worker whose declared recheck passed gets exactly one nudge and no supervisor wake until the second window"
 }
 
 test_watcher_does_not_raise_a_held_choice_before_an_independent_blocker() {
@@ -630,3 +685,4 @@ test_ci_wait_naming_its_run_keeps_its_declared_recheck
 test_redeclared_agent_wait_does_not_inherit_old_first_sight
 test_watcher_does_not_leave_a_runless_no_mistakes_wait_silent
 test_watcher_does_not_leave_a_wait_on_a_parked_gate_silent
+test_agent_overdue_nudges_once_before_escalating

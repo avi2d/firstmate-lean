@@ -111,6 +111,11 @@ If the doorbell is deferred or fails, the watcher retries it and names the task 
 Update both homes to use this notification.
 
 A project with `host=<route>` starts on that execution home, even when a local clone exists.
+A project with `host=<first>,<second>,local` tries `first`, then `second`, then the local machine.
+`fm-spawn.sh` records the entry that takes the task.
+When an entry defers the launch or the transport to it fails, `fm-spawn.sh` passes the task to the next entry.
+A refusal that publishes a task record stops the spawn with that refusal.
+Omit a route from the list to keep the project off that route.
 Pass `--local` to `fm-spawn.sh` to start a fresh worker on the local machine instead.
 A project without `host=` starts locally.
 
@@ -120,6 +125,8 @@ It carries over the captain's intent and Firstmate spec as written, so paths in 
 A host at capacity answers a launch with exit 75.
 The item then stays queued and is dispatched again at the next queue review.
 A route error does not start a local worker.
+An ordered list falls through to its next entry instead.
+Only a trailing `local` entry starts a local worker.
 
 ## Cleanup
 
