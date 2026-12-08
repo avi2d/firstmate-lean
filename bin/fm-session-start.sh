@@ -217,6 +217,9 @@ case "$QUEUED_LIMIT" in ''|*[!0-9]*|0) QUEUED_LIMIT=10 ;; esac
 ENDPOINT_TIMEOUT=${FM_SESSION_START_ENDPOINT_TIMEOUT:-10}
 case "$ENDPOINT_TIMEOUT" in ''|*[!0-9]*) ENDPOINT_TIMEOUT=10 ;; esac
 [ "$ENDPOINT_TIMEOUT" -gt 0 ] 2>/dev/null || ENDPOINT_TIMEOUT=10
+REMOTE_TIMEOUT=${FM_SESSION_START_REMOTE_TIMEOUT:-20}
+case "$REMOTE_TIMEOUT" in ''|*[!0-9]*) REMOTE_TIMEOUT=20 ;; esac
+[ "$REMOTE_TIMEOUT" -gt 0 ] 2>/dev/null || REMOTE_TIMEOUT=20
 BACKLOG_FIELDS=blocked_by,hold_kind,hold_reason
 
 RULE='================================================================================'
@@ -886,15 +889,31 @@ blocked rows. Work under way skips the endpoint check.
 EOF
 fi
 
+# Every remote read in a session start shares one deadline: one route's reads
+# queue behind one another in its execution home's job lane, so per-read bounds
+# would add up across the rows.
+remote_unanswered() {
+  printf 'the remote probe did not answer within %ss; the digest continued past it' "$REMOTE_TIMEOUT"
+}
+remote_read() {  # <route> <fm-command> [args...]: fm-on.sh bounded by what is left of the shared deadline
+  local left=$((REMOTE_DEADLINE - SECONDS))
+  [ "$left" -gt 0 ] || return 124
+  fm_run_timed "$left" "$SCRIPT_DIR/fm-on.sh" "$@"
+}
+
 fm_session_start_remote_endpoint() {
-  local meta=$1 id=$2 window=$3 route state target gen remote_info remote_target remote_session remote_worktree remote_project remote_kind remote_harness expected_session lock tmp line
+  local meta=$1 id=$2 window=$3 route state target gen remote_info remote_target remote_session remote_worktree remote_project remote_kind remote_harness expected_session lock tmp line read_rc=0
   route=$(fm_meta_get "$meta" remote_route)
   target=$(fm_meta_get "$meta" remote_target)
   gen=$(fm_meta_get "$meta" spawn_gen)
   endpoint="endpoint: launch unconfirmed (route=$route window=$window)"
   [ "$READ_ONLY" -eq 0 ] && [ -n "$route" ] || return 0
-  state=$(fm_run_timed 15 "$SCRIPT_DIR/fm-on.sh" "$route" fm-remote-worker-control.sh state "$id" 2>/dev/null) || return 0
+  state=$(remote_read "$route" fm-remote-worker-control.sh state "$id" 2>/dev/null) || read_rc=$?
   if [ "$target" != pending ]; then
+    if fm_timed_out "$read_rc"; then
+      endpoint="endpoint: unknown (backend=remote window=$window - $(remote_unanswered))"
+      return 0
+    fi
     case "$state" in
       alive) endpoint="endpoint: alive (backend=remote window=$window)" ;;
       dead|missing) endpoint="endpoint: dead (backend=remote window=$window)" ;;
@@ -902,9 +921,14 @@ fm_session_start_remote_endpoint() {
     esac
     return 0
   fi
+  if fm_timed_out "$read_rc"; then
+    endpoint="endpoint: launch unconfirmed (route=$route window=$window - $(remote_unanswered))"
+    return 0
+  fi
+  [ "$read_rc" -eq 0 ] || return 0
   [ "$state" = alive ] && [ -n "$gen" ] && [ "$(fm_meta_get "$meta" remote_backend)" = herdr ] || return 0
   [ "$(fm_remote_registry_field "$DATA/remote-homes.md" "$route" root)" = "$(fm_meta_get "$meta" remote_root)" ] || return 0
-  remote_info=$(fm_run_timed 15 "$SCRIPT_DIR/fm-on.sh" "$route" fm-remote-worker-control.sh route "$id" 2>/dev/null) || return 0
+  remote_info=$(remote_read "$route" fm-remote-worker-control.sh route "$id" 2>/dev/null) || return 0
   [ "$(printf '%s\n' "$remote_info" | sed -n 's/^backend=//p')" = herdr ] || return 0
   remote_target=$(printf '%s\n' "$remote_info" | sed -n 's/^target=//p')
   remote_session=$(printf '%s\n' "$remote_info" | sed -n 's/^herdr_session=//p')
@@ -937,54 +961,96 @@ fm_session_start_remote_endpoint() {
   fm_lock_release "$lock"
 }
 
-# Run up to six independent remote reads together. Keep digest order and join
-# only our own children (not the detached startup network worker).
-PROBE_DIR=
-PROBE_COUNT=0
-PROBE_PIDS=()
-PROBE_LABELS=()
-flush_remote_rows() {
-  local n
-  for ((n=0; n<PROBE_COUNT; n++)); do
-    if wait "${PROBE_PIDS[n]}" && [ -s "$PROBE_DIR/$n" ]; then
-      cat "$PROBE_DIR/$n"
-    else
-      printf 'remote startup probe failed: %s (not confirmed)\n' "${PROBE_LABELS[n]}"
-    fi
-  done
-  PROBE_COUNT=0
+# Stays under sshd's default MaxStartups of 10 unauthenticated connections.
+REMOTE_PROBE_CONCURRENCY=6
+# A probe's reads end by the deadline; the grace covers its local work after them.
+REMOTE_PROBE_GRACE=3
+REMOTE_DEADLINE=0
+REMOTE_PROBE_DIR=
+REMOTE_PROBE_KEYS=()
+REMOTE_PROBE_METAS=()
+REMOTE_PROBE_WINDOWS=()
+REMOTE_PROBE_PIDS=()
+REMOTE_PROBE_LAUNCHED=0
+
+remote_probe_add_capacity() {  # <route>
+  REMOTE_PROBE_METAS[${#REMOTE_PROBE_KEYS[@]}]=
+  REMOTE_PROBE_WINDOWS[${#REMOTE_PROBE_KEYS[@]}]=
+  REMOTE_PROBE_KEYS[${#REMOTE_PROBE_KEYS[@]}]="capacity:$1"
 }
-run_remote_row() {
-  case "$1" in
-    capacity) shift; remote_capacity_row "$@" ;;
-    task) shift; remote_task_row "$@" ;;
+remote_probe_add_task() {  # <meta> <id> <window>
+  REMOTE_PROBE_METAS[${#REMOTE_PROBE_KEYS[@]}]=$1
+  REMOTE_PROBE_WINDOWS[${#REMOTE_PROBE_KEYS[@]}]=$3
+  REMOTE_PROBE_KEYS[${#REMOTE_PROBE_KEYS[@]}]="task:$2"
+}
+remote_probe_run() {  # <index>
+  local key=${REMOTE_PROBE_KEYS[$1]}
+  case "$key" in
+    capacity:*) remote_capacity_probe "${key#capacity:}" ;;
+    task:*) remote_task_probe "${REMOTE_PROBE_METAS[$1]}" "${key#task:}" "${REMOTE_PROBE_WINDOWS[$1]}" ;;
   esac
 }
-remote_row() {
-  local label=$1
-  shift
-  if [ -z "$PROBE_DIR" ]; then
-    PROBE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/fm-startup-probes.XXXXXXXX") || { run_remote_row "$@"; return; }
-    trap 'rm -rf -- "$PROBE_DIR"' EXIT
-  fi
-  run_remote_row "$@" > "$PROBE_DIR/$PROBE_COUNT" &
-  PROBE_PIDS[PROBE_COUNT]=$!
-  PROBE_LABELS[PROBE_COUNT]=$label
-  PROBE_COUNT=$((PROBE_COUNT + 1))
-  if [ "$PROBE_COUNT" -ge 6 ]; then flush_remote_rows; fi
+remote_probe_launch_next() {
+  local n=$REMOTE_PROBE_LAUNCHED
+  [ "$n" -lt "${#REMOTE_PROBE_KEYS[@]}" ] || return 1
+  remote_probe_run "$n" > "$REMOTE_PROBE_DIR/$n" 2>/dev/null < /dev/null &
+  REMOTE_PROBE_PIDS[n]=$!
+  REMOTE_PROBE_LAUNCHED=$((n + 1))
 }
-remote_capacity_row() {
-  local route=$1 capacity_out
-  if capacity_out=$(fm_run_timed 15 "$SCRIPT_DIR/fm-on.sh" "$route" fm-session-start.sh --heavy-limit 2>&1); then
+remote_probe_fill() {
+  local n running=0
+  for ((n=0; n<REMOTE_PROBE_LAUNCHED; n++)); do
+    ! kill -0 "${REMOTE_PROBE_PIDS[n]}" 2>/dev/null || running=$((running + 1))
+  done
+  while [ "$running" -lt "$REMOTE_PROBE_CONCURRENCY" ] && remote_probe_launch_next; do
+    running=$((running + 1))
+  done
+}
+remote_probes_start() {
+  [ "${#REMOTE_PROBE_KEYS[@]}" -gt 0 ] || return 0
+  REMOTE_PROBE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/fm-startup-probes.XXXXXXXX") || return 0
+  trap 'rm -rf -- "$REMOTE_PROBE_DIR"' EXIT
+  REMOTE_DEADLINE=$((SECONDS + REMOTE_TIMEOUT))
+  remote_probe_fill
+}
+remote_probe_result() {  # <key>: fails when the probe outlived the deadline plus grace or printed nothing
+  local key=$1 n pid
+  [ -n "$REMOTE_PROBE_DIR" ] || return 1
+  for ((n=0; n<${#REMOTE_PROBE_KEYS[@]}; n++)); do
+    [ "${REMOTE_PROBE_KEYS[n]}" != "$key" ] || break
+  done
+  [ "$n" -lt "${#REMOTE_PROBE_KEYS[@]}" ] || return 1
+  while [ "$n" -ge "$REMOTE_PROBE_LAUNCHED" ]; do remote_probe_launch_next || return 1; done
+  pid=${REMOTE_PROBE_PIDS[n]}
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$((REMOTE_DEADLINE + REMOTE_PROBE_GRACE))" ]; then
+      kill -TERM "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      return 1
+    fi
+    remote_probe_fill
+    sleep 0.1
+  done
+  wait "$pid" 2>/dev/null || true
+  [ -s "$REMOTE_PROBE_DIR/$n" ] || return 1
+  cat "$REMOTE_PROBE_DIR/$n"
+}
+
+remote_capacity_probe() {  # <route>
+  local route=$1 capacity_out read_rc=0
+  capacity_out=$(remote_read "$route" fm-session-start.sh --heavy-limit 2>&1) || read_rc=$?
+  if [ "$read_rc" -eq 0 ]; then
     printf '%s: %s\n' "$route" "$capacity_out"
+  elif fm_timed_out "$read_rc"; then
+    printf '%s: heavy worker limit unavailable (%s)\n' "$route" "$(remote_unanswered)"
   else
     printf '%s: heavy worker limit unavailable\n' "$route"
   fi
 }
-remote_task_row() {
-  local meta=$1 id=$2 window=$3 endpoint
-  fm_session_start_remote_endpoint "$meta" "$id" "$window"
-  print_meta_line "$meta" "$id" "$endpoint"
+remote_task_probe() {  # <meta> <id> <window>: print the endpoint verdict
+  local endpoint
+  fm_session_start_remote_endpoint "$@"
+  printf '%s\n' "$endpoint"
 }
 
 # --- 6. fleet-state digest ---------------------------------------------
@@ -992,6 +1058,22 @@ remote_task_row() {
 # fleet identity is what that cut must never take.
 stage fleet-state
 section "FLEET STATE"
+REMOTE_ROUTES_READABLE=0
+if [ "$READ_ONLY" -eq 0 ] && [ -f "$DATA/remote-homes.md" ] && [ ! -L "$DATA/remote-homes.md" ]; then
+  REMOTE_ROUTES_READABLE=1
+  while IFS= read -r route_line || [ -n "$route_line" ]; do
+    case "$route_line" in '- '*) ;; *) continue ;; esac
+    ! fm_remote_registry_parse_line "$route_line" || remote_probe_add_capacity "$FM_REMOTE_REGISTRY_ID"
+  done < "$DATA/remote-homes.md"
+fi
+META_FILES=()
+for meta in "$STATE"/*.meta; do
+  [ -f "$meta" ] || continue
+  META_FILES[${#META_FILES[@]}]=$meta
+  [ "$REEMIT" -eq 0 ] && [ -n "$(fm_meta_get "$meta" remote_host)" ] || continue
+  remote_probe_add_task "$meta" "$(basename "$meta" .meta)" "$(fm_meta_get "$meta" window)"
+done
+remote_probes_start
 if ! overdue_promises=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
   "$SCRIPT_DIR/fm-promise.sh" list --overdue 2>&1); then
   subsection "OVERDUE PROMISES AND OWNER ANSWERS"
@@ -1006,27 +1088,23 @@ if capacity_out=$("$SCRIPT_DIR/fm-session-start.sh" --heavy-limit 2>&1); then
 else
   printf 'local: %s\n' "${capacity_out:-heavy worker limit unavailable}"
 fi
-if [ "$READ_ONLY" -eq 0 ] && [ -f "$DATA/remote-homes.md" ] && [ ! -L "$DATA/remote-homes.md" ]; then
-  # shellcheck source=bin/fm-remote-registry-lib.sh
-  . "$SCRIPT_DIR/fm-remote-registry-lib.sh"
+if [ "$REMOTE_ROUTES_READABLE" -eq 1 ]; then
   while IFS= read -r route_line || [ -n "$route_line" ]; do
     case "$route_line" in '- '*) ;; *) continue ;; esac
     if ! fm_remote_registry_parse_line "$route_line"; then
-      flush_remote_rows
       printf 'remote: invalid execution-home route\n'
       continue
     fi
-    remote_row "$FM_REMOTE_REGISTRY_ID" capacity "$FM_REMOTE_REGISTRY_ID"
+    remote_probe_result "capacity:$FM_REMOTE_REGISTRY_ID" ||
+      printf '%s: heavy worker limit unavailable (%s)\n' "$FM_REMOTE_REGISTRY_ID" "$(remote_unanswered)"
   done < "$DATA/remote-homes.md"
-  flush_remote_rows
 fi
 print_other_homes
 print_backlog_compact "$DATA/backlog.md" "data/backlog.md"
 
 subsection "Work under way (state/*.meta; one line per task with its latest status line, an event rather than current state)"
 META_FOUND=0
-for meta in "$STATE"/*.meta; do
-  [ -f "$meta" ] || continue
+for meta in ${META_FILES[@]+"${META_FILES[@]}"}; do
   META_FOUND=1
   id=$(basename "$meta" .meta)
   if [ "$REEMIT" -eq 1 ]; then
@@ -1036,10 +1114,11 @@ for meta in "$STATE"/*.meta; do
   window=$(fm_meta_get "$meta" window)
   target=$(fm_backend_target_of_meta "$meta")
   if [ -n "$(fm_meta_get "$meta" remote_host)" ]; then
-    remote_row "$id" task "$meta" "$id" "$window"
+    endpoint=$(remote_probe_result "task:$id") ||
+      endpoint="endpoint: unknown (backend=remote window=$window - $(remote_unanswered))"
+    print_meta_line "$meta" "$id" "$endpoint"
     continue
   fi
-  flush_remote_rows
   if [ -n "$window" ]; then
     backend=$(fm_backend_of_meta "$meta")
     endpoint_rc=0
@@ -1059,7 +1138,6 @@ for meta in "$STATE"/*.meta; do
   fi
   print_meta_line "$meta" "$id" "$endpoint"
 done
-flush_remote_rows
 [ "$META_FOUND" -eq 1 ] || printf '(none)\n'
 
 subsection "Finished workspaces still open"
