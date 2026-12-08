@@ -571,6 +571,32 @@ test_opted_in_base_branch_stays_on_origin() {
   pass "fm-review-diff keeps an opted-in named base branch on origin's copy"
 }
 
+# The extraction report requires the selected head, not the checkout's local
+# head, and rejects a checkout at any other commit before reading its files.
+test_shared_refs_reject_checkout_at_stale_local_head() {
+  local case_dir expected actual SCRIPT_DIR STATE CONFIG
+  case_dir=$(make_case shared-checkout-mismatch)
+  stale_and_pr_commits "$case_dir"
+  expected=$PR_SHA
+  actual=$(git -C "$case_dir/wt" rev-parse HEAD)
+  [ "$actual" != "$expected" ] || fail "fixture heads must differ"
+  # shellcheck source=bin/fm-review-refs-lib.sh
+  . "$ROOT/bin/fm-review-refs-lib.sh"
+  write_task_meta "$case_dir" "pr=https://github.com/example/repo/pull/9" "pr_head=$expected"
+  SCRIPT_DIR="$ROOT/bin" STATE="$case_dir/state" CONFIG="$case_dir/config"
+  if fm_review_resolve_refs task-x1 --require-checkout 2> "$case_dir/stderr"; then
+    fail "mismatched checkout was accepted"
+  fi
+  assert_contains "$(cat "$case_dir/stderr")" 'does not match review head' "mismatch must explain the refusal"
+  git -C "$case_dir/wt" checkout -q --detach "$expected"
+  fm_review_resolve_refs task-x1 --require-checkout || fail "matching checkout was refused"
+  [ "$HEAD_SHA" = "$expected" ] || fail "resolved head replaced the recorded PR head"
+  [ "$BASE_SHA" = "$(git -C "$case_dir/wt" rev-parse origin/main)" ] || fail "base differs from origin main"
+  [ "$MERGE_BASE_SHA" = "$(git -C "$case_dir/wt" merge-base origin/main "$expected")" ] || fail "merge base differs from Git history"
+  pass "shared review refs reject a checkout at the stale local head"
+}
+
+test_shared_refs_reject_checkout_at_stale_local_head
 test_pr_meta_uses_pr_head_not_stale_local
 test_pr_meta_fetches_pull_head_without_recorded_sha
 test_stale_recorded_pr_head_loses_to_fetched_pull_head
