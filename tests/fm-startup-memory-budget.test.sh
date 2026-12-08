@@ -141,27 +141,37 @@ test_safe_parser_rejects_ambiguous_and_unsafe_values() {
 }
 
 test_budget_accounting_sums_captain_and_learnings_and_ignores_other_memory_files() {
-  local home out rc outside
+  local home out rc outside shared_bytes shared_tokens expected
   home="$TMP_ROOT/accounting-home"
   mkdir -p "$home/config" "$home/data"
-  printf '10\n' > "$home/config/startup-memory-budget"
+  printf '100000\n' > "$home/config/startup-memory-budget"
   printf 'abc\n' > "$home/data/captain.md"
   printf 'abcdef\n' > "$home/data/captain-shared.md"
+  shared_bytes=$(wc -c < "$ROOT/docs/captain-base.md" | tr -d '[:space:]')
+  shared_tokens=$(((shared_bytes + 2) / 3))
 
-  out=$(FM_HOME="$home" "$BUDGET" report)
+  out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$BUDGET" report)
   assert_contains "$out" 'estimator=ceil(UTF-8 bytes / 3) conservative-local-estimate' \
     "report did not name the stable estimator"
+  assert_contains "$out" 'file=docs/captain-base.md' \
+    "report did not count the shared base"
   assert_contains "$out" 'file=data/captain.md bytes=4 estimated_tokens=2 status=present' \
     "report did not account for captain memory"
   assert_not_contains "$out" 'captain-shared.md' \
     "report counted a memory file outside the startup set"
   assert_contains "$out" 'file=data/learnings.md bytes=0 estimated_tokens=0 status=absent' \
     "report did not account for absent learnings"
-  assert_contains "$out" 'total_estimated_tokens=2' "report total was not the sum of the startup files"
+  expected=$((shared_tokens + 2))
+  assert_contains "$out" "total_estimated_tokens=$expected" "report total was not the sum of the startup files"
   assert_contains "$out" 'budget_status=within-budget' "report did not classify the initial total"
 
   printf 'abcdefabcdefabcdefabcdef\n' > "$home/data/learnings.md"
-  out=$(FM_HOME="$home" "$BUDGET" report)
+  out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$BUDGET" report)
+  expected=$((shared_tokens + 2 + 9))
+  assert_contains "$out" "total_estimated_tokens=$expected" "report total missed the added learnings"
+  assert_contains "$out" 'budget_status=within-budget' "report misclassified a total inside the large test budget"
+  printf '1\n' > "$home/config/startup-memory-budget"
+  out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$BUDGET" report)
   assert_contains "$out" 'budget_status=over-budget' "report did not surface an over-budget total"
 
   outside="$TMP_ROOT/accounting-outside"

@@ -479,6 +479,8 @@ EOF
 
   printf '%s\n' '- demo [no-mistakes] - a demo project (added 2026-07-01)' > "$home/data/projects.md"
   : > "$home/data/captain.md"
+  mkdir -p "$root/docs"
+  cp "$ROOT/docs/captain-base.md" "$root/docs/captain-base.md"
   # learnings.md deliberately absent
 
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
@@ -487,6 +489,8 @@ EOF
   assert_contains "$out" "- demo [no-mistakes] - a demo project (added 2026-07-01)" "digest did not print projects.md content"
   assert_contains "$out" "fm-role: user (default)" "digest did not report the home's firstmate-repository role"
 
+  assert_contains "$out" "docs/captain-base.md (shared)" "digest did not label the shared base section"
+  assert_contains "$out" "How to work with me" "digest did not print the shared base"
   assert_contains "$out" "data/captain.md" "digest did not label the captain.md section"
   assert_contains "$out" "data/learnings.md" "digest did not label the learnings.md section"
 

@@ -59,7 +59,7 @@ config/watch.env     optional home-local watcher tuning as exported shell assign
 config/usage-warner  optional Claude usage-window thresholds for the opt-in macOS threshold warner armed with bin/fm-usage-warner.sh; LOCAL, gitignored; see docs/configuration.md "Local Claude usage warner"
 data/                personal fleet records; LOCAL, gitignored as a whole
   backlog.md         task queue, dependencies, history
-  captain.md         this home's local user preferences and working style; LOCAL, gitignored, canonical even if harness memory mirrors it, and updated with inspect-then-update
+  captain.md         only how the person wants to be worked with beyond the shared docs/captain-base.md, LOCAL, gitignored, canonical even if harness memory mirrors it, and updated with inspect-then-update, while task priority, status, hold_reason, and project wide decisions live in Backlog.md under data/backlog/decisions
   learnings.md       fleet-local operational facts and gotchas; LOCAL, gitignored; dated, evidence-backed, curated, and updated with inspect-then-update - rewrite and prune rather than append forever, the same contract as captain.md; created lazily, absent until this home has a learning to store
   projects.md        thin fleet navigation registry recording each project's standing delivery posture and optional ship-branch prefix; firstmate-private, parsed by fm-project-mode.sh (section 6)
   <id>/brief.md      per-task worker brief
