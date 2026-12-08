@@ -68,8 +68,7 @@ import subprocess
 import sys
 
 inbox, home = sys.argv[1:]
-body = ("handoff detail \n" * 4096)[:65536]
-body += "x" * (65536 - len(body))
+body = ("handoff detail \n" * 4096)[:65535].ljust(65535, "x") + "x"
 try:
     note = subprocess.run(
         [inbox, "note", "-"], input=body, text=True,
