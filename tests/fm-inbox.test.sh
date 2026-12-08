@@ -58,6 +58,35 @@ count_wakes() {
   fi
 }
 
+home=$(make_home large-note)
+FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
+  FM_CONFIG_OVERRIDE="$home/config" python3 - "$INBOX_BIN" "$home" <<'PY' \
+  || fail "64 KiB note must be queued intact within 10 seconds"
+import json
+import pathlib
+import subprocess
+import sys
+
+inbox, home = sys.argv[1:]
+body = ("handoff detail \n" * 4096)[:65536]
+body += "x" * (65536 - len(body))
+try:
+    note = subprocess.run(
+        [inbox, "note", "-"], input=body, text=True,
+        capture_output=True, timeout=10, check=True,
+    )
+    receipt = subprocess.run(
+        [inbox, "receipts", "--all-pending"], text=True,
+        capture_output=True, timeout=10, check=True,
+    )
+except subprocess.TimeoutExpired:
+    sys.exit("note or receipt exceeded 10 seconds")
+assert "queued " in note.stdout
+assert json.loads(receipt.stdout)["pending"][0]["body"] == body
+assert len(list((pathlib.Path(home) / "state/inbox").glob("*.note"))) == 1
+PY
+pass "a 64 KiB note does not time out or lose its body"
+
 # --- human note path is unchanged without the new flags ---------------------
 
 home=$(make_home human)
