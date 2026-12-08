@@ -188,11 +188,6 @@ test_unknown_option_cannot_become_repo_name() {
   pass "fm-brief.sh: an unknown option cannot become the repository name"
 }
 
-# A missing positional must stop the scaffold with a usage error instead of
-# dying on an unbound array read under `set -u` (2026-12-09: `fm-brief.sh
-# <task-id> --mode direct-PR --project ...` printed
-# `bin/fm-brief.sh: line 428: POS[1]: unbound variable`). Both positional reads
-# are guarded, and each refusal names the missing argument.
 test_missing_positionals_are_usage_errors() {
   local home out status
   home="$TMP_ROOT/missing-positional-home"
