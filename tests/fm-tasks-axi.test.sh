@@ -311,14 +311,7 @@ test_finished_scan_does_not_reload_the_board_for_each_captain_call() {
     >> "$home/data/backlog/tasks/task-call-done.md"
   printf '%s\n' '---' 'id: call-held' 'title: Open call' 'status: Waiting' \
     'labels: ["waiting-on:captain"]' '---' > "$home/data/backlog/tasks/task-call-held.md"
-  cat > "$home/count.cjs" <<'JS'
-const fs = require('node:fs');
-const read = fs.readFileSync;
-fs.readFileSync = function(file, ...args) {
-  if (file === process.env.COUNT_TICKET) fs.appendFileSync(process.env.COUNT_LOG, 'read\n');
-  return read.call(this, file, ...args);
-};
-JS
+  install_ticket_read_counter "$home"
   : > "$home/reads"
   out=$(FM_HOME="$home" NODE_OPTIONS="--require=\"$home/count.cjs\"" \
     COUNT_TICKET="$home/data/backlog/tasks/task-call-done.md" COUNT_LOG="$home/reads" \
@@ -327,6 +320,40 @@ JS
   reads=$(awk 'END {print NR}' "$home/reads")
   assert_equals 1 "$reads" "one finished workspace scan should read the ticket once"
   pass "finished workspace scan reads the board once across answered and open calls"
+}
+
+install_ticket_read_counter() {
+  cat > "$1/count.cjs" <<'JS'
+const fs = require('node:fs');
+const read = fs.readFileSync;
+fs.readFileSync = function(file, ...args) {
+  if (file === process.env.COUNT_TICKET) fs.appendFileSync(process.env.COUNT_LOG, 'read\n');
+  return read.call(this, file, ...args);
+};
+JS
+}
+
+test_bootstrap_does_not_reread_the_archive_for_healthy_workers() {
+  local home="$TMP_ROOT/bootstrap-reads" id out ticket
+  make_backlog_md_home "$home"
+  mkdir -p "$home/data/backlog/archive/tasks"
+  ticket="$home/data/backlog/archive/tasks/task-old.md"
+  write_backlog_md_ticket "$ticket" old Done
+  for id in first second; do
+    write_backlog_md_ticket "$home/data/backlog/tasks/task-$id.md" "$id" "In Flight"
+    printf 'kind=ship\n' > "$home/state/$id.meta"
+  done
+  install_ticket_read_counter "$home"
+  : > "$home/reads"
+  out=$(FM_HOME="$home" FM_BOOTSTRAP_NETWORK=skip NODE_OPTIONS="--require=\"$home/count.cjs\"" \
+    COUNT_TICKET="$ticket" COUNT_LOG="$home/reads" "$BOOTSTRAP") || fail "$out"
+  assert_not_contains "$out" 'BACKLOG_RECONCILE:' "healthy workers need no repair"
+  assert_equals 1 "$(awk 'END {print NR}' "$home/reads")" "one board scan should cover both workers"
+  write_backlog_md_ticket "$home/data/backlog/tasks/task-first.md" first Queued
+  out=$(FM_HOME="$home" FM_BOOTSTRAP_NETWORK=skip "$BOOTSTRAP") || fail "$out"
+  assert_contains "$out" 'marked first in flight' "bootstrap missed a queued worker"
+  assert_contains "$(FM_HOME="$home" "$WRAPPER" show first)" 'state: in_flight' "repair did not reach the board"
+  pass "bootstrap reads a healthy board once and repairs a queued worker"
 }
 
 make_priority_board() {
@@ -738,6 +765,7 @@ test_backlog_md_keeps_drafts_visible_without_making_them_dispatchable
 run_priority_board_twins
 test_backlog_md_lifecycle_preserves_a_running_slug_id
 test_finished_scan_does_not_reload_the_board_for_each_captain_call
+test_bootstrap_does_not_reread_the_archive_for_healthy_workers
 test_numbered_followup_replay_does_not_allocate_another_id_after_archiving backlog-md
 test_adapter_followups_over_157_tasks_do_not_read_each_task
 test_adapter_followup_marker_past_the_list_cut_is_not_refiled
