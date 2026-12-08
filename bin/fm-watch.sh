@@ -2143,6 +2143,61 @@ wait_bounded_alarm() {  # <task>
   printf '%s' "$fact"
 }
 
+# Nudge-first for an overdue agent-side paused wait. The worker declared the wait
+# itself, so the first overdue sight steers the worker instead of waking the
+# supervisor. Only an unchanged wait past a second recheck window escalates.
+# Returns 0 when the worker was nudged or the second window has not passed yet
+# (no supervisor wake), 1 when the supervisor must be woken, 2 when the item
+# is not an agent-side paused overdue and the caller must wake immediately.
+wait_overdue_nudge_first() {  # <wait-item> -> 0 nudged/suppressed, 1 escalate, 2 immediate
+  local item=$1 type task name sigfield verb owner recheck overdue_secs bound what
+  local line note nudge_basename nudge_path sig now agent_secs stored epoch
+  local overdue_text fact msg tmp send_rc
+  IFS=$(printf '\t') read -r type task name sigfield verb owner recheck overdue_secs bound what <<EOF
+$item
+EOF
+  : "${bound:-}"
+  [ "$type" = overdue ] || return 2
+  case "$verb" in "$FM_CLASSIFY_PAUSED_VERB_DEFAULT"|paused) ;; *) return 2 ;; esac
+  [ -n "$task" ] && [ -n "$name" ] && [ -n "$sigfield" ] || return 2
+  line=$(status_declared_wait_line "$STATE/$task.status" 2>/dev/null) || return 2
+  note=$(status_line_note "$line" 2>/dev/null) || return 2
+  wait_recheck_is_bounded "$owner" "$note" || return 2
+  nudge_basename=$(wait_nudge_name_for_flag "$name" 2>/dev/null) || return 2
+  nudge_path="$STATE/$nudge_basename"
+  sig=${sigfield#overdue:}; sig=${sig%%:*}; case "$sig" in ''|*[!0-9]*) return 2 ;; esac
+  now=$(date +%s)
+  agent_secs=$(wait_agent_recheck_secs)
+  stored=$(cat "$nudge_path" 2>/dev/null) || stored=
+  case "$stored" in
+    "$sig:"*)
+      epoch=${stored#*:}
+      case "$epoch" in ''|*[!0-9]*) ;; *)
+        if [ "$now" -lt "$((epoch + agent_secs))" ]; then
+          triage_log "absorbed agent overdue (nudged, second window not reached): $task"
+          return 0
+        fi
+        return 1 ;; esac ;; esac
+  case "$overdue_secs" in ''|*[!0-9]*) overdue_text="some time" ;; *) overdue_text="$(wait_overdue_text "$overdue_secs") ago" ;; esac
+  fact=$(wait_bounded_nm_fact "$task" 2>/dev/null) || fact=
+  msg="Your paused wait on $owner is overdue (recheck $recheck passed $overdue_text: $what). Run no-mistakes axi status and act on its result, then resume or append a fresh paused line naming what you wait on."
+  [ -z "$fact" ] || msg="$msg Now: $fact."
+  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG" \
+    "$SCRIPT_DIR/fm-send.sh" "$task" "$msg" >/dev/null 2>&1 || send_rc=$?
+  send_rc=${send_rc:-0}
+  if [ "$send_rc" -ne 0 ]; then
+    triage_log "agent overdue nudge to $task failed; escalating to the supervisor"
+    return 1
+  fi
+  tmp=$(umask 077; mktemp "$STATE/.wait-nudge-tmp.XXXXXX" 2>/dev/null) || return 1
+  if ! printf '%s:%s' "$sig" "$now" >"$tmp" || ! mv -f "$tmp" "$nudge_path"; then
+    rm -f "$tmp" 2>/dev/null || true
+    return 1
+  fi
+  triage_log "nudged agent overdue wait: $task (recheck $recheck)"
+  return 0
+}
+
 # Absorb a stale pane under a declared external-wait pause (paused:) or a
 # dead-agent captain-held transfer, and re-surface it once every
 # PAUSE_RESURFACE_SECS for a recheck so it cannot rot invisibly. Called on any
@@ -4156,10 +4211,19 @@ EOF
         continue
       fi
       reason="check: wait-declaration: $(wait_declaration_item_reason "$wait_item")" || continue
-      if wait_task=$(wait_declaration_item_bounded_task "$wait_item"); then
-        wait_fact=$(wait_bounded_alarm "$wait_task")
-        [ -z "$wait_fact" ] || reason="$reason; $wait_fact"
-      fi
+      wait_overdue_nudge_first "$wait_item"
+      case "$?" in
+        0) continue ;;
+        1)
+          wait_task=$(printf '%s' "$wait_item" | cut -f2)
+          wait_fact=$(wait_bounded_nm_fact "$wait_task" 2>/dev/null) || wait_fact=
+          [ -z "$wait_fact" ] || reason="$reason; $wait_fact" ;;
+        *)
+          if wait_task=$(wait_declaration_item_bounded_task "$wait_item"); then
+            wait_fact=$(wait_bounded_alarm "$wait_task")
+            [ -z "$wait_fact" ] || reason="$reason; $wait_fact"
+          fi ;;
+      esac
       fm_wake_append check wait-declaration "$reason" || exit 1
       wait_declaration_record_raised "$STATE" "$wait_item" || exit 1
       wake "$reason"

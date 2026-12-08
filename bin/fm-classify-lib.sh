@@ -1364,6 +1364,14 @@ wait_declaration_marker() {  # <state> <task> <wait> -> marker path for one decl
   printf '%s/.wait-flag-%s' "$1" "$(printf '%s--%s' "$2" "$3" | tr '/' '_')"
 }
 
+wait_nudge_marker() {  # <state> <task> <wait> -> marker path for one worker nudge
+  printf '%s/.wait-nudge-%s' "$1" "$(printf '%s--%s' "$2" "$3" | tr '/' '_')"
+}
+
+wait_nudge_name_for_flag() {  # <flag-basename> -> nudge basename
+  case "$1" in .wait-flag-*) printf '.wait-nudge-%s' "${1#.wait-flag-}" ;; *) return 1 ;; esac
+}
+
 wait_owner_is_agent_side() {  # <owner>
   local word words
   words=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-' ' ')
@@ -1469,7 +1477,7 @@ progress_deadline_item() {
 }
 
 scan_wait_declarations() {  # <state> [now] -> one TAB-separated line per wait to flag or raise
-  local state=$1 now=${2:-} f task line latest paused open key verb note opened marker marker_seen seen live=$'\n'
+  local state=$1 now=${2:-} f task line latest paused open key verb note opened marker marker_seen seen nudge live=$'\n'
   [ -n "$now" ] || now=$(date +%s)
   paused=${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}
   for f in "$state"/*.status; do
@@ -1481,7 +1489,8 @@ scan_wait_declarations() {  # <state> [now] -> one TAB-separated line per wait t
       marker=$(wait_declaration_marker "$state" "$task" "$paused")
       seen=$(wait_first_seen "$state" "$task" "$line" "$now")
       marker_seen=$(wait_declaration_marker "$state" "$task" seen)
-      live="$live${marker##*/}"$'\n'"${marker_seen##*/}"$'\n'
+      nudge=$(wait_nudge_marker "$state" "$task" "$paused")
+      live="$live${marker##*/}"$'\n'"${marker_seen##*/}"$'\n'"${nudge##*/}"$'\n'
       _fm_wait_declaration_item "$marker" "$task" "$paused" \
         "$(status_line_note "$line")" "$line" "$now" "$seen"
     fi
@@ -1507,6 +1516,10 @@ $open
 EOF
   done
   for marker in "$state"/.wait-flag-*; do
+    [ -e "$marker" ] || continue
+    case "$live" in *$'\n'"${marker##*/}"$'\n'*) ;; *) rm -f "$marker" ;; esac
+  done
+  for marker in "$state"/.wait-nudge-*; do
     [ -e "$marker" ] || continue
     case "$live" in *$'\n'"${marker##*/}"$'\n'*) ;; *) rm -f "$marker" ;; esac
   done
