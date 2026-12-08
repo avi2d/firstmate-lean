@@ -13,7 +13,6 @@ PROJECTS="${FM_PROJECTS_OVERRIDE:-$FM_HOME/projects}"
 # shellcheck source=bin/fm-timing-lib.sh
 . "$SCRIPT_DIR/fm-timing-lib.sh"
 FM_LOCK_LOG_PREFIX=fleet-sync
-"$FM_ROOT/bin/fm-guard.sh" || true
 
 # Bounded recovery for an orphaned .git/packed-refs.lock. A git ref rewrite
 # (fetch --prune, branch -D, pack-refs) killed after creating the lock but before
@@ -39,6 +38,7 @@ if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
   usage
   exit 0
 fi
+"$FM_ROOT/bin/fm-guard.sh" || true
 if [ "${1:-}" = --remote ]; then
   [ $# -eq 3 ] || { usage; exit 1; }
   case "$3" in ''|.*|*[!A-Za-z0-9._-]*) echo "fleet-sync: invalid remote project name: $3" >&2; exit 1 ;; esac

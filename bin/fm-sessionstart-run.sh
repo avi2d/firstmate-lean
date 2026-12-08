@@ -28,6 +28,10 @@ while [ $# -gt 0 ]; do
       ;;
     --source=*) SOURCE=${1#--source=}; shift ;;
     --pi-prerequisite) PI_PREREQUISITE=1; shift ;;
+    --help|-h)
+      printf '%s\n' 'Usage: fm-sessionstart-run.sh [--source <source>] [--pi-prerequisite]'
+      exit 0
+      ;;
     *) shift ;;
   esac
 done

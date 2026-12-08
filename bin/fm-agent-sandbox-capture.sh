@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Usage: fm-agent-sandbox-capture.sh <provider>
 set -u
+case "${1:-}" in
+  --help|-h) printf '%s\n' 'Usage: fm-agent-sandbox-capture.sh <provider>'; exit 0 ;;
+esac
 provider=${1:-}
 [ -n "$provider" ] || { echo "fm-agent-sandbox-capture: needs a provider" >&2; exit 2; }
 if [ "$provider" = claude-bridge ]; then
