@@ -690,7 +690,7 @@ spawn_remote_worker() {
   tmp="$STATE/.$ID.remote-meta.$$"
   remote_spawn_gen="s$(date +%s).${BASHPID:-$$}.$RANDOM"
   {
-    printf 'window=remote:%s\nendpoint_task_id=%s\nworktree=%s\nproject=%s/projects/%s\n' "$ID" "$ID" "$home" "$home" "$project"
+    printf 'window=remote:%s\nendpoint_task_id=%s\nworktree=pending\nproject=%s/projects/%s\n' "$ID" "$ID" "$home" "$project"
     printf 'kind=%s\nharness=%s\nmodel=%s\neffort=%s\nspawn_gen=%s\n' "$KIND" "$harness" "${MODEL:-default}" "${EFFORT:-default}" "$remote_spawn_gen"
     if [ "$KIND" = ship ]; then
       printf 'mode=%s\nyolo=%s\nbranch=%s\n' "$MODE" "$YOLO" "$BRANCH"
