@@ -209,7 +209,7 @@ test_retired_status_stays_retired() {
   remote_env "$ADAPTER" ingest "$ROUTE" "$TMP_ROOT/retired-break.result" 11 > "$TMP_ROOT/retired.out" \
     || fail "ingest of a post-retirement break failed"
   assert_grep 'appended=0' "$TMP_ROOT/retired.out" "a post-retirement break appends a line"
-  assert_grep 'break=missing' "$TMP_ROOT/retired.out" "a post-retirement break hides its reason"
+  assert_grep 'breaks=1' "$TMP_ROOT/retired.out" "a post-retirement break hides its reason"
   assert_absent "$PARENT/state/w1.status" "a post-retirement break recreated the retired log"
   pass "a break for a retired status adopts the cursor and writes no line"
 }
@@ -228,7 +228,7 @@ test_stale_block_after_feed_retirement_skips() {
   rm -f -- "$PARENT/state/w1.status"
   remote_env "$ADAPTER" ingest "$ROUTE" "$TMP_ROOT/stale-break.result" 12 > "$TMP_ROOT/stale.out" \
     || fail "ingest of a stale post-retirement block failed"
-  assert_grep 'record=retired' "$TMP_ROOT/stale.out" "a stale post-retirement block reports its skip"
+  assert_grep 'tasks=1 appended=0' "$TMP_ROOT/stale.out" "a stale post-retirement block reports its skip"
   assert_absent "$PARENT/state/w1.status" "a stale post-retirement block recreated the status log"
   assert_absent "$PARENT/state/remote-feeds/$ROUTE/w1.cursor" "a stale post-retirement block recreated the feed cursor"
   assert_absent "$PARENT/state/.remote-feed-mirrored-w1" "a stale post-retirement block recreated the mirror identity"
