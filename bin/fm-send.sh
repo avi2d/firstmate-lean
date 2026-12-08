@@ -715,7 +715,7 @@ if [ "${1:-}" = "--key" ]; then
   fi
 else
   MESSAGE=$*
-  if [ -z "${MESSAGE//[[:space:]]/}" ]; then
+  if [[ $MESSAGE != *[![:space:]]* ]]; then
     echo "error: a text steer requires a nonempty message; nothing was sent " >&2
     exit 1
   fi

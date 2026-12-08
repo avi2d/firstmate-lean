@@ -180,7 +180,7 @@ capture_task() { # <task>; caller holds the lock
   complete=${data%"$tail"}
   [ -n "$complete" ] || return 0
   while IFS= read -r line; do
-    [ -n "${line//[[:space:]]/}" ] || continue
+    [[ $line == *[![:space:]]* ]] || continue
     append_status "$task" "$line" || return 1
   done <<< "${complete%$'\n'}"
   offset=$((offset + ${#complete}))
