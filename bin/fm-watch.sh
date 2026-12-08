@@ -2180,7 +2180,7 @@ EOF
         return 1 ;; esac ;; esac
   case "$overdue_secs" in ''|*[!0-9]*) overdue_text="some time" ;; *) overdue_text="$(wait_overdue_text "$overdue_secs") ago" ;; esac
   fact=$(wait_bounded_nm_fact "$task" 2>/dev/null) || fact=
-  msg="Your paused wait on $owner is overdue (recheck $recheck passed $overdue_text: $what). Run no-mistakes axi status and act on its result, then resume or append a fresh paused line naming what you wait on."
+  msg="Your paused wait on $owner is overdue (recheck $recheck passed $overdue_text: $what). Please run no-mistakes axi status and act on its result, then resume or append a fresh paused line naming what you wait on."
   [ -z "$fact" ] || msg="$msg Now: $fact."
   FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG" \
     "$SCRIPT_DIR/fm-send.sh" "$task" "$msg" >/dev/null 2>&1 || send_rc=$?
