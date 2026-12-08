@@ -608,7 +608,7 @@ backlog_record_reconcile() {
     if ! candidates=$(fm_run_timed "$secs" python3 "$SCRIPT_DIR/fm-backlog-md/locked.py" "$DATA" .fm-backlog-md.lock \
       "$SCRIPT_DIR/fm-backlog-md/startup.cjs" candidates 2>&1); then
       echo "BACKLOG_RECONCILE: worker records not reconciled: ${candidates:-Backlog.md did not answer within ${secs}s}"
-      return 0
+      candidates=
     fi
     candidates=$'\n'"$candidates"$'\n'
     have_candidates=1
