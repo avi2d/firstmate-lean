@@ -146,7 +146,7 @@ test_remote_handoff_fetches_sibling_assets_before_the_gate() {
   printf 'window=remote:task\nendpoint_task_id=task\nworktree=/fixture/task\nproject=/fixture/project\nkind=scout\nremote_route=route\nremote_host=route\nremote_target=session:pane\nremote_backend=herdr\nremote_herdr_session=session\nremote_root=%s\n' \
     "$ROOT" > "$home/state/task.meta"
   page="$dir/exec/data/task/board.html"
-  copy="$FM_DATA_OVERRIDE/task/lavish-handoff/board.html"
+  copy="$home/data/task/lavish-handoff/board.html"
   cat > "$page" <<'EOF'
 <!doctype html>
 <html><body>
@@ -185,9 +185,9 @@ PY
     PATH="$fakebin:$PATH" FM_SSH_BIN="$fakebin/transport" \
     "$HANDOFF" "$page" --for task > "$dir/out" 2>&1 && fail "ignored lavish-axi failure after fetching assets"
   cmp "$page" "$copy" || fail "local board differs from the remote page"
-  [ -f "$FM_DATA_OVERRIDE/task/lavish-handoff/extract-assets/design.png" ] \
+  [ -f "$home/data/task/lavish-handoff/extract-assets/design.png" ] \
     || fail "the diagram preview did not travel with the page"
-  [ "$(cat "$FM_DATA_OVERRIDE/task/lavish-handoff/extract-assets/design.excalidraw")" = '{"type":"excalidraw","elements":[{"type":"rectangle"}]}' ] \
+  [ "$(cat "$home/data/task/lavish-handoff/extract-assets/design.excalidraw")" = '{"type":"excalidraw","elements":[{"type":"rectangle"}]}' ] \
     || fail "the editable scene did not travel with the page"
   [ "$(cat "$dir/called")" = "$copy" ] \
     || fail "Lavish was not given the supervisor copy with its assets"
