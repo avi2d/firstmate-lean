@@ -562,7 +562,7 @@ bounded_wait_escalate() {  # <case dir> -> run the watcher again after the secon
   [ -n "$nudge" ] || fail "no nudge marker to age: $(ls -a "$state")"
   sig=$(cut -d: -f1 < "$nudge") || fail "could not read the nudge marker"
   printf '%s:1' "$sig" > "$nudge" || fail "could not age the nudge marker"
-  rm -f "$state/.last-check"
+  rm -f "$state/.last-check" "$state/.watcher-down"
   PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$state" FM_CONFIG_OVERRIDE="$dir/config" \
     FM_SEND_LOG="$dir/send.log" FM_SEND_SETTLE=0 FM_POLL=1 FM_SIGNAL_GRACE=1 \
     FM_CHECK_INTERVAL=1 FM_HEARTBEAT=999999 "$WATCH" > "$out" 2>&1 &
