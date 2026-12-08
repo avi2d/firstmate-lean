@@ -991,8 +991,13 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the firstmate-specific local test 
 
 ## User preferences (data/captain.md)
 
-Each home's gitignored `data/captain.md` holds the preferences for its work.
-Before changing it, inspect the current file and curate the matching bullet in place under the internal [`stow` skill's](../.agents/skills/stow/SKILL.md) tiering and archive contract; add a new bullet only for a genuinely new durable preference.
+Each home's gitignored `data/captain.md` holds only how the person wants to be worked with beyond the shared `docs/captain-base.md`.
+Before changing it, inspect the current file and curate the matching bullet in place under the internal [`stow` skill's](../.agents/skills/stow/SKILL.md) tiering and archive contract.
+Add a new bullet only for a genuinely new durable preference.
+A task priority lives in its Backlog.md priority field.
+A task status lives in its status field.
+A pause lives in its hold_reason field.
+A project wide order or ruling lives in a Backlog.md decision record under `data/backlog/decisions`.
 
 When the home holds a decisions clone at `projects/decisions`, the context digest closes with an Unfiled rulings subsection listing dated `data/captain.md` bullets no record there cites yet.
 `bin/fm-decisions-unfiled.sh --help` owns the cite rule.

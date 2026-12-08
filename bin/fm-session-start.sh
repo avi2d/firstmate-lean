@@ -862,8 +862,8 @@ stage read-once
 section "READ-ONCE CONTRACT"
 cat <<'EOF'
 Below is a summary of data/backlog.md, one line per state/*.meta task with
-its latest state/*.status line, and data/projects.md, data/captain.md, and
-data/learnings.md in full.
+its latest state/*.status line, and docs/captain-base.md, data/projects.md,
+data/captain.md, and data/learnings.md in full.
 Do NOT re-read any of them after reading this digest, and do NOT bulk-read
 data/backlog.md, state/*.meta, or state/*.status.
 
@@ -1183,8 +1183,18 @@ fi
 stage context
 section "CONTEXT"
 print_file_or_absent "$DATA/projects.md" "data/projects.md"
+print_file_or_absent "$FM_ROOT/docs/captain-base.md" "docs/captain-base.md (shared)"
 print_file_or_absent "$DATA/captain.md" "data/captain.md"
 print_file_or_absent "$DATA/learnings.md" "data/learnings.md"
+if CAPTAIN_CHECK_OUT=$("$SCRIPT_DIR/fm-captain-check.sh" --captain "$DATA/captain.md" 2>&1); then
+  :
+else
+  CAPTAIN_CHECK_RC=$?
+  if [ "$CAPTAIN_CHECK_RC" -eq 1 ]; then
+    subsection "Captain check"
+    printf '%s\n' "$CAPTAIN_CHECK_OUT"
+  fi
+fi
 
 # --- 9. closing reminder -----------------------------------------------
 stage next-step

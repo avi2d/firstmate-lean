@@ -38,7 +38,7 @@ read_budget() {
 }
 
 report() {
-  local budget bytes tokens presence total=0
+  local budget bytes tokens presence total=0 shared="$FM_ROOT/docs/captain-base.md"
   if ! budget=$(read_budget); then
     return 2
   fi
@@ -46,6 +46,16 @@ report() {
   printf 'estimator=ceil(UTF-8 bytes / 3) conservative-local-estimate\n'
   printf 'role=primary\n'
   printf 'effective_budget_tokens=%s\n' "$budget"
+  if ! fm_startup_memory_measure_file "$shared" >/dev/null; then
+    print_error "$FM_STARTUP_MEMORY_BUDGET_ERROR"
+    return 2
+  fi
+  bytes=$FM_STARTUP_MEMORY_MEASURE_BYTES
+  tokens=$FM_STARTUP_MEMORY_MEASURE_TOKENS
+  presence=$FM_STARTUP_MEMORY_MEASURE_PRESENCE
+  total=$((total + tokens))
+  printf 'file=docs/captain-base.md bytes=%s estimated_tokens=%s status=%s\n' \
+    "$bytes" "$tokens" "$presence"
   for file in captain.md learnings.md; do
     if ! fm_startup_memory_measure_file "$DATA/$file" >/dev/null; then
       print_error "$FM_STARTUP_MEMORY_BUDGET_ERROR"
