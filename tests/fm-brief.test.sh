@@ -188,6 +188,31 @@ test_unknown_option_cannot_become_repo_name() {
   pass "fm-brief.sh: an unknown option cannot become the repository name"
 }
 
+test_missing_positionals_are_usage_errors() {
+  local home out status
+  home="$TMP_ROOT/missing-positional-home"
+  mkdir -p "$home/data"
+
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-missing-repo --mode direct-PR --project projects/firstmate 2>&1)
+  status=$?
+  expect_code 2 "$status" "a ship brief with no <repo-name> must exit 2"
+  assert_contains "$out" "missing <repo-name>" "the refusal did not name the missing project path"
+  assert_absent "$home/data/brief-missing-repo/brief.md" "a refused scaffold still wrote a brief"
+
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" --mode direct-PR 2>&1)
+  status=$?
+  expect_code 2 "$status" "a brief with no <task-id> must exit 2"
+  assert_contains "$out" "missing <task-id>" "the refusal did not name the missing task id"
+
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-missing-repo-scout --scout 2>&1)
+  status=$?
+  expect_code 2 "$status" "a scout brief with no <repo-name> must exit 2"
+  assert_contains "$out" "missing <repo-name>" "the scout refusal did not name the missing project path"
+  assert_absent "$home/data/brief-missing-repo-scout/brief.md" "a refused scout scaffold still wrote a brief"
+
+  pass "fm-brief.sh: a missing <task-id> or <repo-name> is a usage error naming the missing argument"
+}
+
 # Registry with one project per delivery mode. fm-brief.sh no longer reads it -
 # the ship mode arrives as an explicit flag - so this fixture exists to prove the
 # scaffold ignores the registered posture (test_ship_mode_is_explicit_not_registry).
@@ -1925,6 +1950,7 @@ test_script_parses
 test_no_heredoc_in_command_substitution
 test_help_reports_overwrite_refusal
 test_unknown_option_cannot_become_repo_name
+test_missing_positionals_are_usage_errors
 test_ship_modes_generate_clean_briefs
 test_forge_selection_renders_correct_cli
 test_forge_external_renders_the_review_rail
