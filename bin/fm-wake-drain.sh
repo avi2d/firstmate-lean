@@ -697,28 +697,101 @@ EOF
   fi
 }
 
-# Files a worker's followup: line as a backlog item linked to its task and
-# prints the outcome to append to the line. A home whose backlog does not own
-# the task files nothing.
-file_followup() {  # <task> <status-line>
-  local task=$1 line=$2 config="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" data="${FM_DATA_OVERRIDE:-$FM_HOME/data}" gate=0 kind project
+FOLLOWUP_CONFIG=${FM_CONFIG_OVERRIDE:-$FM_HOME/config}
+FOLLOWUP_DATA=${FM_DATA_OVERRIDE:-$FM_HOME/data}
+FOLLOWUP_SEP=$'\037'
+FOLLOWUP_PARENTS=
+FOLLOWUP_GATE=0
+FOLLOWUP_TRACKED=0
+FOLLOWUP_REPO=
+FOLLOWUP_GATE_ERROR=
+FOLLOWUP_OUTCOME=
+FOLLOWUP_LOG=
+FOLLOWUP_LOG_PENDING=
+FOLLOWUP_LOG_ERRORS=
+
+# Gate <task> as a follow-up parent, reading its backlog row at most once per
+# drain. The tasks-axi compatibility memo and this cache live in the calling
+# shell, so neither may be reached through a command substitution.
+followup_parent() {  # <task>
+  local task=$1 sep=$FOLLOWUP_SEP nl=$'\n' cached gate tracked repo error kind
+  while IFS=$sep read -r cached gate tracked repo error; do
+    [ "$cached" = "$task" ] || continue
+    FOLLOWUP_GATE=$gate FOLLOWUP_TRACKED=$tracked FOLLOWUP_REPO=$repo FOLLOWUP_GATE_ERROR=$error
+    return 0
+  done <<EOF
+$FOLLOWUP_PARENTS
+EOF
+  gate=0
   kind=$(sed -n 's/^kind=//p' "$STATE/$task.meta" 2>/dev/null | head -n 1)
-  fm_backlog_item_gate "$config" "$data" "$task" "$kind" || gate=$?
-  if [ "$gate" -ne 0 ]; then
-    printf ' -> NOT filed: %s; file it with bin/fm-tasks-axi.sh add' "$FM_BACKLOG_ITEM_ERROR"
+  fm_backlog_item_gate "$FOLLOWUP_CONFIG" "$FOLLOWUP_DATA" "$task" "$kind" || gate=$?
+  FOLLOWUP_GATE=$gate
+  FOLLOWUP_TRACKED=$FM_BACKLOG_ITEM_TRACKED
+  FOLLOWUP_REPO=${FM_BACKLOG_ROW_REPO//[$nl$sep]/ }
+  FOLLOWUP_GATE_ERROR=${FM_BACKLOG_ITEM_ERROR//[$nl$sep]/ }
+  FOLLOWUP_PARENTS="$FOLLOWUP_PARENTS$task$sep$FOLLOWUP_GATE$sep$FOLLOWUP_TRACKED$sep$FOLLOWUP_REPO$sep$FOLLOWUP_GATE_ERROR
+"
+}
+
+# Files a worker's followup: line as a backlog item linked to its task and sets
+# FOLLOWUP_OUTCOME to the text to append to the line. A created item queues its
+# parent-log message for followup_log_flush and sets FOLLOWUP_LOG_PENDING. A
+# home whose backlog does not own the task files nothing.
+file_followup() {  # <task> <status-line>
+  local task=$1 line=$2 project nl=$'\n'
+  FOLLOWUP_OUTCOME=
+  FOLLOWUP_LOG_PENDING=
+  followup_parent "$task"
+  if [ "$FOLLOWUP_GATE" -ne 0 ]; then
+    FOLLOWUP_OUTCOME=" -> NOT filed: $FOLLOWUP_GATE_ERROR; file it with bin/fm-tasks-axi.sh add"
     return 0
   fi
-  [ "$FM_BACKLOG_ITEM_TRACKED" = 1 ] || return 0
+  [ "$FOLLOWUP_TRACKED" = 1 ] || return 0
   project=$(sed -n 's/^project=//p' "$STATE/$task.meta" 2>/dev/null | head -n 1)
-  if ! fm_backlog_file_followup "$config" "$data" "$task" "$line" "$project"; then
-    printf ' -> NOT filed as %s: %s; file it with bin/fm-tasks-axi.sh add' "${FM_BACKLOG_FOLLOWUP_ID:-a backlog item}" "$FM_BACKLOG_TRANSITION_ERROR"
+  if ! fm_backlog_file_followup "$FOLLOWUP_CONFIG" "$FOLLOWUP_DATA" "$task" "$line" "$project" "$FOLLOWUP_REPO"; then
+    FOLLOWUP_OUTCOME=" -> NOT filed as ${FM_BACKLOG_FOLLOWUP_ID:-a backlog item}: $FM_BACKLOG_TRANSITION_ERROR; file it with bin/fm-tasks-axi.sh add"
   elif [ "$FM_BACKLOG_FOLLOWUP_CREATED" = 1 ]; then
-    printf ' -> filed backlog item %s' "$FM_BACKLOG_FOLLOWUP_ID"
-    [ -z "$FM_BACKLOG_FOLLOWUP_LOG_ERROR" ] \
-      || printf ' (not logged on %s: %s)' "$task" "$FM_BACKLOG_FOLLOWUP_LOG_ERROR"
+    FOLLOWUP_OUTCOME=" -> filed backlog item $FM_BACKLOG_FOLLOWUP_ID"
+    FOLLOWUP_LOG="$FOLLOWUP_LOG$task$FOLLOWUP_SEP${FM_BACKLOG_FOLLOWUP_MESSAGE//$nl/ }
+"
+    FOLLOWUP_LOG_PENDING=$task
   else
-    printf ' -> already filed as %s' "$FM_BACKLOG_FOLLOWUP_ID"
+    FOLLOWUP_OUTCOME=" -> already filed as $FM_BACKLOG_FOLLOWUP_ID"
   fi
+}
+
+# Log every queued follow-up on its parent with one locked rewrite per parent,
+# recording each parent whose log failed in FOLLOWUP_LOG_ERRORS.
+followup_log_flush() {
+  local sep=$FOLLOWUP_SEP nl=$'\n' parent rest logged message
+  local -a messages
+  FOLLOWUP_LOG_ERRORS=
+  [ -n "$FOLLOWUP_LOG" ] || return 0
+  while IFS=$sep read -r parent rest; do
+    [ -n "$parent" ] || continue
+    messages=()
+    while IFS=$sep read -r logged message; do
+      [ "$logged" != "$parent" ] || messages+=("$message")
+    done <<EOF
+$FOLLOWUP_LOG
+EOF
+    [ "${#messages[@]}" -gt 0 ] || continue
+    fm_backlog_append_message "$FOLLOWUP_DATA" "$parent" worker "${messages[@]}" </dev/null \
+      || FOLLOWUP_LOG_ERRORS="$FOLLOWUP_LOG_ERRORS$parent$sep${FM_BACKLOG_TRANSITION_ERROR//$nl/ }
+"
+  done <<EOF
+$FOLLOWUP_PARENTS
+EOF
+  FOLLOWUP_LOG=
+}
+
+followup_log_error() {  # <task>; prints why its follow-ups were not logged
+  local sep=$FOLLOWUP_SEP parent error
+  while IFS=$sep read -r parent error; do
+    [ "$parent" != "$1" ] || { printf '%s' "$error"; return 0; }
+  done <<EOF
+$FOLLOWUP_LOG_ERRORS
+EOF
 }
 
 # Print still-unread informational status lines (note: answers and reserved-key
@@ -728,7 +801,8 @@ file_followup() {  # <task> <status-line>
 # when the fold later advances the cursor. Prints nothing when nothing is
 # unread, which is the common case.
 print_unread_status_section() {
-  local snapshot=${1:-} unread task line shown=0
+  local snapshot=${1:-} unread task line error shown=0
+  local -a lines=() pending=()
 
   if [ -n "$snapshot" ]; then
     unread=$(scan_unread_surface_snapshot "$STATE" "$snapshot") || return 1
@@ -740,20 +814,30 @@ print_unread_status_section() {
   while IFS=$(printf '\t') read -r task line; do
     [ -n "$task" ] || continue
     [ -n "$line" ] || continue
+    FOLLOWUP_LOG_PENDING=
     if [ "$(status_line_verb "$line")" = followup ]; then
-      line="$line$(file_followup "$task" "$line")"
+      file_followup "$task" "$line" </dev/null
+      line="$line$FOLLOWUP_OUTCOME"
     fi
-    line="$task $line"
+    lines+=("$task $line")
+    pending+=("$FOLLOWUP_LOG_PENDING")
+  done <<EOF
+$unread
+EOF
+  followup_log_flush
+
+  while [ "$shown" -lt "${#lines[@]}" ]; do
+    line=${lines[shown]}
+    if [ -n "${pending[shown]}" ]; then
+      error=$(followup_log_error "${pending[shown]}")
+      [ -z "$error" ] || line="$line (not logged on ${pending[shown]}: $error)"
+    fi
     if [ "$shown" -eq 0 ]; then
       printf 'UNREAD STATUS (new since last drain, not re-printed after this presentation):\n' || return 1
     fi
     printf '%s\n' "$line" || return 1
     shown=$((shown + 1))
-  done <<EOF
-$unread
-EOF
-
-  [ "$shown" -gt 0 ] || return 0
+  done
 }
 
 # Print the consolidated OPEN DECISIONS section: every still-open
