@@ -8,6 +8,7 @@ fm_review_resolve_refs() {
   ID=$1
   local require_checkout=${2:-}
   case "$require_checkout" in ""|--require-checkout) ;; *) echo "error: invalid review refs option: $require_checkout" >&2; return 1 ;; esac
+# shellcheck disable=SC2153 # STATE is supplied by the caller.
 META="$STATE/$ID.meta"
 [ -f "$META" ] || { echo "error: no meta for task $ID at $META" >&2; return 1; }
 
@@ -164,7 +165,7 @@ if git -C "$PROJ" remote get-url origin >/dev/null 2>&1; then
   git -C "$WT" fetch origin "+refs/heads/$DEFAULT:refs/remotes/origin/$DEFAULT" --quiet || return 1
   BASE="origin/$DEFAULT"
   if [ -z "$RECORDED_BASE" ] && [ -e "$CONFIG/spawn-base-primary-checkout" ]; then
-    # shellcheck source=bin/fm-dod-lib.sh
+    # shellcheck source=bin/fm-dod-lib.sh disable=SC2153 # SCRIPT_DIR is supplied by the caller.
     . "$SCRIPT_DIR/fm-dod-lib.sh"
     MODE=$(grep '^mode=' "$META" | tail -1 | cut -d= -f2- || true)
     BASE=$(resolve_review_base)
