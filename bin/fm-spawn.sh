@@ -578,7 +578,7 @@ spawn_remote_worker() {
   harness=$HARNESS_ARG
   if [ -z "$harness" ]; then harness=$("$SCRIPT_DIR/fm-harness.sh" crew) || return 1; fi
   case "$harness" in pi|pi-signed) ;; *) echo "error: unverified remote worker harness $harness" >&2; return 1 ;; esac
-  fm_backlog_directory_present "$DATA/$ID" "remote task data directory" || { echo "error: $FM_BACKLOG_TRANSITION_ERROR" >&2; return 1; }
+  fm_backlog_directory_present "$DATA/$ID" "remote task data directory" || { echo "error: $FM_BACKLOG_TRANSITION_ERROR; scaffold the brief first with bin/fm-brief.sh" >&2; return 1; }
   brief="$DATA/$ID/brief.md"
   [ -f "$brief" ] && [ ! -L "$brief" ] || { echo "error: remote worker brief is unavailable" >&2; return 1; }
   fm_brief_require_herdr_lab "$brief" || return 1
