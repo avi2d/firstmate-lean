@@ -597,20 +597,21 @@ hold_key() {
   watch_window_key test:fm-held-merge
 }
 
-make_hold_home() {  # <name> <status-line> <hold|nohold>
-  local name=$1 line=$2 hold=$3 dir state
+make_hold_home() {  # <name> <status-line> <hold|nohold> [hold-first|status-first]
+  local name=$1 line=$2 hold=$3 order=${4:-hold-first} dir state
   dir=$(make_case "$name"); state="$dir/state"
   mkdir -p "$dir/data" "$dir/config"
   fm_test_tasks_toml "$dir/.tasks.toml" || return 1
   printf '## In flight\n\n## Queued\n\n## Done\n' > "$dir/data/backlog.md"
   (cd "$dir" && tasks-axi add held-merge 'delivered work' --file data/backlog.md) >/dev/null 2>&1 \
     || return 1
+  [ "$order" = hold-first ] || printf '%s\n' "$line" > "$state/held-merge.status"
   if [ "$hold" = hold ]; then
     run_hold "$dir" hold held-merge --reason 'awaiting the captain on the merge' || return 1
   fi
   printf 'window=test:fm-held-merge\nkind=ship\nharness=grok\nbackend=herdr\n' \
     > "$state/held-merge.meta"
-  printf '%s\n' "$line" > "$state/held-merge.status"
+  [ "$order" != hold-first ] || printf '%s\n' "$line" > "$state/held-merge.status"
   printf '%s' "$(seen_sig "$state/held-merge.status")" > "$state/.seen-held-merge_status"
   printf '%s\n' "$dir"
 }
@@ -668,6 +669,11 @@ hold_watch_churn() {  # <dir> <out> <capture> <label> <count>
 
 hold_stale_wakes() {  # <state>
   awk -F '\t' '$3 == "stale" && $4 == "test:fm-held-merge" { n++ } END { print n + 0 }' \
+    "$1/.wake-queue" 2>/dev/null || echo 0
+}
+
+hold_stalled_qa_wakes() {  # <state>
+  awk -F '\t' '$3 == "check" && $4 == "stalled-qa" { n++ } END { print n + 0 }' \
     "$1/.wake-queue" 2>/dev/null || echo 0
 }
 
@@ -747,6 +753,68 @@ test_stale_churn_without_a_captain_call_still_alarms() {
     done
   done
   pass "a stale window with no open captain call keeps alarming on every new hash"
+}
+
+test_relayed_captain_decision_does_not_realarm_on_pane_churn_or_stalled_qa() {
+  local line spec name dir state out capture kind round wakes
+  command -v tasks-axi >/dev/null 2>&1 \
+    || fail "tasks-axi is required (relayed captain decision)"
+  line="needs-decision [key=board-review] [at=$(( $(date +%s) - 3700 ))]: approve the board layout, A or B?"
+
+  dir=$(make_hold_home relayed-decision "$line" hold status-first) \
+    || fail "could not build a relayed-decision backlog fixture"
+  state="$dir/state"; out="$dir/watch.out"; capture="$dir/pane.txt"
+  kind=$(head -n 1 "$state/held-merge.captain-wait" 2>/dev/null) || kind=
+  [ "$kind" = unmatched ] \
+    || fail "the relay hold did not record an unlinked worker wait (receipt kind: '$kind')"
+
+  hold_watch_surface "$dir" "$out" "$capture" 'idle, elapsed 1s' \
+    || fail "first sight of the relayed decision did not surface"
+  wakes=$(hold_stalled_qa_wakes "$state")
+  [ "$wakes" -eq 0 ] \
+    || fail "a question already relayed to the captain raised stalled-qa $wakes time(s): $(cat "$state/.wake-queue")"
+  wakes=$(hold_stale_wakes "$state")
+  [ "$wakes" -eq 1 ] \
+    || fail "first sight of the relayed decision produced $wakes stale wakes instead of one"
+  ack_stopped_cycle "$state" "Inspected the parked worker; its question is held for the captain." \
+    || fail "could not acknowledge the first surface"
+
+  hold_watch_churn "$dir" "$out" "$capture" 'idle, tick' 2 \
+    || fail "pane churn re-alarmed a decision already relayed to the captain: $(cat "$state/.wake-queue" 2>/dev/null)"
+  wakes=$(( $(hold_stale_wakes "$state") + $(hold_stalled_qa_wakes "$state") ))
+  [ "$wakes" -eq 0 ] \
+    || fail "pane churn queued $wakes wake(s) for a decision already relayed to the captain"
+
+  for spec in \
+    "unheld-decision|$line" \
+    'idle-worker|working: still tidying the branch'
+  do
+    name=${spec%%|*}; line=${spec#*|}
+    dir=$(make_hold_home "$name" "$line" nohold status-first) \
+      || fail "[$name] could not build an unheld backlog fixture"
+    state="$dir/state"; out="$dir/watch.out"; capture="$dir/pane.txt"
+    if [ "$name" = unheld-decision ]; then
+      hold_watch_surface "$dir" "$out" "$capture" 'idle, elapsed 0s' \
+        || fail "[$name] an unheld aged question did not wake the watcher"
+      wakes=$(hold_stalled_qa_wakes "$state")
+      [ "$wakes" -eq 1 ] \
+        || fail "[$name] an unheld aged question raised stalled-qa $wakes time(s) instead of once"
+      ack_stopped_cycle "$state" "Inspected the parked worker; its question is not held." \
+        || fail "[$name] could not acknowledge the stalled-qa wake"
+    fi
+    round=1
+    while [ "$round" -le 2 ]; do
+      hold_watch_surface "$dir" "$out" "$capture" "idle, elapsed ${round}s" \
+        || fail "[$name] an idle worker with no captain wait stopped alarming on round $round"
+      wakes=$(hold_stale_wakes "$state")
+      [ "$wakes" -eq 1 ] \
+        || fail "[$name] round $round produced $wakes stale wakes instead of one"
+      ack_stopped_cycle "$state" "Inspected the bare shell on round $round; nothing holds this work for the captain." \
+        || fail "[$name] could not acknowledge round $round"
+      round=$((round + 1))
+    done
+  done
+  pass "a decision relayed to the captain alarms once and stays quiet, while unheld work keeps alarming"
 }
 
 
@@ -1490,7 +1558,8 @@ test_required_captain_hold_tests_fail_without_tasks_axi() {
     test_open_captain_call_bounds_stale_churn \
     test_stale_churn_without_a_captain_call_still_alarms \
     test_failed_wake_append_does_not_arm_the_captain_hold_throttle \
-    test_reheld_captain_call_starts_its_own_resurface_window
+    test_reheld_captain_call_starts_its_own_resurface_window \
+    test_relayed_captain_decision_does_not_realarm_on_pane_churn_or_stalled_qa
   do
     # Hide only this dependency's discovery in the child, regardless of where
     # the host installed it, while keeping the suite's setup tools available.
@@ -1512,7 +1581,7 @@ test_required_captain_hold_tests_fail_without_tasks_axi() {
     grep -F 'skip:' "$out" >/dev/null \
       && fail "$name skipped a required test: $(cat "$out")"
   done
-  pass "all four required captain-hold tests fail when tasks-axi is unavailable"
+  pass "all five required captain-hold tests fail when tasks-axi is unavailable"
 }
 
 if [ -n "${FM_TEST_ONLY:-}" ]; then
@@ -1531,6 +1600,7 @@ fm_test_run \
   test_live_paused_until_controls_recheck_time \
   test_open_captain_call_bounds_stale_churn \
   test_stale_churn_without_a_captain_call_still_alarms \
+  test_relayed_captain_decision_does_not_realarm_on_pane_churn_or_stalled_qa \
   test_failed_wake_append_does_not_arm_the_captain_hold_throttle \
   test_reheld_captain_call_starts_its_own_resurface_window \
   test_nonterminal_stale_pause_transitions_reclassify_unchanged_hash \
