@@ -591,7 +591,23 @@ case "$CMD" in
     capture_status_position "$TASK"
     if [ "$VERDICT" = captain ] && [ "$CAPTURED_STATUS_ENDPOINT" -gt 0 ] &&
       status_snapshot_latest_event "$STATE/$TASK.status" "$CAPTURED_STATUS_ENDPOINT" "$CAPTURED_STATUS_IDENT"; then
-      case "$(status_line_verb "$FM_STATUS_SNAPSHOT_EVENT_LINE")" in done|failed) TERMINAL=true ;; esac
+      case "$(status_line_verb "$FM_STATUS_SNAPSHOT_EVENT_LINE")" in
+        done|failed)
+          TERMINAL=true
+          if [ "$LAST_SEQ" -gt 0 ]; then
+            prior=$(jq -nr --arg task "$TASK" --arg ident "$CAPTURED_STATUS_IDENT" \
+              --argjson endpoint "$CAPTURED_STATUS_ENDPOINT" '
+              first(inputs | select(.terminal and .task == $task and
+                .statusIdent == $ident and .statusEndpoint == $endpoint) | .seq) // empty
+            ' "$STORE") || { fm_lock_release "$LOCK"; exit 1; }
+            if [ -n "$prior" ]; then
+              fm_lock_release "$LOCK"
+              printf '%s\n' "$prior"
+              exit 0
+            fi
+          fi
+          ;;
+      esac
     fi
     TERMINAL_FIELD=
     [ "$TERMINAL" = false ] || TERMINAL_FIELD=',"terminal":true'
