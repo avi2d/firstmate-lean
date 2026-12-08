@@ -27,7 +27,10 @@ CAPTAIN_META_LOCK=
 CAPTAIN_META_LOCK_HELD=0
 CAPTAIN_CONTROL_LOCK=
 CAPTAIN_CONTROL_LOCK_HELD=0
+CAPTAIN_ROW_READER=fm_backlog_row_show
+CAPTAIN_ROWS_FILE=
 captain_hold_cleanup() {
+  if [ -n "$CAPTAIN_ROWS_FILE" ]; then rm -f -- "$CAPTAIN_ROWS_FILE"; fi
   if [ "$CAPTAIN_META_LOCK_HELD" = 1 ]; then
     fm_lock_release "$CAPTAIN_META_LOCK" || true
     CAPTAIN_META_LOCK_HELD=0
@@ -73,6 +76,7 @@ Usage:
   fm-captain-hold.sh complete <origin-id> (--none | <task-id>...)
   fm-captain-hold.sh verify <origin-id>
   fm-captain-hold.sh settled <origin-id>
+  fm-captain-hold.sh finished-scouts <reported-scout-id>...
   fm-captain-hold.sh open <task-id> [--identity] [--distinguish-absent]
   fm-captain-hold.sh diverged
   fm-captain-hold.sh reconcile list
@@ -362,7 +366,7 @@ TASK_SHOW_OUTPUT=
 task_show() {  # <id>; sets TASK_SHOW_OUTPUT
   local data status=0 reason
   data=$(fm_backlog_data_absolute "$DATA") || fail "data directory cannot be resolved: $DATA"
-  TASK_SHOW_OUTPUT=$(fm_backlog_row_show "$data" "$1" --full 2>/dev/null) || status=$?
+  TASK_SHOW_OUTPUT=$("$CAPTAIN_ROW_READER" "$data" "$1" --full 2>/dev/null) || status=$?
   if [ "$status" -eq 124 ]; then
     reason=${TASK_SHOW_OUTPUT%%$'\n'*}
     printf 'fm-captain-hold: %s\n' \
@@ -2174,6 +2178,8 @@ EOF
 }
 
 command_verify() {
+  local predicate=$1 how rc
+  shift
   local origin=${1:-} meta reviewed keys entry key open resolved
   [ "$#" -eq 1 ] || { usage >&2; exit 2; }
   validate_slug origin-id "$origin"
@@ -2186,7 +2192,15 @@ command_verify() {
   if [ -n "$keys" ]; then
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
-      verify_entry_durable "$origin" "$entry" >/dev/null
+      resolved=$(verify_entry_durable "$origin" "$entry") || return $?
+      if [ "$predicate" = settled ]; then
+        how=${resolved#* }
+        if [ "${how%% *}" != archived ]; then
+          rc=0
+          command_open "${resolved%% *}" --distinguish-absent || rc=$?
+          [ "$rc" -eq 1 ] || return 1
+        fi
+      fi
     done <<EOF
 $(printf '%s\n' "$keys" | tr ',' '\n')
 EOF
@@ -2374,7 +2388,7 @@ command_open() {  # <task-id> [--identity] [--distinguish-absent]
   if [ "$(fm_backlog_backend_value "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}")" != backlog-md ]; then
     fm_tasks_axi_compatible || { printf 'fm-captain-hold: compatible tasks-axi is required\n' >&2; exit 2; }
   fi
-  if fm_backlog_row_probe "$data" "$id"; then
+  if fm_backlog_row_probe "$data" "$id" "$CAPTAIN_ROW_READER"; then
     state=${FM_BACKLOG_ROW_STATE%% *}
     if [ "$state" != "done" ] && [ "$FM_BACKLOG_ROW_HOLD_KIND" = captain ]; then
       if [ "$identity" -eq 1 ]; then
@@ -2400,6 +2414,34 @@ command_open() {  # <task-id> [--identity] [--distinguish-absent]
   exit 2
 }
 
+captain_snapshot_row() {
+  local row
+  row=$(jq -er --arg id "$2" '.[$id] // "code: NOT_FOUND"' "$CAPTAIN_ROWS_FILE") || return 2
+  printf '%s\n' "$row"
+  [ "$row" != 'code: NOT_FOUND' ]
+}
+
+command_finished_scouts() {
+  local id rc data secs=${FM_BACKLOG_ROW_TIMEOUT_SECS:-10}
+  [ "$#" -gt 0 ] || return 0
+  if [ "$(fm_backlog_backend_value "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}")" = backlog-md ]; then
+    data=$(fm_backlog_data_absolute "$DATA") || return 2
+    fm_backlog_source_present "$data" "$DATA" || fail "$FM_BACKLOG_TRANSITION_ERROR"
+    CAPTAIN_ROWS_FILE=$(mktemp "${TMPDIR:-/tmp}/fm-finished-scouts.XXXXXX") || return 2
+    case "$secs" in ''|*[!0-9]*) secs=10 ;; esac
+    [ "$secs" -gt 0 ] 2>/dev/null || secs=10
+    fm_run_timed "$secs" python3 "$SCRIPT_DIR/fm-backlog-md/locked.py" "$data" .fm-backlog-md.lock \
+      "$SCRIPT_DIR/fm-backlog-md/show-active.cjs" > "$CAPTAIN_ROWS_FILE" || fail "could not read the Backlog.md board for the finished workspace scan"
+    CAPTAIN_ROW_READER=captain_snapshot_row
+  fi
+  for id in "$@"; do
+    (command_verify settled "$id") >/dev/null 2>&1 || continue
+    rc=0
+    (command_open "$id") >/dev/null 2>&1 || rc=$?
+    if [ "$rc" -eq 1 ]; then printf 'finished workspace open: %s\n' "$id"; fi
+  done
+}
+
 case "${1:-}" in
   hold) shift; command_hold "$@" ;;
   answer) shift; command_answer "$@" ;;
@@ -2409,27 +2451,9 @@ case "${1:-}" in
   unbind) shift; command_unbind "$@" ;;
   binding) shift; command_binding "$@" ;;
   complete) shift; command_complete "$@" ;;
-  verify) shift; command_verify "$@" ;;
-  settled)
-    shift
-    [ "$#" -eq 1 ] || exit 2
-    origin=$1
-    command_verify "$origin" >/dev/null || exit 1
-    keys=$(meta_value "$STATE/$origin.meta" decision_keys)
-    while IFS= read -r entry; do
-      [ -n "$entry" ] || continue
-      resolved=$(verify_entry_durable "$origin" "$entry") || exit 1
-      resolved_id=${resolved%% *}
-      remainder=${resolved#* }
-      how=${remainder%% *}
-      [ "$how" != archived ] || continue
-      rc=0
-      command_open "$resolved_id" --distinguish-absent || rc=$?
-      [ "$rc" -eq 1 ] || exit 1
-    done <<EOF
-$(printf '%s\n' "$keys" | tr ',' '\n')
-EOF
-    ;;
+  verify) shift; command_verify verify "$@" ;;
+  settled) shift; command_verify settled "$@" >/dev/null ;;
+  finished-scouts) shift; command_finished_scouts "$@" ;;
   open) shift; command_open "$@" ;;
   diverged) shift; command_diverged "$@" ;;
   reconcile) shift; command_reconcile "$@" ;;
