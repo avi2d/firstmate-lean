@@ -274,6 +274,10 @@ if [ "$KIND" = ship ] && [ "$MODE" != local-only ] && [ "$PROJECT_DIR_SET" -eq 1
       ;;
   esac
 fi
+[ "${#POS[@]}" -ge 1 ] || {
+  echo "error: missing <task-id>: usage is fm-brief.sh <task-id> <repo-name> --mode <no-mistakes|direct-PR|local-only> [options] (or --scout)" >&2
+  exit 2
+}
 ID=${POS[0]}
 WORKER_NAME=$ID
 if [ -n "${FM_BRIEF_WORKER_NAME:-}" ]; then
@@ -425,6 +429,10 @@ if fm_local_tests_off; then
   LOCAL_TESTS_BLOCK="$(fm_local_tests_section)"$'\n\n'
 fi
 
+[ "${#POS[@]}" -ge 2 ] || {
+  echo "error: missing <repo-name> (project path) for task '$ID': usage is fm-brief.sh <task-id> <repo-name> --mode <no-mistakes|direct-PR|local-only> [options] (or --scout)" >&2
+  exit 2
+}
 REPO=${POS[1]}
 
 if [ "$HERDR_LAB" -eq 1 ]; then
