@@ -22,7 +22,9 @@ cat > "$FAKE_ROOT/bin/fm-on.sh" <<'SH'
 set -eu
 case "$*" in
   *' capabilities') printf 'fm-remote-worker-control.v2\n' ;;
-  *' relaunch test-task'*)
+  *' route test-task')
+    printf 'schema=fm-remote-worker-control.v1\nbackend=herdr\ntarget=fm-lab-test:w1:pane1\nherdr_session=fm-lab-test\nworktree=/remote/worktree\nproject=/remote/home/projects/alpha\n' ;;
+  *' spawn-relaunch test-task'*)
     printf '%s\n' "$*" > "$FM_HOME/relaunch-args"
     printf 'schema=fm-remote-worker-control.v1\nbackend=herdr\ntarget=fm-lab-test:w2:pane2\nherdr_session=fm-lab-test\nworktree=/remote/worktree\nproject=/remote/home/projects/alpha\n' ;;
   *' claude-account-check '*)
@@ -217,6 +219,8 @@ FM_HOME="$h" "$ROOT/bin/fm-tasks-axi.sh" list --state queued | grep -F 'launch-d
 pass "a confirmed host launch deferral stays queued with a local clone"
 
 missing_out=$(FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM_SPAWN_NO_GUARD=1 bash "$FAKE_ROOT/bin/fm-spawn.sh" missing-brief "$HOME_DIR/projects/alpha" --scout --harness pi 2>&1) && missing_rc=0 || missing_rc=$?
+awk '{ if ($0 == "worktree=/remote/worktree") print "worktree=/remote/home"; else print }' "$HOME_DIR/state/test-task.meta" > "$TMP_ROOT/stale-meta"
+mv "$TMP_ROOT/stale-meta" "$HOME_DIR/state/test-task.meta"
 relaunch_out=$(FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM_SPAWN_NO_GUARD=1 bash "$FAKE_ROOT/bin/fm-spawn.sh" test-task --relaunch 2>&1) && relaunch_rc=0 || relaunch_rc=$?
 failed=0
 if [ "$missing_rc" -eq 0 ] || ! printf '%s\n' "$missing_out" | grep -F 'fm-brief.sh' >/dev/null; then
@@ -226,7 +230,7 @@ else
   pass "missing remote brief names the scaffold instead of an opaque directory error"
 fi
 if [ "$relaunch_rc" -ne 0 ] || [ ! -f "$HOME_DIR/relaunch-args" ] ||
-  ! grep -Fx 'exec-one fm-remote-worker-control.sh relaunch test-task' "$HOME_DIR/relaunch-args" >/dev/null ||
+  ! grep -Fx 'exec-one fm-remote-worker-control.sh spawn-relaunch test-task' "$HOME_DIR/relaunch-args" >/dev/null ||
   ! grep -Fx 'worktree=/remote/worktree' "$HOME_DIR/state/test-task.meta" >/dev/null ||
   ! grep -Fx 'remote_target=fm-lab-test:w2:pane2' "$HOME_DIR/state/test-task.meta" >/dev/null; then
   printf 'FAIL: remote relaunch did not use its host, backend and task worktree: %s\n' "$relaunch_out" >&2

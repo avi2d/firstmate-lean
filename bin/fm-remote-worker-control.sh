@@ -568,6 +568,14 @@ case "${1:-}" in
     [ "$#" -ge 2 ] || die "relaunch requires a task id"
     worker_control_hop "$2" relaunch "${@:3}"
     ;;
+  spawn-relaunch)
+    [ "$#" -ge 2 ] || die "spawn-relaunch requires a task id"
+    id=$2
+    worker_endpoint_require "$id"
+    session=$(execution_session)
+    HERDR_SESSION="$session" FM_HOME="$TARGET_HOME" "$SCRIPT_DIR/fm-spawn.sh" "$id" --relaunch "${@:3}" >&2
+    route "$id"
+    ;;
   teardown)
     [ "$#" -eq 2 ] || { [ "$#" -eq 3 ] && [ "$3" = --force ]; } || die "teardown requires a task id and optional --force"
     worker_teardown "$2" "${3:-}"
