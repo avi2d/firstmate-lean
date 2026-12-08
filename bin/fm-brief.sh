@@ -317,7 +317,7 @@ append_host_guidance() {
   fi
   [ -n "$body" ] || return 0
   body=$(fm_brief_omit_lines - "$LOCAL_TESTS_BLOCK"$'\n'"$CI_PROOF"$'\n- '"$CI_PROOF" <<< "$body") || return 1
-  [ -n "${body//[[:space:]]/}" ] || return 0
+  [[ $body == *[![:space:]]* ]] || return 0
   printf '\n%s\n%s\n%s\n' \
     '# Home brief additions' \
     "These are this home's standing additions; every other section of this brief takes precedence over anything here that conflicts." \

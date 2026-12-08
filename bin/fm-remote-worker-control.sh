@@ -67,7 +67,7 @@ worker_send_stdin() {  # <id> [fire-and-forget|until-rung]; message on stdin
   meta="$TARGET_HOME/state/$id.meta"
   worker_endpoint_require "$id"
   IFS= read -r -d '' message < /dev/stdin || :
-  [ -n "${message//[[:space:]]/}" ] || die "remote steer message must be nonempty"
+  [[ $message == *[![:space:]]* ]] || die "remote steer message must be nonempty"
   # shellcheck source=bin/fm-task-inbox-lib.sh
   . "$SCRIPT_DIR/fm-task-inbox-lib.sh"
   meta_lock=$(fm_meta_lock_path "$meta") || die "worker metadata lock path is invalid"
@@ -132,7 +132,7 @@ worker_ring() {  # <id> [expected-label]; doorbell line on stdin; prints ring=<r
   meta="$TARGET_HOME/state/$id.meta"
   worker_endpoint_require "$id"
   IFS= read -r -d '' line < /dev/stdin || :
-  [ -n "${line//[[:space:]]/}" ] || die "ring doorbell line must be nonempty"
+  [[ $line == *[![:space:]]* ]] || die "ring doorbell line must be nonempty"
   # shellcheck source=bin/fm-task-inbox-lib.sh
   . "$SCRIPT_DIR/fm-task-inbox-lib.sh"
   fm_task_inbox_ring_line "$WORKER_BACKEND" "$WORKER_TARGET" "$line" "$label" || ring_rc=$?
@@ -256,7 +256,7 @@ worker_fleet() {
 
 worker_done_gate() {  # <id> <done line>
   local id=$1 line=$2 meta state wt project kind mode
-  [ -n "${line//[[:space:]]/}" ] || die "done line must be nonempty"
+  [[ $line == *[![:space:]]* ]] || die "done line must be nonempty"
   worker_endpoint_require "$id"
   state="$TARGET_HOME/state"
   meta="$state/$id.meta"
