@@ -1449,8 +1449,15 @@ if [ "$RELAUNCH" -eq 0 ] && [ "$LOCAL_OVERRIDE" -eq 0 ] && [ "${#POS[@]}" -ge 2 
             rm -f "$ordered_err"
             exit 0
           fi
-          case "$ordered_rc" in 75|124|255) ;; *) exit "$ordered_rc" ;; esac
+          case "$ordered_rc" in 75|124|255) ;; *)
+            cat "$ordered_err" >&2
+            rm -f "$ordered_err"
+            exit "$ordered_rc"
+            ;;
+          esac
           if [ -e "$STATE/$ID.meta" ] || [ -L "$STATE/$ID.meta" ]; then
+            cat "$ordered_err" >&2
+            rm -f "$ordered_err"
             exit "$ordered_rc"
           fi
           if [ "$SPAWN_TASK_LOCK_HELD" = 1 ]; then
