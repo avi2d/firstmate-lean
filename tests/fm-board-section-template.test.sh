@@ -7,7 +7,6 @@ set -u
 
 TEMPLATE="$ROOT/bin/fm-board-section-template.sh"
 PRESETS="$ROOT/bin/board-sections/presets.json"
-TMP_ROOT=$(fm_test_tmproot fm-board-section-template)
 
 preset_sections() {
   python3 -c 'import json,sys; print("\n".join("- %s (%s)" % (r[0], r[1]) for r in json.load(open(sys.argv[1]))[sys.argv[2]]))' "$PRESETS" "$1"
@@ -20,7 +19,7 @@ test_plan_template_carries_preset_sections() {
   expected=$(preset_sections plan)
   [ "$sections" = "$expected" ] || fail "template sections diverged from presets.json (got: $sections)"
   assert_contains "$out" 'data-captain-choice="yes"' "plan template omitted the choice rule"
-  assert_contains "$out" 'python3 $FM_ROOT/bin/board-sections/check-sections.py' "template omitted the validation command"
+  assert_contains "$out" "python3 \$FM_ROOT/bin/board-sections/check-sections.py" "template omitted the validation command"
   assert_not_contains "$out" "data-relationship" "plan has no conditional section, so the template must not declare one"
   pass "plan template carries the preset sections in order"
 }
