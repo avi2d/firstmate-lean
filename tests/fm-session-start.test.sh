@@ -2800,8 +2800,72 @@ SH
   pass "startup recovers a pending remote worker and accepts a slow healthy route"
 }
 
+test_hung_remote_probes_share_one_deadline_instead_of_truncating_the_digest() {
+  local rec root home fakebin out status=0 id rows pid stray=0 attempt
+  rec=$(new_world remote-hang)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  printf '%s\n' "- winexec - execution (host: testhost; root: $ROOT; home: /tmp/exechome; session: fm-remote; scope: workers; projects: alpha; added 2026-01-01)" > "$home/data/remote-homes.md"
+  for id in task-a-hang task-c-live task-e-hang; do
+    printf '%s\n' "window=remote:$id" "endpoint_task_id=$id" 'worktree=/tmp/exechome' 'project=/tmp/exechome/projects/alpha' 'kind=ship' 'harness=pi' 'spawn_gen=s1' 'remote_host=testhost' 'remote_route=winexec' "remote_root=$ROOT" 'remote_backend=herdr' "remote_target=fm-remote:ws:$id" > "$home/state/$id.meta"
+  done
+  printf 'kind=ship\n' > "$home/state/task-b-local.meta"
+  printf 'kind=ship\n' > "$home/state/task-d-local.meta"
+  cat > "$fakebin/ssh" <<'SH'
+#!/usr/bin/env bash
+encoded=${!#}
+args=$(printf '%s' "$encoded" | base64 -d 2>/dev/null | tr '\0' ' ')
+case "$args" in
+  *'fm-remote-worker-control.sh state task-c-live'*) printf '%s\n' alive ;;
+  *'fm-session-start.sh --heavy-limit'*|*'fm-remote-worker-control.sh state task-'*'-hang'*)
+    printf '%s\n' "$$" >> "$FM_HOME/hung-ssh-pids"
+    exec sleep 600 ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$fakebin/ssh"
+
+  out=$(FM_SSH_BIN="$fakebin/ssh" FM_SESSION_START_REMOTE_TIMEOUT=3 FM_SESSION_START_TIMEOUT=25 \
+    run_session_start "$home" "$ROOT" "$fakebin:$BASE_PATH") || status=$?
+
+  expect_code 0 "$status" "hung remote probes must not fail the digest"
+  assert_not_contains "$out" "STARTUP TRUNCATED - SESSION START" \
+    "hung remote probes ran the digest into its runtime bound"
+  assert_contains "$out" \
+    "winexec: heavy worker limit unavailable (the remote probe did not answer within 3s; the digest continued past it)" \
+    "a hung remote limit probe was not reported as unanswered"
+  for id in task-a-hang task-e-hang; do
+    assert_contains "$out" \
+      "$id [ship] endpoint: unknown (backend=remote window=remote:$id - the remote probe did not answer within 3s; the digest continued past it)" \
+      "the hung remote probe for $id was not printed as unknown"
+  done
+  assert_contains "$out" "task-c-live [ship] endpoint: alive (backend=remote window=remote:task-c-live)" \
+    "an answering remote probe lost its verdict to a hung one"
+  rows=$(printf '%s\n' "$out" | sed -n 's/^\(task-[a-e]-[a-z]*\) \[ship\].*/\1/p' | tr '\n' ' ')
+  [ "$rows" = "task-a-hang task-b-local task-c-live task-d-local task-e-hang " ] ||
+    fail "work under way rows lost their digest order: $rows"
+  assert_contains "$out" "$(printf '\nCONTEXT\n')" "hung remote probes cost the digest its context section"
+  assert_contains "$out" "$(printf '\nNEXT STEP\n')" "hung remote probes cost the digest its next step"
+
+  [ -s "$home/hung-ssh-pids" ] || fail "the hanging remote-probe fixture never ran"
+  while IFS= read -r pid; do
+    attempt=0
+    while kill -0 "$pid" 2>/dev/null && [ "$attempt" -lt 20 ]; do
+      attempt=$((attempt + 1))
+      sleep 0.1
+    done
+    ! kill -0 "$pid" 2>/dev/null || stray=$((stray + 1))
+  done < "$home/hung-ssh-pids"
+  [ "$stray" -eq 0 ] || fail "the shared remote deadline left $stray hung ssh process(es) behind"
+  pass "hung remote probes share one deadline, print as unknown, and leave the digest whole"
+}
+
 test_default_deadline_does_not_lose_banner_to_pi_tool_cap
 test_remote_startup_does_not_serialize_independent_workers_or_lose_pending_recovery
+test_hung_remote_probes_share_one_deadline_instead_of_truncating_the_digest
 test_startup_reports_configured_heavy_limit_instead_of_stale_value
 test_context_digest_absent_empty_present
 test_lock_refusal_read_only_path
