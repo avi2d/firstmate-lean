@@ -110,14 +110,18 @@ def valid_worker(args):
         return len(args) == 1 and re.fullmatch(r"[0-9]{1,18}\.msg", args[0])
     if verb == "done-gate":
         return len(args) == 1 and re.fullmatch(r"done(?: \[at=[0-9]+\])?: *\S[^\n\r]*", args[0])
-    if verb == "relaunch":
-        return valid_options(args, {
+    if verb in {"relaunch", "spawn-relaunch"}:
+        rules = {
             "--harness": lambda value: value in HARNESSES,
             "--model": selector,
             "--effort": lambda value: value in EFFORTS,
             "--claude-account": safe_id,
-            "--note": lambda value: bool(value.strip()) and not value.startswith("--"),
-        })
+        }
+        if verb == "relaunch":
+            rules["--note"] = lambda value: bool(value.strip()) and not value.startswith("--")
+        else:
+            rules["--herdr-resume-lock-wait"] = None
+        return valid_options(args, rules)
     return False
 
 

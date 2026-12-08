@@ -578,7 +578,7 @@ spawn_remote_worker() {
   harness=$HARNESS_ARG
   if [ -z "$harness" ]; then harness=$("$SCRIPT_DIR/fm-harness.sh" crew) || return 1; fi
   case "$harness" in pi|pi-signed) ;; *) echo "error: unverified remote worker harness $harness" >&2; return 1 ;; esac
-  fm_backlog_directory_present "$DATA/$ID" "remote task data directory" || { echo "error: $FM_BACKLOG_TRANSITION_ERROR" >&2; return 1; }
+  fm_backlog_directory_present "$DATA/$ID" "remote task data directory" || { echo "error: $FM_BACKLOG_TRANSITION_ERROR; scaffold the brief first with bin/fm-brief.sh" >&2; return 1; }
   brief="$DATA/$ID/brief.md"
   [ -f "$brief" ] && [ ! -L "$brief" ] || { echo "error: remote worker brief is unavailable" >&2; return 1; }
   fm_brief_require_herdr_lab "$brief" || return 1
@@ -690,7 +690,7 @@ spawn_remote_worker() {
   tmp="$STATE/.$ID.remote-meta.$$"
   remote_spawn_gen="s$(date +%s).${BASHPID:-$$}.$RANDOM"
   {
-    printf 'window=remote:%s\nendpoint_task_id=%s\nworktree=%s\nproject=%s/projects/%s\n' "$ID" "$ID" "$home" "$home" "$project"
+    printf 'window=remote:%s\nendpoint_task_id=%s\nworktree=pending\nproject=%s/projects/%s\n' "$ID" "$ID" "$home" "$project"
     printf 'kind=%s\nharness=%s\nmodel=%s\neffort=%s\nspawn_gen=%s\n' "$KIND" "$harness" "${MODEL:-default}" "${EFFORT:-default}" "$remote_spawn_gen"
     if [ "$KIND" = ship ]; then
       printf 'mode=%s\nyolo=%s\nbranch=%s\n' "$MODE" "$YOLO" "$BRANCH"
@@ -1305,6 +1305,74 @@ if [ "$RELAUNCH" -eq 1 ]; then
     echo "error: another lifecycle action is already running for task $ID" >&2
     exit 1
   fi
+fi
+if [ "$RELAUNCH" -eq 1 ] && [ -n "$(fm_meta_get "$STATE/$ID.meta" remote_host)" ]; then
+  [ "${#POS[@]}" -eq 1 ] || { echo 'error: --relaunch takes the task id only' >&2; exit 1; }
+  remote_meta="$STATE/$ID.meta"
+  fm_backend_validate_task_endpoint "$remote_meta" "$ID" || exit 1
+  [ "$FM_BACKEND_VALIDATED_BACKEND" = remote ] || exit 1
+  remote_route=$(fm_meta_get "$remote_meta" remote_route)
+  remote_backend=$(fm_meta_get "$remote_meta" remote_backend)
+  remote_project=$(fm_meta_get "$remote_meta" project)
+  remote_recorded_wt=$(fm_meta_get "$remote_meta" worktree)
+  [ "$(fm_remote_registry_field "$DATA/remote-homes.md" "$remote_route" host)" = "$(fm_meta_get "$remote_meta" remote_host)" ] &&
+    [ "$(fm_remote_registry_field "$DATA/remote-homes.md" "$remote_route" root)" = "$(fm_meta_get "$remote_meta" remote_root)" ] || {
+    echo "error: remote route no longer matches task $ID's recorded host and root" >&2; exit 1;
+  }
+  remote_home=$(fm_remote_registry_field "$DATA/remote-homes.md" "$remote_route" home) || exit 1
+  remote_info=$(fm_run_timed 180 "$SCRIPT_DIR/fm-on.sh" "$remote_route" fm-remote-worker-control.sh route "$ID") || {
+    echo "error: cannot verify task $ID's remote record before relaunch" >&2; exit 1;
+  }
+  remote_wt=$(printf '%s\n' "$remote_info" | sed -n 's/^worktree=//p')
+  [ "$(printf '%s\n' "$remote_info" | sed -n 's/^backend=//p')" = "$remote_backend" ] &&
+    [ "$(printf '%s\n' "$remote_info" | sed -n 's/^project=//p')" = "$remote_project" ] &&
+    [ "$(printf '%s\n' "$remote_info" | sed -n 's/^target=//p')" = "$(fm_meta_get "$remote_meta" remote_target)" ] &&
+    [ "$(printf '%s\n' "$remote_info" | sed -n 's/^herdr_session=//p')" = "$(fm_meta_get "$remote_meta" remote_herdr_session)" ] || {
+    echo "error: task $ID's remote backend or project differs from its recorded identity" >&2; exit 1;
+  }
+  case "$remote_wt" in /*) ;; *) echo "error: task $ID's remote worktree is invalid" >&2; exit 1 ;; esac
+  if [ "$remote_wt" = "$remote_home" ] || [ "$remote_wt" = "$remote_project" ] ||
+    { [ "$remote_recorded_wt" != "$remote_wt" ] && [ "$remote_recorded_wt" != "$remote_home" ]; }; then
+    echo "error: task $ID's remote worktree does not match its recorded identity" >&2; exit 1
+  fi
+  remote_args=(spawn-relaunch "$ID")
+  [ "$HARNESS_SET" -eq 0 ] || remote_args+=(--harness "$HARNESS_ARG")
+  [ "$MODEL_SET" -eq 0 ] || remote_args+=(--model "$MODEL")
+  [ "$EFFORT_SET" -eq 0 ] || remote_args+=(--effort "$EFFORT")
+  [ "$CLAUDE_ACCOUNT_SET" -eq 0 ] || remote_args+=(--claude-account "$CLAUDE_ACCOUNT")
+  [ "$HERDR_RESUME_LOCK_WAIT" -eq 0 ] || remote_args+=(--herdr-resume-lock-wait)
+  remote_rc=0
+  remote_info=$(fm_run_timed 180 "$SCRIPT_DIR/fm-on.sh" "$remote_route" fm-remote-worker-control.sh "${remote_args[@]}") || remote_rc=$?
+  if [ "$remote_rc" -ne 0 ]; then
+    echo "error: remote relaunch of $ID returned $remote_rc; verify its state before retrying" >&2
+    exit "$remote_rc"
+  fi
+  remote_target=$(printf '%s\n' "$remote_info" | sed -n 's/^target=//p')
+  remote_session=$(printf '%s\n' "$remote_info" | sed -n 's/^herdr_session=//p')
+  [ "$(printf '%s\n' "$remote_info" | sed -n 's/^backend=//p')" = "$remote_backend" ] &&
+    [ "$(printf '%s\n' "$remote_info" | sed -n 's/^project=//p')" = "$remote_project" ] &&
+    [ "$(printf '%s\n' "$remote_info" | sed -n 's/^worktree=//p')" = "$remote_wt" ] &&
+    [ "$remote_session" = "$(fm_meta_get "$remote_meta" remote_herdr_session)" ] || {
+    echo "error: remote relaunch of $ID returned inconsistent identity; verify its state before retrying" >&2; exit 1;
+  }
+  SPAWN_META_LOCK=$(fm_meta_lock_path "$remote_meta") || exit 1
+  fm_lock_acquire_wait "$SPAWN_META_LOCK" || exit 1
+  SPAWN_META_LOCK_HELD=1
+  remote_tmp="$STATE/.$ID.remote-relaunch.$$"
+  awk -v wt="$remote_wt" -v target="$remote_target" -v session="$remote_session" '
+    /^worktree=/ { print "worktree=" wt; next }
+    /^remote_target=/ { print "remote_target=" target; next }
+    /^remote_herdr_session=/ { print "remote_herdr_session=" session; next }
+    { print }
+  ' "$remote_meta" > "$remote_tmp"
+  if ! fm_backend_validate_task_endpoint "$remote_tmp" "$ID" ||
+    ! fm_backlog_atomic_transition publish "$remote_tmp" "$remote_meta" "task record" "$STATE"; then
+    rm -f "$remote_tmp"
+    echo "error: remote relaunch of $ID completed but its record could not be updated; verify its state before retrying" >&2
+    exit 1
+  fi
+  printf 'relaunched %s on %s in %s\n' "$ID" "$(fm_meta_get "$remote_meta" remote_host)" "$remote_wt"
+  exit 0
 fi
 if [ "$RELAUNCH" -eq 0 ]; then
   mkdir -p "$STATE" || {

@@ -22,6 +22,11 @@ cat > "$FAKE_ROOT/bin/fm-on.sh" <<'SH'
 set -eu
 case "$*" in
   *' capabilities') printf 'fm-remote-worker-control.v2\n' ;;
+  *' route test-task')
+    printf 'schema=fm-remote-worker-control.v1\nbackend=herdr\ntarget=fm-lab-test:w1:pane1\nherdr_session=fm-lab-test\nworktree=/remote/worktree\nproject=/remote/home/projects/alpha\n' ;;
+  *' spawn-relaunch test-task'*)
+    printf '%s\n' "$*" > "$FM_HOME/relaunch-args"
+    printf 'schema=fm-remote-worker-control.v1\nbackend=herdr\ntarget=fm-lab-test:w2:pane2\nherdr_session=fm-lab-test\nworktree=/remote/worktree\nproject=/remote/home/projects/alpha\n' ;;
   *' claude-account-check '*)
     [ "${FM_TEST_OLD_HOST:-0}" != 1 ] || { printf 'error: unknown remote worker command\n' >&2; exit 1; }
     [ "$6" = main ] || { printf 'error: --claude-account %s needs a login declared for it in config/claude-accounts: /remote/home/config/claude-accounts\n' "$6" >&2; exit 1; }
@@ -111,7 +116,8 @@ rc=0
 out=$(FM_TEST_LAUNCH_DEFER=1 FM_TEST_NO_RECEIPT=1 remote_spawn remote-unconfirmed-defer --claude-account main) || rc=$?
 [ "$rc" -ne 75 ] && [ "$rc" -ne 0 ] || fail "unconfirmed defer allowed a local fallback: $out"
 assert_grep 'remote_target=pending' "$HOME_DIR/state/remote-unconfirmed-defer.meta" "unconfirmed defer removed the pending record"
-pass "unconfirmed remote defer preserves the pending record instead of starting another worker"
+assert_no_grep 'worktree=/remote/home' "$HOME_DIR/state/remote-unconfirmed-defer.meta" "unconfirmed launch falsely records the execution home as its worktree"
+pass "unconfirmed remote defer preserves the pending record without naming the execution home as its worktree"
 
 new_remote_scout remote-error
 rc=0
@@ -212,3 +218,25 @@ out=$(choose_run "$h" launch-deferred 2.8 1.0 99 0 1) || rc=$?
 [ ! -e "$h/state/launch-deferred.meta" ] || fail "a deferred launch left a worker record"
 FM_HOME="$h" "$ROOT/bin/fm-tasks-axi.sh" list --state queued | grep -F 'launch-deferred' >/dev/null || fail "a deferred launch left the queue"
 pass "a confirmed host launch deferral stays queued with a local clone"
+
+missing_out=$(FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM_SPAWN_NO_GUARD=1 bash "$FAKE_ROOT/bin/fm-spawn.sh" missing-brief "$HOME_DIR/projects/alpha" --scout --harness pi 2>&1) && missing_rc=0 || missing_rc=$?
+awk '{ if ($0 == "worktree=/remote/worktree") print "worktree=/remote/home"; else print }' "$HOME_DIR/state/test-task.meta" > "$TMP_ROOT/stale-meta"
+mv "$TMP_ROOT/stale-meta" "$HOME_DIR/state/test-task.meta"
+relaunch_out=$(FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM_SPAWN_NO_GUARD=1 bash "$FAKE_ROOT/bin/fm-spawn.sh" test-task --relaunch 2>&1) && relaunch_rc=0 || relaunch_rc=$?
+failed=0
+if [ "$missing_rc" -eq 0 ] || ! printf '%s\n' "$missing_out" | grep -F 'fm-brief.sh' >/dev/null; then
+  printf 'FAIL: missing remote brief does not name the scaffold step: %s\n' "$missing_out" >&2
+  failed=1
+else
+  pass "missing remote brief names the scaffold instead of an opaque directory error"
+fi
+if [ "$relaunch_rc" -ne 0 ] || [ ! -f "$HOME_DIR/relaunch-args" ] ||
+  ! grep -Fx 'exec-one fm-remote-worker-control.sh spawn-relaunch test-task' "$HOME_DIR/relaunch-args" >/dev/null ||
+  ! grep -Fx 'worktree=/remote/worktree' "$HOME_DIR/state/test-task.meta" >/dev/null ||
+  ! grep -Fx 'remote_target=fm-lab-test:w2:pane2' "$HOME_DIR/state/test-task.meta" >/dev/null; then
+  printf 'FAIL: remote relaunch did not use its host, backend and task worktree: %s\n' "$relaunch_out" >&2
+  failed=1
+else
+  pass "remote relaunch uses the recorded host and worktree instead of treating remote as a backend"
+fi
+[ "$failed" -eq 0 ] || exit 1

@@ -65,7 +65,7 @@ printf 'exec-one\n' > "$REMOTE_HOME/.fm-exec-home"
 printf 'manual\n' > "$REMOTE_HOME/config/backlog-backend"
 printf 'fm-lab-test\n' > "$REMOTE_HOME/config/herdr-session"
 fm_git_init_commit "$REMOTE_HOME/projects/alpha"
-git clone -q "$REMOTE_HOME/projects/alpha" "$TMP_ROOT/slot"
+git -C "$REMOTE_HOME/projects/alpha" worktree add -q --detach "$TMP_ROOT/slot"
 printf '%s' "$TMP_ROOT/slot" > "$FAKE/slot"
 printf '%s' "$REMOTE_HOME/projects/alpha" > "$FAKE/cwd"
 printf '%s' "$REMOTE_HOME/projects/alpha" > "$FAKE/fg"
@@ -155,6 +155,15 @@ if [ "$(uname -s)" = Darwin ]; then
   cmp -s "$TMP_ROOT/agents-before" "$TMP_ROOT/agents-after" || fail "account launch-agent directory changed during local transport"
 fi
 pass "local transport launches through the remote job worker and host-local spawn"
+
+[ "$(grep '^worktree=' "$PARENT/state/e2e-scout.meta")" = "worktree=$TMP_ROOT/slot" ] || fail "remote launch recorded the execution home instead of its task worktree"
+rm -f "$FAKE/live" "$FAKE/launch"
+touch "$FAKE/closed-%9"
+out=$(FM_HOME="$PARENT" FM_SPAWN_NO_GUARD=1 FM_SSH_BIN="$FAKE/ssh" FM_REMOTE_JOB_STATE_ROOT="$JOB_STATE" FM_REMOTE_JOB_PLATFORM_OVERRIDE=Linux "$ROOT/bin/fm-spawn.sh" e2e-scout --relaunch 2>&1) || fail "remote relaunch rejected a missing endpoint instead of replacing it: $out"
+[ -f "$FAKE/launch" ] || fail "remote relaunch did not send a replacement launch"
+[ "$(grep '^worktree=' "$PARENT/state/e2e-scout.meta")" = "worktree=$TMP_ROOT/slot" ] || fail "remote relaunch changed the task worktree to the execution home"
+[ "$(cat "$FAKE/fg")" = "$TMP_ROOT/slot" ] || fail "remote replacement did not enter its recorded worktree"
+pass "remote relaunch replaces a missing endpoint in its task worktree instead of treating remote as a backend"
 
 remote_parent() {  # <script> [args...]
   local script=$1
