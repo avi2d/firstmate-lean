@@ -356,6 +356,36 @@ test_bootstrap_does_not_reread_the_archive_for_healthy_workers() {
   pass "bootstrap reads a healthy board once and repairs a queued worker"
 }
 
+test_board_reads_do_not_exclude_readers_or_share_a_writer_lock() {
+  local home="$TMP_ROOT/read-locks" op
+  make_backlog_md_home "$home"
+  write_backlog_md_ticket "$home/data/backlog/tasks/task-one.md" one Queued
+  cat > "$home/probe.cjs" <<'JS'
+const { spawnSync } = require('node:child_process');
+if (process.argv[1].endsWith('/cli.cjs')) {
+  const probe = spawnSync('python3', ['-c', [
+    'import fcntl,sys',
+    'with open(sys.argv[1], "r") as f:',
+    ' try: fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)',
+    ' except BlockingIOError: sys.exit(3)',
+  ].join('\n'), process.argv[2] + '/.fm-backlog-md.lock']);
+  if (probe.status !== Number(process.env.EXPECT_PROBE)) process.exit(10);
+}
+JS
+  for op in show view list ready hold; do
+    case "$op" in
+      show|view) set -- "$op" one ;;
+      hold) set -- hold one --reason pending ;;
+      *) set -- "$op" ;;
+    esac
+    local expected=0
+    [ "$op" != hold ] || expected=3
+    FM_HOME="$home" NODE_OPTIONS="--require=\"$home/probe.cjs\"" EXPECT_PROBE=$expected \
+      "$WRAPPER" "$@" >/dev/null || fail "$op did not hold the expected board lock"
+  done
+  pass "board reads can overlap without admitting another reader during a write"
+}
+
 make_priority_board() {
   local bin=$1 home=$2
   make_backlog_md_home "$home"
@@ -766,6 +796,7 @@ run_priority_board_twins
 test_backlog_md_lifecycle_preserves_a_running_slug_id
 test_finished_scan_does_not_reload_the_board_for_each_captain_call
 test_bootstrap_does_not_reread_the_archive_for_healthy_workers
+test_board_reads_do_not_exclude_readers_or_share_a_writer_lock
 test_numbered_followup_replay_does_not_allocate_another_id_after_archiving backlog-md
 test_adapter_followups_over_157_tasks_do_not_read_each_task
 test_adapter_followup_marker_past_the_list_cut_is_not_refiled
