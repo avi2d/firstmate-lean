@@ -507,7 +507,7 @@ load_backlog_groups() {
     fi
     fm_project_owners_foreign "$FM_HOME"
     if [ -n "$FM_PROJECT_OWNERS_FOREIGN" ]; then
-      ready=$(printf '%s\n' "$ready" | fm_project_owners_filter_ready)
+      ready=$(printf '%s\n' "$ready" | fm_project_owners_filter_ready) || { err='could not filter ready work by home'; return 1; }
     fi
     return 0
   fi
