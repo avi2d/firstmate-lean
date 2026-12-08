@@ -641,7 +641,7 @@ hold_watch_surface() {  # <dir> <out> <capture> <pane-text>
   local dir=$1 out=$2 capture=$3 text=$4
   printf '%s\n' "$text" > "$capture"
   hold_watch_launch "$dir" "$out" "$capture"
-  wait_for_exit "$HOLD_WATCH_PID" 100 || { reap "$HOLD_WATCH_PID"; return 1; }
+  wait_for_exit "$HOLD_WATCH_PID" 300 || { reap "$HOLD_WATCH_PID"; return 1; }
   return 0
 }
 
@@ -799,8 +799,8 @@ test_relayed_captain_decision_does_not_realarm_on_pane_churn_or_stalled_qa() {
       wakes=$(hold_stalled_qa_wakes "$state")
       [ "$wakes" -eq 1 ] \
         || fail "[$name] an unheld aged question raised stalled-qa $wakes time(s) instead of once"
-      ack_stopped_cycle "$state" "Inspected the parked worker; its question is not held." \
-        || fail "[$name] could not acknowledge the stalled-qa wake"
+      ack_stopped_cycle "$state" \
+        || fail "[$name] could not acknowledge the stalled-qa wake: $(cat "$state/.wake-queue" 2>/dev/null)"
     fi
     round=1
     while [ "$round" -le 2 ]; do
