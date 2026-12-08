@@ -95,6 +95,11 @@ fi
 SESSION_START_STAGES='lock role bootstrap wake-queue supervision-instructions read-once fleet-state network-checks context next-step'
 
 stage() {  # <stage-name>: breadcrumb for the parent's truncation banner
+  if [ -n "${FM_TIMING_LOG:-}" ]; then
+    fm_timing_record digest "$timed_stage" "$stage_started"
+    timed_stage=$1
+    stage_started=$(fm_timing_now_ms)
+  fi
   [ -n "${FM_SESSION_START_STAGE_FILE:-}" ] || return 0
   printf '%s\n' "$1" > "$FM_SESSION_START_STAGE_FILE" 2>/dev/null || true
 }
@@ -174,6 +179,13 @@ if [ -z "${FM_SESSION_START_STAGE_FILE:-}" ]; then
   fi
   rm -f "$SESSION_START_STAGE_FILE" 2>/dev/null || true
   exit 0
+fi
+
+if [ -n "${FM_TIMING_LOG:-}" ]; then
+  . "${SCRIPT_DIR%/bin}/bin/fm-timing-lib.sh"
+  fm_timing_epoch_ensure
+  timed_stage=setup
+  stage_started=$(fm_timing_now_ms)
 fi
 
 PRIMARY_HARNESS=$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null || printf unknown)
@@ -488,9 +500,11 @@ load_backlog_groups() {
     fm_project_owners_read || { err=$FM_PROJECT_OWNERS_ERROR; return 1; }
     groups=$(python3 "$SCRIPT_DIR/fm-backlog-md/locked.py" "$DATA" .fm-backlog-md.lock \
       "$SCRIPT_DIR/fm-backlog-md/startup.cjs" digest "$in_flight_fields" "$BACKLOG_FIELDS" 2>&1) || { err=$groups; return 1; }
-    in_flight=$(jq -er .inFlight <<< "$groups") && held=$(jq -er .held <<< "$groups") &&
-      blocked=$(jq -er .blocked <<< "$groups") && ready=$(jq -er .ready <<< "$groups") ||
-      { err='could not decode the Backlog.md digest'; return 1; }
+    if ! in_flight=$(jq -er .inFlight <<< "$groups") || ! held=$(jq -er .held <<< "$groups") ||
+      ! blocked=$(jq -er .blocked <<< "$groups") || ! ready=$(jq -er .ready <<< "$groups"); then
+      err='could not decode the Backlog.md digest'
+      return 1
+    fi
     fm_project_owners_foreign "$FM_HOME"
     if [ -n "$FM_PROJECT_OWNERS_FOREIGN" ]; then
       ready=$(printf '%s\n' "$ready" | fm_project_owners_filter_ready)
@@ -1239,4 +1253,7 @@ if [ "$READ_ONLY" -eq 0 ] && [ "$REEMIT" -eq 0 ]; then
   fi
 fi
 
+if [ -n "${FM_TIMING_LOG:-}" ]; then
+  fm_timing_record digest "$timed_stage" "$stage_started"
+fi
 exit 0
