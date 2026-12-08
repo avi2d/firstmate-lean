@@ -371,6 +371,82 @@ test_routine_working_and_covered_done_stay_silent_on_the_empty_queue() {
   pass "routine working and branch-covered done lines print nothing on an empty-queue drain"
 }
 
+# A logging tasks-axi ahead of the real one counts every backend call a drain
+# makes while the real tool still answers it.
+make_counting_tasks_axi() {  # <dir> <real-tasks-axi>
+  mkdir -p "$1/countbin"
+  cat > "$1/countbin/tasks-axi" <<SH
+#!/usr/bin/env bash
+printf '%s\\n' "\$*" >> "$1/tasks-axi.calls"
+exec "$2" "\$@"
+SH
+  chmod +x "$1/countbin/tasks-axi"
+  : > "$1/tasks-axi.calls"
+}
+
+tasks_axi_calls() {  # <dir> <exact-argument-line>
+  grep -cxF -- "$2" "$1/tasks-axi.calls" || true
+}
+
+test_followups_do_not_reprobe_tasks_axi_or_reread_their_parent_per_line() {
+  local dir state home out real n task parent shown logged
+  real=$(command -v tasks-axi) || { echo "skip: tasks-axi not found; follow-up call-count case not run"; return 0; }
+  dir=$(make_case followup-call-count)
+  state="$dir/state"
+  home="$dir/home"
+  out="$dir/drain.out"
+  mkdir -p "$home/data" "$home/config"
+  fm_test_tasks_toml "$home/.tasks.toml"
+  printf '## In flight\n\n## Queued\n\n## Done\n' > "$home/data/backlog.md"
+  : > "$home/config/supervision-host-off"
+  for parent in proj-1 proj-2; do
+    FM_HOME="$home" "$ROOT/bin/fm-tasks-axi.sh" add "$parent" "Parent $parent" --repo proj >/dev/null \
+      || fail "could not add the parent $parent"
+    FM_HOME="$home" "$ROOT/bin/fm-tasks-axi.sh" start "$parent" >/dev/null || fail "could not start $parent"
+    printf 'kind=ship\nproject=%s/projects/proj\n' "$home" > "$state/$parent.meta"
+  done
+  for task in proj-1 proj-2; do
+    FM_HOME="$home" FM_CONFIG_OVERRIDE="$home/config" prime_cursor "$state" "$state/$task.status"
+  done
+  for n in 1 2; do
+    for task in proj-1 proj-2; do
+      printf 'followup [at=179500000%s]: Follow-up %s from %s\n' "$n" "$n" "$task" >> "$state/$task.status"
+    done
+  done
+
+  make_counting_tasks_axi "$dir" "$real"
+  PATH="$dir/countbin:$PATH" FM_HOME="$home" FM_CONFIG_OVERRIDE="$home/config" FM_STATE_OVERRIDE="$state" \
+    "$DRAIN" > "$out" || fail "drain failed while filing four follow-ups: $(cat "$out")"
+
+  for n in 1 2; do
+    for task in proj-1 proj-2; do
+      grep -E "^$task followup \\[at=179500000$n\\]: Follow-up $n from $task -> filed backlog item proj-[0-9]+\$" "$out" >/dev/null \
+        || fail "follow-up $n from $task was not filed: $(cat "$out")"
+    done
+  done
+  [ "$(tasks_axi_calls "$dir" --version)" -le 1 ] \
+    || fail "one drain probed the tasks-axi version per follow-up line: $(cat "$dir/tasks-axi.calls")"
+  [ "$(tasks_axi_calls "$dir" 'update --help')" -le 1 ] \
+    || fail "one drain probed update --help per follow-up line: $(cat "$dir/tasks-axi.calls")"
+  [ "$(tasks_axi_calls "$dir" 'mv --help')" -le 1 ] \
+    || fail "one drain probed mv --help per follow-up line: $(cat "$dir/tasks-axi.calls")"
+  for parent in proj-1 proj-2; do
+    [ "$(tasks_axi_calls "$dir" "show $parent --file $home/data/backlog.md")" -le 1 ] \
+      || fail "one drain read parent $parent more than once: $(cat "$dir/tasks-axi.calls")"
+    [ "$(tasks_axi_calls "$dir" "show $parent --full --file $home/data/backlog.md")" -le 1 ] \
+      || fail "one drain read the messages of $parent once per follow-up: $(cat "$dir/tasks-axi.calls")"
+    [ "$(grep -c "^update $parent --body-file " "$dir/tasks-axi.calls")" -le 1 ] \
+      || fail "one drain rewrote the messages of $parent once per follow-up: $(cat "$dir/tasks-axi.calls")"
+    shown=$(FM_HOME="$home" "$ROOT/bin/fm-tasks-axi.sh" show "$parent" --full) || fail "could not show $parent"
+    logged=$(printf '%s\n' "$shown" | grep -oE 'worker: follow-up filed as proj-[0-9]+: Follow-up [0-9]+ from proj-[0-9]+')
+    for n in 1 2; do
+      printf '%s\n' "$logged" | grep -E "^worker: follow-up filed as proj-[0-9]+: Follow-up $n from $parent$" >/dev/null \
+        || fail "follow-up $n was not logged in the messages of $parent: $shown"
+    done
+  done
+  pass "four follow-ups on two parents probe tasks-axi once and read and log each parent once per drain"
+}
+
 test_incident_note_answer_buried_under_routine_note_surfaces_both
 test_already_presented_notes_are_not_replayed
 test_brand_new_note_after_presentation_is_surfaced
@@ -383,3 +459,4 @@ test_snapshot_failure_is_visible
 test_open_decisions_fold_is_unchanged
 test_empty_queue_does_not_swallow_later_signal_annotation
 test_routine_working_and_covered_done_stay_silent_on_the_empty_queue
+test_followups_do_not_reprobe_tasks_axi_or_reread_their_parent_per_line

@@ -590,7 +590,7 @@ numbered_followup_replay_steps() {  # <home>, with FM_HOME naming the same home
   line='followup [at=1795194318]: Correct the stale queue notes'
   fm_backlog_file_followup "$home/config" "$home/data" workflows-1 "$line" || exit 1
   [ "$FM_BACKLOG_FOLLOWUP_ID $FM_BACKLOG_FOLLOWUP_CREATED" = "workflows-2 1" ] || exit 1
-  [ -z "$FM_BACKLOG_FOLLOWUP_LOG_ERROR" ] || exit 1
+  [ "$FM_BACKLOG_FOLLOWUP_MESSAGE" = "follow-up filed as workflows-2: Correct the stale queue notes" ] || exit 1
   bash "$WRAPPER" "done" workflows-2 --keep 0 >/dev/null || exit 1
   fm_backlog_file_followup "$home/config" "$home/data" workflows-1 "$line" || exit 1
   [ "$FM_BACKLOG_FOLLOWUP_ID $FM_BACKLOG_FOLLOWUP_CREATED" = "workflows-2 0" ] || exit 1
