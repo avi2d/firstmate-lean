@@ -98,6 +98,14 @@
 #          nothing.
 set -u
 
+case "${1:-}" in
+  --help|-h)
+    printf '%s\n' 'Usage: fm-bootstrap.sh' '       fm-bootstrap.sh install <tool>...' \
+      '       fm-bootstrap.sh lavish-compatible' '       fm-bootstrap.sh lavish-reply-compatible'
+    exit 0
+    ;;
+esac
+
 unset TYPESAFE_API_KEY
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

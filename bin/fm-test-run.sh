@@ -1803,6 +1803,9 @@ select_changed() {
 
   while IFS= read -r path; do
     [ -n "$path" ] || continue
+    case "$path" in
+      bin/fm-*.sh) wanted_scripts+=(fm-help-flags.test.sh) ;;
+    esac
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
       case "$entry" in
