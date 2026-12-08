@@ -13,6 +13,7 @@ For both:
   --base-branch <branch>  Start from origin's named branch.
   --herdr-lab             Required when the task will drive Herdr lifecycle.
   --remote                Mark this as a host-local scaffold for a remote worker.
+  --report-type <type>     The task produces a board or report page following the mandatory section set for this type; the brief carries its template from bin/board-sections/presets.json.
 
 For ships:
   --branch-prefix <prefix>  Override fm/ (use an empty prefix for a bare name).
@@ -109,6 +110,8 @@ UPSTREAM_CONSENT=
 UPSTREAM_CONSENT_SET=0
 PROJECT_DIR=
 PROJECT_DIR_SET=0
+REPORT_TYPE=
+REPORT_TYPE_SET=0
 POS=()
 want_value=
 for a in "$@"; do
@@ -125,6 +128,7 @@ for a in "$@"; do
       pr) PR_TEXT=$a; PR_TEXT_SET=1 ;;
       upstream-consent) UPSTREAM_CONSENT=$a; UPSTREAM_CONSENT_SET=1 ;;
       project) PROJECT_DIR=$a; PROJECT_DIR_SET=1 ;;
+      report-type) REPORT_TYPE=$a; REPORT_TYPE_SET=1 ;;
       *) echo "error: internal parser state for --$want_value" >&2; exit 1 ;;
     esac
     want_value=
@@ -150,6 +154,8 @@ for a in "$@"; do
     --upstream-consent=*) UPSTREAM_CONSENT=${a#--upstream-consent=}; UPSTREAM_CONSENT_SET=1 ;;
     --project) want_value="project" ;;
     --project=*) PROJECT_DIR=${a#--project=}; PROJECT_DIR_SET=1 ;;
+    --report-type) want_value="report-type" ;;
+    --report-type=*) REPORT_TYPE=${a#--report-type=}; REPORT_TYPE_SET=1 ;;
     # yolo never reaches the worker: it is firstmate's merge authority, not a
     # brief input. Refuse it loudly so it is never silently dropped here and then
     # believed to have been recorded.
@@ -329,6 +335,17 @@ if [ "$REMOTE" -eq 1 ]; then
   REMOTE_MARKER='Remote worker brief: host-local scaffold'
 fi
 
+REPORT_SECTION=
+if [ "$REPORT_TYPE_SET" -eq 1 ]; then
+  [ -n "$REPORT_TYPE" ] || { echo "error: --report-type requires a non-empty type" >&2; exit 1; }
+  REPORT_SECTION=$("$SCRIPT_DIR/fm-board-section-template.sh" "$REPORT_TYPE") || exit 1
+fi
+REPORT_SCOUT_LINES=
+REPORT_SHIP_LINES=
+if [ -n "$REPORT_SECTION" ]; then
+  REPORT_SCOUT_LINES=$'\n\n'"$REPORT_SECTION"
+  REPORT_SHIP_LINES=$'\n\n'"$REPORT_SECTION"
+fi
 BRIEF="$DATA/$ID/brief.md"
 [ -e "$BRIEF" ] && { echo "error: $BRIEF already exists" >&2; exit 1; }
 mkdir -p "$DATA/$ID"
@@ -618,7 +635,7 @@ Write your findings to \`$DATA/$ID/report.md\`.
 The report must stand alone: what you did, what you found, the evidence (commands run, output, file:line references), and what you recommend.
 Cover every part of the Captain's intent and Firstmate spec before you report done; a part you could not reach is named in the report as not done, never dropped silently.
 End the report with a \`## References\` heading listing the sources your findings rely on.
-$LAVISH_LINE
+$LAVISH_LINE$REPORT_SCOUT_LINES
 Before reporting done, read and follow \`$FM_ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md\` and pass its shared completion gate for the report and any visual review.
 Only when the reviewed inventory is empty, run \`FM_HOME=$(shell_quote "$FM_HOME") bash $(shell_quote "$FM_ROOT/bin/fm-captain-hold.sh") complete $(shell_quote "$ID") --none\`.
 This exception permits only that command, not direct metadata edits, another task, or any backlog write.
@@ -701,7 +718,7 @@ $SHARED_NO_CD_RULE
 
 $MACHINE_PROOF_BLOCK
 
-$WAIT_BLOCK$LOCAL_TESTS_BLOCK$INBOX_SECTION
+$WAIT_BLOCK$LOCAL_TESTS_BLOCK$INBOX_SECTION$REPORT_SHIP_LINES
 
 # Project memory
 A project's \`AGENTS.md\` or \`CLAUDE.md\` is loaded into every agent session in that project, so edit it only to correct information that is factually wrong - including information your own change made wrong - and never to add knowledge because it is missing.
