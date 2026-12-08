@@ -527,7 +527,7 @@ crew_dispatch_validate() {
 # restart; the fleet snapshot's classifier stays as a backstop for what this
 # cannot see. Never reads or writes another home.
 backlog_record_reconcile() {
-  local marker meta control_lock meta_lock id row label has_record=0 gate_status
+  local marker meta control_lock meta_lock id row label has_record=0 gate_status candidates have_candidates=0 secs
   # A fresh home with no state directory has no physical task records to pair.
   # Keep bootstrap diagnostics working without creating state just for a no-op.
   [ -e "$STATE" ] || [ -L "$STATE" ] || return 0
@@ -603,6 +603,16 @@ backlog_record_reconcile() {
     break
   done
   [ "$has_record" = 1 ] || return 0
+  if [ "$(fm_backlog_backend_value "$CONFIG")" = backlog-md ]; then
+    secs=$(fm_backlog_row_timeout)
+    if ! candidates=$(fm_run_timed "$secs" python3 "$SCRIPT_DIR/fm-backlog-md/locked.py" "$DATA" .fm-backlog-md.lock \
+      "$SCRIPT_DIR/fm-backlog-md/startup.cjs" candidates 2>&1); then
+      echo "BACKLOG_RECONCILE: worker records not reconciled: ${candidates:-Backlog.md did not answer within ${secs}s}"
+      return 0
+    fi
+    candidates=$'\n'"$candidates"$'\n'
+    have_candidates=1
+  fi
   for meta in "$STATE"/*.meta; do
     [ -e "$meta" ] || [ -L "$meta" ] || continue
     if ! fm_backlog_record_present "$meta" "task record" "$STATE"; then
@@ -610,6 +620,9 @@ backlog_record_reconcile() {
       return 2
     fi
     id=$(basename "$meta" .meta)
+    if [ "$have_candidates" = 1 ] && [[ $candidates != *$'\n'"$id"$'\n'* ]]; then
+      continue
+    fi
     meta_lock=$(fm_meta_lock_path "$meta") || continue
     fm_lock_try_acquire "$meta_lock" || continue
     if [ -e "$STATE/$id.backlog-close" ] || [ -L "$STATE/$id.backlog-close" ]; then
