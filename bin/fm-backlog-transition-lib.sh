@@ -66,6 +66,9 @@ FM_BACKLOG_ROW_ERROR=
 # the row is not held.
 # shellcheck disable=SC2034 # Output global, read by the sourcing caller.
 FM_BACKLOG_ROW_HOLD_KIND=
+# Set by fm_backlog_row_probe on a found row: its repo field as shown.
+# shellcheck disable=SC2034 # Output global, read by the sourcing caller.
+FM_BACKLOG_ROW_REPO=
 # Set by fm_backlog_close_marker_replay: closed | closed_incomplete | retained |
 # retained_incomplete | answered | stale | noop.
 # shellcheck disable=SC2034 # Output global, read by the sourcing caller.
@@ -510,6 +513,7 @@ fm_backlog_row_probe() {  # <data-dir> <id> [row-reader]
   FM_BACKLOG_ROW_RESULT=error
   FM_BACKLOG_ROW_STATE=
   FM_BACKLOG_ROW_HOLD_KIND=
+  FM_BACKLOG_ROW_REPO=
   FM_BACKLOG_ROW_ERROR=
   fm_backlog_source_present "$data" "$authorized_data"
   source_status=$?
@@ -545,6 +549,7 @@ fm_backlog_row_probe() {  # <data-dir> <id> [row-reader]
   fi
   FM_BACKLOG_ROW_RESULT=found
   FM_BACKLOG_ROW_STATE="$state ${held:-no} ${blocked:-no}"
+  FM_BACKLOG_ROW_REPO=$(printf '%s\n' "$out" | sed -n 's/^  repo: //p' | head -1)
   if [ "$blocked" = yes ]; then
     FM_BACKLOG_ROW_BLOCKED_BY=$(printf '%s\n' "$out" | sed -n 's/^  blocked_by: *//p' | head -1)
   fi
@@ -762,32 +767,36 @@ fm_backlog_row_body() {  # <resolved-data-dir> <id>
   }
 }
 
-fm_backlog_append_message() {  # <data-dir> <id> <sender> <text>
-  local data sender=$3 text=$4 stamp entry
+fm_backlog_append_message() {  # <data-dir> <id> <sender> <text> [<text>...]
+  local data authorized_data=$1 id=$2 sender=$3 nl=$'\n' text stamp entry entries=
+  shift 3
   FM_BACKLOG_TRANSITION_ERROR=
   if ! command -v perl >/dev/null 2>&1; then
     FM_BACKLOG_TRANSITION_ERROR="perl is required to lock the backlog message log"
     return 1
   fi
-  if ! data=$(fm_backlog_data_absolute "$1"); then
-    FM_BACKLOG_TRANSITION_ERROR="data directory cannot be resolved: $1"
+  if ! data=$(fm_backlog_data_absolute "$authorized_data"); then
+    FM_BACKLOG_TRANSITION_ERROR="data directory cannot be resolved: $authorized_data"
     return 1
   fi
   stamp=$(date -u +%Y-%m-%dT%H:%MZ)
-  entry=$(printf '%s' "$text" | LC_ALL=C perl -e '
-    local $/;
-    my ($stamp, $sender) = @ARGV;
-    my $text = <STDIN> // "";
-    $text =~ s/\r//g;
-    $text =~ s/\s+\z//;
-    my @lines = split /\n/, $text, -1;
-    my $first = shift @lines // "";
-    print "- $stamp $sender: $first";
-    print "\n", ($_ eq "" ? "" : "  $_") for @lines;
-  ' "$stamp" "$sender")
+  for text in "$@"; do
+    entry=$(printf '%s' "$text" | LC_ALL=C perl -e '
+      local $/;
+      my ($stamp, $sender) = @ARGV;
+      my $text = <STDIN> // "";
+      $text =~ s/\r//g;
+      $text =~ s/\s+\z//;
+      my @lines = split /\n/, $text, -1;
+      my $first = shift @lines // "";
+      print "- $stamp $sender: $first";
+      print "\n", ($_ eq "" ? "" : "  $_") for @lines;
+    ' "$stamp" "$sender")
+    entries=${entries:+$entries$nl}$entry
+  done
   FM_BACKLOG_TRANSITION_ERROR="cannot open the message lock in $data"
   # Neither backend offers an atomic append, so both the read and the rewrite need the lock.
-  fm_backlog_append_message_locked "$data" "$1" "$2" "$entry" 9>>"$data/.fm-backlog-messages.lock"
+  fm_backlog_append_message_locked "$data" "$authorized_data" "$id" "$entries" 9>>"$data/.fm-backlog-messages.lock"
 }
 
 fm_backlog_append_message_locked() {
@@ -855,19 +864,19 @@ fm_backlog_append_message_locked() {
 }
 
 # Set by fm_backlog_file_followup: the id of the follow-up item, 1 when this
-# call created it rather than finding it already filed, and why the parent's
-# messages could not log it.
+# call created it rather than finding it already filed, and the message the
+# caller owes the parent's log for a created item.
 FM_BACKLOG_FOLLOWUP_ID=
 FM_BACKLOG_FOLLOWUP_CREATED=0
-FM_BACKLOG_FOLLOWUP_LOG_ERROR=
+FM_BACKLOG_FOLLOWUP_MESSAGE=
 
-fm_backlog_file_followup() {
+fm_backlog_file_followup() {  # <config> <data> <parent> <line> [<project-path> [<parent-repo-field>]]
   local config=$1 authorized_data=$2 parent=$3 line=$4 project_path=${5:-}
   local data title digest key repo out id script_dir parent_number
   local -a link=() add_command=()
   FM_BACKLOG_FOLLOWUP_ID=
   FM_BACKLOG_FOLLOWUP_CREATED=0
-  FM_BACKLOG_FOLLOWUP_LOG_ERROR=
+  FM_BACKLOG_FOLLOWUP_MESSAGE=
   FM_BACKLOG_TRANSITION_ERROR=
   title=$(status_line_note "$line" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//')
   if [ -z "$title" ]; then
@@ -879,11 +888,14 @@ fm_backlog_file_followup() {
     return 1
   }
   fm_backlog_source_present "$data" "$authorized_data" || return
-  if ! out=$(fm_backlog_row_show "$data" "$parent" 2>&1); then
+  if [ "$#" -ge 6 ]; then
+    repo=$6
+  elif ! out=$(fm_backlog_row_show "$data" "$parent" 2>&1); then
     FM_BACKLOG_TRANSITION_ERROR=${out%%$'\n'*}
     return 1
+  else
+    repo=$(printf '%s\n' "$out" | sed -n 's/^  repo: //p' | head -n 1)
   fi
-  repo=$(printf '%s\n' "$out" | sed -n 's/^  repo: //p' | head -n 1)
   if [[ $repo = \"* ]]; then repo=$(printf '%s\n' "$repo" | jq -r .) || repo=; fi
   if [ -z "$repo" ] || [ "$repo" = - ]; then
     project_path=${project_path%/}
@@ -920,8 +932,7 @@ fm_backlog_file_followup() {
   FM_BACKLOG_FOLLOWUP_ID=$id
   if printf '%s\n' "$out" | jq -e '.already == true' >/dev/null; then return 0; fi
   FM_BACKLOG_FOLLOWUP_CREATED=1
-  fm_backlog_append_message "$data" "$parent" worker "follow-up filed as $id: $title" \
-    || FM_BACKLOG_FOLLOWUP_LOG_ERROR=$FM_BACKLOG_TRANSITION_ERROR
+  FM_BACKLOG_FOLLOWUP_MESSAGE="follow-up filed as $id: $title"
   return 0
 }
 

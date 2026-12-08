@@ -13,6 +13,10 @@
 #   fm-install-shellcheck.sh <destination-directory>
 set -eu
 
+case "${1:-}" in
+  --help|-h) printf '%s\n' 'Usage: fm-install-shellcheck.sh <destination-directory>'; exit 0 ;;
+esac
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="$("$ROOT/bin/fm-lint.sh" --required-version)"
 

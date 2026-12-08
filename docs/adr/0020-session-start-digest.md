@@ -66,6 +66,7 @@ A context re-emit after a clear or a compaction prints the same one-line work un
 
 The whole digest runs as one child of the script under FM_SESSION_START_TIMEOUT, default 65 seconds.
 Each local per-task endpoint read runs in its own crash-isolated child under FM_SESSION_START_ENDPOINT_TIMEOUT, default 10 seconds, so one hung backend becomes that task's error verdict.
+All remote limit and endpoint reads share one deadline under FM_SESSION_START_REMOTE_TIMEOUT, default 20 seconds, so a hung or queued remote probe becomes that row's unknown verdict instead of a truncated digest.
 Hosts without timeout, gtimeout, or perl use the shared pure-Bash watchdog.
 The deferred network stage runs outside that bound in its own process group under its own deadline.
 On any nonzero child exit the parent prints a STARTUP TRUNCATED banner that names the stage that did not finish and every section never printed, and still exits 0.

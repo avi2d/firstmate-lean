@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Container, Text, type Component } from "@earendil-works/pi-tui";
 import { Type, type Static } from "typebox";
+import { runCommandAsync } from "./lib/fm-async-exec.ts";
 import { registerFirstmateTool } from "./lib/fm-native-contract.ts";
 import {
   branchOfferForWake,
@@ -812,7 +813,7 @@ export default function (pi: ExtensionAPI) {
     repairFailed: boolean,
     pending: PendingActionableClose,
     recovery?: { generation: string; watcherPid: string },
-  ): Promise<boolean> {
+  ): Promise<boolean | { late: Promise<boolean> }> {
     if (!generationIsLive(owner)) return false;
     if (recovery) {
       const confirmed = confirmHandlingDeliveryWithRetry(recovery);
@@ -845,6 +846,12 @@ export default function (pi: ExtensionAPI) {
           if (await branchSettlementConfirmed(branchDelivery)) return true;
         } catch {
           return await sendWake(owner, message, pending);
+        }
+        const claim = await runCommandAsync("bash", [resolve(fmRoot, "bin/fm-wake-drain.sh"), "--claim-timeout"], {
+          env: { ...process.env, FM_SUPERVISION_ACTOR: "main", FM_STATE_OVERRIDE: state },
+        });
+        if (claim.status === 0 && claim.stdout.trim() === "branch-or-consumed") {
+          return { late: branchDelivery.then(() => true, () => sendWake(owner, message, pending)) };
         }
         return await sendWake(owner, `${message}\n\n${branchSettlementTimeoutNotice}`, pending);
       }
@@ -927,7 +934,8 @@ export default function (pi: ExtensionAPI) {
         // A record Pi has accepted but not consumed is neither redelivered
         // nor finished here: consumption finishes it, replacement replays it.
         const pending = owner.pendingActionables.find(
-          (item) => !item.delivered && !owner.unconsumedWakes.has(item.token),
+          (item) => !item.delivered && !owner.unconsumedWakes.has(item.token) &&
+            replacementCoordinator.deliveries.get(item.token)?.owner !== owner,
         );
         if (!pending) break;
         const existingClaim = replacementCoordinator.deliveries.get(pending.token);
@@ -965,31 +973,42 @@ export default function (pi: ExtensionAPI) {
           }
           const message = restoration.failure ? `${pending.message}\n\n${restoration.failure}` : pending.message;
           const delivered = await deliverActionableWake(owner, message, Boolean(restoration.failure), pending, restoration.recovery);
-          if (!delivered) {
-            settleClaim("failed");
-            releaseClaim();
-            return;
-          }
-          const awaitingConsumption = owner.unconsumedWakes.has(pending.token);
-          if (awaitingConsumption && !generationIsLive(owner)) {
-            // Pi accepted the follow-up, then the session was replaced before
-            // this continuation ran: the shutdown persisted the still-pending
-            // record, so a replacement waiting on this claim must replay it.
-            settleClaim("failed");
-            releaseClaim();
-            return;
-          }
-          settleClaim("delivered");
-          if (!awaitingConsumption) {
-            // The branch handled it, or Pi consumed it before this ran.
-            pending.delivered = true;
-            try {
-              finishPendingActionable(owner, pending);
-            } catch (error) {
-              surfaceCleanupFailure(owner, error);
+          const finishDelivery = (accepted: boolean): void => {
+            if (!accepted) {
+              settleClaim("failed");
+              releaseClaim();
+              return;
             }
+            const awaitingConsumption = owner.unconsumedWakes.has(pending.token);
+            if (awaitingConsumption && !generationIsLive(owner)) {
+              // Pi accepted the follow-up, then the session was replaced before
+              // this continuation ran: the shutdown persisted the still-pending
+              // record, so a replacement waiting on this claim must replay it.
+              settleClaim("failed");
+              releaseClaim();
+              return;
+            }
+            settleClaim("delivered");
+            if (!awaitingConsumption) {
+              // The branch handled it, or Pi consumed it before this ran.
+              pending.delivered = true;
+              try {
+                finishPendingActionable(owner, pending);
+              } catch (error) {
+                surfaceCleanupFailure(owner, error);
+              }
+            }
+            releaseClaim();
+          };
+          if (typeof delivered === "boolean") {
+            finishDelivery(delivered);
+            if (!delivered || !generationIsLive(owner)) return;
+          } else {
+            void delivered.late.then(finishDelivery, (error) => {
+              finishDelivery(false);
+              surfaceFailure(owner, `watcher: FAILED - late branch handoff: ${String(error)}`);
+            });
           }
-          releaseClaim();
         } catch (error) {
           settleClaim("failed");
           releaseClaim();

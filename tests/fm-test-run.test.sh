@@ -570,6 +570,35 @@ test_changed_bin_reference_selects_per_script_not_per_family() {
   pass "a bin reference selects the referencing scripts, and consumers still select their curated families"
 }
 
+test_changed_entry_point_selects_help_flag_suite_but_a_library_does_not() {
+  local tmp repo listed
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-help-flags.XXXXXX")
+  repo="$tmp/repo"
+  init_changed_fixture_repo "$repo"
+  printf '#!/usr/bin/env bash\n' >"$repo/tests/fm-help-flags.test.sh"
+  chmod +x "$repo/tests/fm-help-flags.test.sh"
+  git -C "$repo" add tests/fm-help-flags.test.sh
+  git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm help-suite
+
+  printf '\n' >>"$repo/bin/fm-watch-probe.sh"
+  listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD)
+  assert_contains "$listed" "tests/fm-help-flags.test.sh" \
+    "a changed bin/fm-*.sh must select the suite that runs it with --help"
+  git -C "$repo" checkout -q -- bin/fm-watch-probe.sh
+
+  printf '\n' >>"$repo/bin/shared-probe-lib.sh"
+  listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD)
+  assert_contains "$listed" "tests/fm-backend-herdr-smoke.test.sh" \
+    "the library change must still select its own reader"
+  case "$listed" in
+    *tests/fm-help-flags.test.sh*)
+      fail "a bin file outside bin/fm-*.sh selected the help-flag suite: $listed" ;;
+  esac
+
+  rm -rf "$tmp"
+  pass "a changed bin/fm-*.sh selects the help-flag suite and another bin file does not"
+}
+
 # Exercise begin/end markers from real fixture processes to prove the automatic
 # changed-suite default and its explicit serial override.
 test_changed_uses_bounded_automatic_concurrency() {
@@ -2046,6 +2075,7 @@ test_changed_workflow_selects_readers_not_invoked_families
 test_shell_line_ending_policy_selects_runner_contract
 test_changed_dependency_selection_and_unmapped_failure
 test_changed_bin_reference_selects_per_script_not_per_family
+test_changed_entry_point_selects_help_flag_suite_but_a_library_does_not
 test_changed_uses_bounded_automatic_concurrency
 test_windows_posix_mode_emulation_does_not_fail_parallel_runs
 test_script_list_uses_bounded_automatic_concurrency
