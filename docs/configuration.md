@@ -613,8 +613,10 @@ The list blocks Firstmate's PR merges and local landings, even with approval, yo
 The Pi Bash guard also blocks `gh pr merge`, `gh-axi pr merge`, and `gh api` requests to the pull request merge endpoint.
 It blocks HTTP PUT to that endpoint from curl, Wget, and HTTPie-compatible clients.
 It blocks Git pushes to `main` and the locally recorded default branch, including force pushes and deletions there.
-It blocks `gh pr ready` and `gh-axi pr ready`, and `gh api` requests to the pull request ready endpoint.
+It blocks `gh pr ready` and `gh-axi pr ready`, `gh api` requests to the pull request ready endpoint, and `gh api graphql` requests whose query names markPullRequestReadyForReview.
+The GraphQL mutation names the pull request by ID, so the guard cannot tell which owner it targets and refuses it in any checkout.
 It blocks `gh pr create` and `gh-axi pr create` without `--draft`, and `gh api` pull request creation without `draft=true`.
+A `gh api` call without a method flag counts as creation when it carries a field or `--input`, and a body from `--input` is refused unless a field says `draft=true` because the guard cannot read that file.
 Every other push is allowed, including a push to a branch that some task recorded as its base.
 Draft pull request creation and actions for other owners keep their normal rules.
 
