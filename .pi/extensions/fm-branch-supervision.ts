@@ -2440,11 +2440,11 @@ ${context.command}
               part.type === "text" && asRenderedReportText(part.text).includes(quote)));
             if (!quoted) {
               if (earlier) {
-                return refuse(receipt.seq, "no earlier assistant reply text on this session branch contains that quote; thinking, tool arguments, the branch note and backlog are not shown to the captain, so a report drafted there was never sent: send it as a visible reply and quote it as already-reported on the next request");
+                return refuse(receipt.seq, "quote exact visible text from an earlier assistant message on this session branch, not the branch note or backlog; thinking and tool arguments are not shown to the captain, so a report drafted there was never sent: send it as a visible reply and quote it as already-reported on the next request");
               }
               const silent = !eligible.some((content) => content.some((part) => part.type === "text" && part.text.trim() !== ""));
               return refuse(receipt.seq, silent
-                ? "this assistant message has no visible reply text, so the captain was sent no report; thinking is not shown. Send the report as your final reply and quote it as already-reported on the next request"
+                ? "this assistant message has no visible reply text, so the captain was sent no report; thinking is not shown. Write the visible report before the tool call in the same assistant message, or send it as your final reply and quote it as already-reported on the next request"
                 : "write the visible report before the tool call in the same assistant message, or send it as your final reply and quote it as already-reported on the next request");
             }
           }
