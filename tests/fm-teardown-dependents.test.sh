@@ -223,6 +223,59 @@ test_docker_inspect_failure_refuses() {
   pass "teardown refuses fail-closed when a running container cannot be inspected"
 }
 
+add_fake_unreachable_docker() {
+  local case_dir=$1
+  cat > "$case_dir/fakebin/docker" <<'SH'
+#!/usr/bin/env bash
+case "${1:-}" in
+  ps)
+    printf '%s\n' "${FM_FAKE_DOCKER_PS_ERROR:-permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock: dial unix /var/run/docker.sock: connect: permission denied}" >&2
+    exit 1
+    ;;
+  *)
+    exit 1 ;;
+esac
+SH
+  chmod +x "$case_dir/fakebin/docker"
+}
+
+test_docker_daemon_permission_denied_proceeds() {
+  local case_dir rc
+  case_dir=$(make_case docker-daemon-denied)
+  write_meta "$case_dir"
+  add_fake_unreachable_docker "$case_dir"
+  set +e
+  FM_FAKE_DOCKER_PS_ERROR="permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock: Get \"http://%2Fvar%2Frun%2Fdocker.sock/v1.51/containers/json\": dial unix /var/run/docker.sock: connect: permission denied" \
+    run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "docker-daemon-denied: teardown should proceed when the account cannot reach the docker daemon"
+  assert_no_grep "REFUSED" "$case_dir/stderr" "docker-daemon-denied: teardown refused an unreachable daemon"
+  assert_grep "note:" "$case_dir/stderr" "docker-daemon-denied: teardown printed no note about the unreachable daemon"
+  assert_grep "docker" "$case_dir/stderr" "docker-daemon-denied: the note does not name docker"
+  assert_absent "$case_dir/tasktmp" "docker-daemon-denied: teardown left the tasktmp behind"
+  assert_absent "$case_dir/state/task-x1.meta" "docker-daemon-denied: teardown left the task record behind"
+  pass "teardown proceeds with one note when the account cannot reach the docker daemon"
+}
+
+test_docker_daemon_not_running_proceeds() {
+  local case_dir rc
+  case_dir=$(make_case docker-daemon-stopped)
+  write_meta "$case_dir"
+  add_fake_unreachable_docker "$case_dir"
+  set +e
+  FM_FAKE_DOCKER_PS_ERROR="Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" \
+    run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "docker-daemon-stopped: teardown should proceed when the docker daemon is not running"
+  assert_no_grep "REFUSED" "$case_dir/stderr" "docker-daemon-stopped: teardown refused a stopped daemon"
+  assert_grep "note:" "$case_dir/stderr" "docker-daemon-stopped: teardown printed no note about the stopped daemon"
+  assert_absent "$case_dir/tasktmp" "docker-daemon-stopped: teardown left the tasktmp behind"
+  assert_absent "$case_dir/state/task-x1.meta" "docker-daemon-stopped: teardown left the task record behind"
+  pass "teardown proceeds with one note when the docker daemon is not running"
+}
+
 test_local_apps_owner_pid_refuses() {
   local case_dir rc sleeper
   case_dir=$(make_case local-apps-refuses)
@@ -321,6 +374,8 @@ fm_test_run test_docker_mount_under_tasktmp_refuses \
   test_docker_mount_under_worktree_refuses \
   test_docker_mount_elsewhere_allows \
   test_docker_inspect_failure_refuses \
+  test_docker_daemon_permission_denied_proceeds \
+  test_docker_daemon_not_running_proceeds \
   test_local_apps_owner_pid_refuses \
   test_local_apps_unrelated_pid_allows \
   test_force_deletes_despite_live_dependent \
