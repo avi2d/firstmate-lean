@@ -116,8 +116,8 @@ test_rendering() {
   assert_contains "$out" "winbox" "remote row names its runner"
   assert_contains "$out" "Mac" "local row names the local runner"
   assert_contains "$out" "gpt-5.2/high" "model and effort render together"
-  assert_contains "$out" "https://github.com/o/alpha/pull/9" "PR link renders"
-  assert_contains "$out" "3 live · 1 finished · 1 paused (limit 8)" "total counts live, finished, and paused against the limit"
+  assert_contains "$out" "#9" "PR link renders as a short ref"
+  assert_contains "$out" "1 live · 2 idle · 1 finished · 3 of 8" "total counts each live state once against the limit"
   order=$(printf '%s\n' "$out" | grep -o '^local-live\|^remote-idle\|^local-paused\|^remote-done' | tr '\n' ' ')
   [ "$order" = "local-live remote-idle local-paused remote-done " ] \
     || fail "newest activity first, live before finished, got: $order in: $out"
@@ -130,12 +130,194 @@ test_rendering() {
   pass "workers-status renders one row per worker, live first, with a total"
 }
 
+test_footer_does_not_widen_task_column() {
+  local home fakebin out title_col
+  home=$(make_home narrow-task)
+  write_fixture "$home"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  title_col=$(printf '%s\n' "$out" | sed -n '1p' | awk '{ print index($0, "TITLE") }')
+  [ "$title_col" -gt 0 ] && [ "$title_col" -lt 20 ] \
+    || fail "footer widens the task column: TITLE starts at column $title_col: $out"
+  pass "footer stays out of the column layout"
+}
+
+test_title_shows_name_not_remote_path() {
+  local home fakebin out line
+  home=$(make_home path-title)
+  fm_write_herdr_meta "$home/state/path-task.meta" "firstmate:w1:p-path" \
+    "worktree=/remote/wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=/remote/code/beta" "yolo=off" "model=openai/gpt-5.2" "effort=high" \
+    "spawn_gen=s1796812764.1.1" \
+    "remote_host=winbox" "remote_route=winbox" "remote_root=/remote/code" \
+    "remote_backend=herdr" "remote_target=fm-remote:p1"
+  printf 'working [at=1796816364]: building\n' > "$home/state/path-task.status"
+  printf 'path-task\talive\tbusy\tabc\t-\t-\n' > "$home/state/.fleet-winbox"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  line=$(printf '%s\n' "$out" | grep '^path-task' || true)
+  assert_contains "$line" "beta" "title falls back to the project name"
+  assert_not_contains "$out" "/remote/code" "title shows a remote folder path"
+  pass "title shows the project name, never a path"
+}
+
+test_pr_shows_short_ref() {
+  local home fakebin out same cross
+  home=$(make_home short-pr)
+  cat > "$home/data/backlog.md" <<'EOF'
+## In flight
+- [ ] same-repo - Same repo work (repo: alpha) (kind: ship) (since 2026-12-09)
+- [ ] cross-repo - Cross repo work (repo: alpha) (kind: ship) (since 2026-12-09)
+EOF
+  fm_write_herdr_meta "$home/state/same-repo.meta" "firstmate:w1:p-same" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.1.1" "pr=https://github.com/o/alpha/pull/9"
+  printf 'working: building\n' > "$home/state/same-repo.status"
+  fm_write_herdr_meta "$home/state/cross-repo.meta" "firstmate:w1:p-cross" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.2.2" "pr=https://github.com/o/beta/pull/12"
+  printf 'working: building\n' > "$home/state/cross-repo.status"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  same=$(printf '%s\n' "$out" | grep '^same-repo' || true)
+  cross=$(printf '%s\n' "$out" | grep '^cross-repo' || true)
+  assert_contains "$same" "#9" "same-repo PR shortens to its number"
+  assert_contains "$cross" "beta#12" "foreign-repo PR names its repo"
+  assert_not_contains "$out" "https://" "PR column shows the full URL"
+  pass "PR shows a short ref, naming the repo only when foreign"
+}
+
+test_status_shortens_pr_urls() {
+  local home fakebin out line
+  home=$(make_home short-status)
+  cat > "$home/data/backlog.md" <<'EOF'
+## In flight
+- [ ] note-task - Note work (repo: alpha) (kind: ship) (since 2026-12-09)
+EOF
+  fm_write_herdr_meta "$home/state/note-task.meta" "firstmate:w1:p-note" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.1.1" "pr=https://github.com/o/alpha/pull/9"
+  printf 'paused: PR https://github.com/o/alpha/pull/9 needs a look\n' > "$home/state/note-task.status"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  line=$(printf '%s\n' "$out" | grep '^note-task' || true)
+  assert_contains "$line" "paused" "status keeps its verb"
+  assert_contains "$line" "#9" "status shortens the PR url already in PR"
+  assert_not_contains "$out" "https://" "status repeats a url already in PR"
+  pass "status keeps the verb and shortens urls like PR does"
+}
+
+test_model_drops_provider_and_role_suffix() {
+  local home fakebin out line
+  home=$(make_home short-model)
+  cat > "$home/data/backlog.md" <<'EOF'
+## In flight
+- [ ] model-task - Model work (repo: alpha) (kind: ship) (since 2026-12-09)
+EOF
+  fm_write_herdr_meta "$home/state/model-task.meta" "firstmate:w1:p-model" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=opencode/muse-spark-1.3-contributor" "effort=high" \
+    "spawn_gen=s1796812764.1.1"
+  printf 'working: building\n' > "$home/state/model-task.status"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  line=$(printf '%s\n' "$out" | grep '^model-task' || true)
+  assert_contains "$line" "muse-spark-1.3/high" "model fits without provider or role suffix"
+  assert_not_contains "$line" "contributor" "model keeps the contributor suffix"
+  pass "model drops the provider and the contributor suffix"
+}
+
+test_runner_shows_machine_name() {
+  local home fakebin out line
+  home=$(make_home machine-runner)
+  fm_write_herdr_meta "$home/state/box-task.meta" "firstmate:w1:p-box" \
+    "worktree=/remote/wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=beta" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.1.1" \
+    "remote_host=ServaRica-fmwork" "remote_route=servsecond" "remote_root=/remote/code" \
+    "remote_backend=herdr" "remote_target=fm-remote:p1"
+  printf 'working [at=1796816364]: building\n' > "$home/state/box-task.status"
+  printf 'box-task\talive\tbusy\tabc\t-\t-\n' > "$home/state/.fleet-servsecond"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  line=$(printf '%s\n' "$out" | grep '^box-task' || true)
+  assert_contains "$line" "servarica" "runner names the machine"
+  assert_not_contains "$line" "ServaRica-fmwork" "runner shows the ssh account alias"
+  pass "runner shows the machine name, not the ssh account alias"
+}
+
+test_footer_counts_live_buckets() {
+  local home fakebin out footer
+  home=$(make_home live-buckets)
+  write_fixture "$home"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  footer=$(printf '%s\n' "$out" | tail -1)
+  [ "$footer" = "1 live · 2 idle · 1 finished · 3 of 8" ] \
+    || fail "live count includes down workers: got '$footer' in: $out"
+  pass "footer counts each live state once"
+}
+
+test_narrow_terminal_keeps_one_line_rows() {
+  local home fakebin out bad line
+  home=$(make_home narrow-term)
+  cat > "$home/data/backlog.md" <<'EOF'
+## In flight
+- [ ] narrow-task - A deliberately overlong backlog title that must shrink on narrow terminals (repo: alpha) (kind: ship) (since 2026-12-09)
+EOF
+  fm_write_herdr_meta "$home/state/narrow-task.meta" "firstmate:w1:p-narrow" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.1.1"
+  printf 'working: a deliberately overlong status note that must shrink on narrow terminals instead of wrapping\n' > "$home/state/narrow-task.status"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac COLUMNS=100 "$STATUS")
+  bad=$(printf '%s\n' "$out" | LC_ALL=C awk '{ if (length($0) > 100) print }' | wc -l)
+  [ "$bad" = 0 ] || fail "row wraps past the terminal width: $out"
+  line=$(printf '%s\n' "$out" | grep '^narrow-task' || true)
+  [ -n "$line" ] || fail "narrowing dropped the worker row: $out"
+  pass "narrow terminals shrink title and status, never the row"
+}
+
+test_age_shows_worker_run_time() {
+  local home fakebin out relaunched normal
+  home=$(make_home relaunch-age)
+  cat > "$home/data/backlog.md" <<'EOF'
+## In flight
+- [ ] relaunched-task - Relaunched work (repo: alpha) (kind: ship) (since 2026-12-09)
+- [ ] normal-task - Fresh work (repo: alpha) (kind: ship) (since 2026-12-09)
+EOF
+  fm_write_herdr_meta "$home/state/relaunched-task.meta" "firstmate:w1:p-relaunch" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "first_spawn_gen=s1796807304.1.1" "spawn_gen=s1796815104.1.2"
+  printf 'working: building\n' > "$home/state/relaunched-task.status"
+  fm_write_herdr_meta "$home/state/normal-task.meta" "firstmate:w1:p-normal" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.2.1"
+  printf 'working: building\n' > "$home/state/normal-task.status"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  relaunched=$(printf '%s\n' "$out" | grep '^relaunched-task' || true)
+  normal=$(printf '%s\n' "$out" | grep '^normal-task' || true)
+  assert_contains "$relaunched" "21m" "age shows the relaunched worker run time"
+  assert_not_contains "$relaunched" "2h31m" "age shows no task age"
+  assert_not_contains "$relaunched" "↻" "age shows no relaunch mark"
+  assert_contains "$normal" "1h0m" "age shows the worker run time"
+  assert_not_contains "$normal" "↻" "age shows no relaunch mark without a relaunch"
+  pass "age shows the worker run time"
+}
+
 test_empty_fleet() {
   local home out
   home=$(make_home empty)
   out=$(FM_HOME="$home" FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
   assert_contains "$out" "No workers." "empty fleet says no workers"
-  assert_contains "$out" "0 live · 0 finished · 0 paused (limit 8)" "empty total still names the limit"
+  assert_contains "$out" "0 of 8" "empty total still names the limit"
   pass "empty fleet renders the zero total"
 }
 
@@ -172,7 +354,7 @@ const pi = {
 if (!seen.includes("workers-status")) { console.error("command not registered"); process.exit(1); }
 await (pi as unknown as { handler: (a: string, c: unknown) => Promise<void> }).handler("", {});
 const body = String(sent[0]?.content ?? "");
-for (const id of ["local-live", "remote-idle", "remote-done", "(limit 8)"]) {
+for (const id of ["local-live", "remote-idle", "remote-done", "of 8"]) {
   if (!body.includes(id)) { console.error(`missing ${id} in: ${body}`); process.exit(1); }
 }
 console.log("command wired");
@@ -183,4 +365,4 @@ TS
   pass "workers-status command renders the fixture fleet"
 }
 
-fm_test_run test_snapshot_worker_fields test_rendering test_empty_fleet test_command_wiring
+fm_test_run test_snapshot_worker_fields test_rendering test_footer_does_not_widen_task_column test_title_shows_name_not_remote_path test_pr_shows_short_ref test_status_shortens_pr_urls test_model_drops_provider_and_role_suffix test_runner_shows_machine_name test_footer_counts_live_buckets test_narrow_terminal_keeps_one_line_rows test_age_shows_worker_run_time test_empty_fleet test_command_wiring
