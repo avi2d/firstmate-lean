@@ -58,6 +58,10 @@ A forge composes with `no-mistakes`, `direct-PR`, and `no-mistakes-prod-only` (`
 `bin/fm-project-mode.sh`'s header owns the binding and `bin/fm-dod-lib.sh` owns what it changes for a worker.
 The optional `pr=manual` token marks a `no-mistakes` project whose PR title and body a person writes, so the pipeline's `pr` step must not rewrite them; register it only on the user's confirmation, with no `forge=` token (`docs/configuration.md` "PR text selection").
 
+On a home with `config/host-order`, ask whether the project may use rented machines.
+Register `+own` after the mode only on the user's word, and write `host=` as the list `bin/fm-host-order.sh expected` prints, with `--own` for a `+own` project.
+`docs/configuration.md` "Machine order" owns the rule.
+
 ## Add or clone an existing project
 
 Confirm the source URL, local project name, delivery posture, and autonomy posture, stating the resolved default for each rather than asking the user to invent one.

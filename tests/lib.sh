@@ -70,8 +70,9 @@ export FM_MAC_LOAD_GATE_FORCE=1
 # Clear the task-worker marker bin/fm-spawn.sh exports into ship and scout
 # panes. This suite builds git-init fixture repositories whose primary checkout
 # it runs a copied bin/fm-test-run.sh in, and that runner refuses the primary
-# under the marker. A case that verifies the refusal sets FM_TASK_ID itself.
-unset FM_TASK_ID
+# under the marker, and fm-session-start.sh refuses under it or FM_TASK_INBOX.
+# A case that verifies a refusal sets the marker itself.
+unset FM_TASK_ID FM_TASK_INBOX
 
 # A live launcher identity can route a fixture into its server.
 unset HERDR_ENV HERDR_PANE_ID HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SOCKET_PATH \

@@ -500,6 +500,14 @@ $FM_PROJECT_OWNERS_FOREIGN
 EOF
 }
 
+print_host_order_refusals() {
+  local refusals
+  refusals=$(FM_HOME="$FM_HOME" FM_DATA_OVERRIDE="$DATA" FM_CONFIG_OVERRIDE="$CONFIG" \
+    "$SCRIPT_DIR/fm-host-order.sh" audit 2>&1) && return 0
+  subsection "Machine order refusals (config/host-order; fm-spawn.sh refuses each project named here until its line is fixed)"
+  printf '%s\n' "${refusals:-machine order check failed without output}"
+}
+
 print_backlog_backend_compact() {
   local path=$1 backend=tasks-axi in_flight_fields=$BACKLOG_FIELDS in_flight held blocked ready drafts err
   [ -n "$path" ] || backend=Backlog.md
@@ -1122,6 +1130,7 @@ if [ "$READ_ONLY" -eq 0 ] && [ "$REEMIT" -eq 0 ]; then
     printf '%s\n' "$BOARD_SYNC_OUT"
   fi
 fi
+print_host_order_refusals
 print_backlog_compact "$DATA/backlog.md" "data/backlog.md"
 
 subsection "Work under way (state/*.meta; one line per task with its latest status line, an event rather than current state)"

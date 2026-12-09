@@ -295,6 +295,10 @@
       "audience": "maintainer-architecture"
     },
     {
+      "path": "docs/adr/0023-supervision-lease-contract.md",
+      "audience": "maintainer-architecture"
+    },
+    {
       "path": "docs/captain-hold-lifecycle.md",
       "audience": "maintainer-architecture"
     },

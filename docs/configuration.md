@@ -16,6 +16,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Refusing merges by repository owner | [Merge-denied owners](#merge-denied-owners) |
 | Merging green yolo pull requests without a turn | [Merge on green](#merge-on-green) |
 | Which home on this machine owns each project | [Project ownership](#project-ownership) |
+| Which machines each project's workers may use, in which order | [Machine order](#machine-order) |
 | How Firstmate keeps its own code current | [Firstmate checkout updates](#firstmate-checkout-updates) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
@@ -1149,7 +1150,46 @@ A route's host clones a placed project at its first launch when the seed did not
 A route that the list omits never takes the task.
 Name `local` only as the last entry to keep the local machine as the last resort.
 A bare `host=local` starts the worker locally, exactly as a missing `host=` does.
+A home with a [machine order](#machine-order) refuses any `host=` list that differs from that order.
 [Remote workers](remote-workers.md) covers placement, the local override, setup, steering, and cleanup.
+
+## Machine order
+
+The optional, gitignored `config/host-order` file declares this home's route order once.
+It also marks which routes are the user's own machines.
+Without the file, Firstmate checks no `host=` list.
+
+Write one route per line as `<route> own` or `<route> rented`, first choice first:
+
+```text
+servsecond rented
+winbox own
+local own
+```
+
+The local machine is always own and always last.
+You may leave it out, and a `local` line must be the last line and marked `own`.
+Blank lines and lines starting with `#` are skipped.
+A route that has no record in `data/remote-homes.md` is skipped, so one file can serve homes that hold different routes.
+
+Mark a project that must run only on the user's own machines with `+own` in its `data/projects.md` record.
+Write `+own` after the delivery mode, as in `- home-vpn [direct-PR +own host=winbox,local]`, because the first token is always the mode.
+
+Each project's `host=` list must then equal one expected list:
+
+- A `+own` project lists the machine order without its rented routes.
+- Every other project lists the full machine order.
+- A project with no `host=` is refused, except a `+own` project on a home whose order has no own remote route.
+
+`fm-spawn.sh` refuses to dispatch a project whose line breaks the rule before it contacts any route or moves the backlog item.
+The refusal names the project, the expected list, and the fix.
+`fm-spawn.sh --local` skips the check, because it places the worker by hand.
+The session-start digest prints a `Machine order refusals` section with one refusal for each offending line.
+A malformed `config/host-order` refuses every dispatch and names the line to fix.
+
+`bin/fm-host-order.sh expected [--own]` prints the expected list.
+`bin/fm-host-order.sh check <project>` checks one line, and `audit` checks every line.
+Each exits 0 when the lines pass or the file is absent, 2 on a usage error, and 3 on a refusal or a malformed file.
 
 ## Harness support
 
