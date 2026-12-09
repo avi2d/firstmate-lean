@@ -796,11 +796,32 @@ fm_backlog_append_message() {  # <data-dir> <id> <sender> <text> [<text>...]
   done
   FM_BACKLOG_TRANSITION_ERROR="cannot open the message lock in $data"
   # Neither backend offers an atomic append, so both the read and the rewrite need the lock.
-  fm_backlog_append_message_locked "$data" "$authorized_data" "$id" "$entries" 9>>"$data/.fm-backlog-messages.lock"
+  fm_backlog_append_message_locked "$data" "$authorized_data" "$id" "$entries" messages 9>>"$data/.fm-backlog-messages.lock"
+}
+
+# Appends <text> to <id>'s body as a new paragraph, keeping every earlier byte of the body.
+fm_backlog_append_note() {  # <data-dir> <id> <text>
+  local data authorized_data=$1 id=$2 entry
+  FM_BACKLOG_TRANSITION_ERROR=
+  if ! command -v perl >/dev/null 2>&1; then
+    FM_BACKLOG_TRANSITION_ERROR="perl is required to lock the backlog body"
+    return 1
+  fi
+  if ! data=$(fm_backlog_data_absolute "$authorized_data"); then
+    FM_BACKLOG_TRANSITION_ERROR="data directory cannot be resolved: $authorized_data"
+    return 1
+  fi
+  entry=$(printf '%s' "$3" | LC_ALL=C perl -e 'local $/; my $t = <STDIN> // ""; $t =~ s/\r//g; $t =~ s/\s+\z//; print $t;')
+  if [ -z "$entry" ]; then
+    FM_BACKLOG_TRANSITION_ERROR="--note needs a non-empty value"
+    return 1
+  fi
+  FM_BACKLOG_TRANSITION_ERROR="cannot open the body lock in $data"
+  fm_backlog_append_message_locked "$data" "$authorized_data" "$id" "$entry" note 9>>"$data/.fm-backlog-messages.lock"
 }
 
 fm_backlog_append_message_locked() {
-  local data=$1 authorized_data=$2 id=$3 entry=$4 tmp lock_error status=0
+  local data=$1 authorized_data=$2 id=$3 entry=$4 layout=$5 tmp lock_error status=0
   # Not python3: one on PATH may be a shim or stand-in that does not pass on inherited descriptors.
   # The shell keeps fd 9 open through the rewrite, so perl's exit does not release the lock.
   lock_error=$(LC_ALL=C perl -MFcntl=:flock -MTime::HiRes=sleep,time -e '
@@ -833,12 +854,14 @@ fm_backlog_append_message_locked() {
     }
   fi
   if [ "$status" -eq 0 ]; then
-    printf '%s' "$FM_BACKLOG_ROW_BODY" | FM_BACKLOG_MESSAGE_ENTRY=$entry LC_ALL=C perl -e '
+    printf '%s' "$FM_BACKLOG_ROW_BODY" | FM_BACKLOG_MESSAGE_ENTRY=$entry FM_BACKLOG_APPEND_LAYOUT=$layout LC_ALL=C perl -e '
       local $/;
       my $body = <STDIN> // "";
       $body =~ s/\s+\z//;
       my $entry = $ENV{FM_BACKLOG_MESSAGE_ENTRY};
-      if ($body =~ /^## Messages[ \t]*$/m) {
+      if ($ENV{FM_BACKLOG_APPEND_LAYOUT} eq "note") {
+        $body = ($body eq "" ? "" : "$body\n\n") . $entry;
+      } elsif ($body =~ /^## Messages[ \t]*$/m) {
         my $start = $+[0];
         my $rest = substr($body, $start);
         my $end = $rest =~ /\n(?=## )/ ? $-[0] : length $rest;

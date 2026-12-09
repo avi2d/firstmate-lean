@@ -36,6 +36,9 @@ show (including view) and list decode stored hold reasons.
 ready lists dispatchable queued work with priority 0-4.
 ready --missing-priority lists dependency-cleared work that needs a priority.
 Use update <id> --priority none to clear priority on the Backlog.md backend.
+update <id> --note <text> appends the text to the body as a new paragraph and
+keeps the rest of the body; --body and --body-file replace the whole body, and
+--note cannot be combined with them.
 
 Data directory: FM_DATA_OVERRIDE, else $FM_HOME/data, else code-root data/.
 EOF
@@ -94,6 +97,50 @@ for arg in "$@"; do
       ;;
   esac
 done
+
+# update <id> --note <text> appends a paragraph to the body; the underlying update
+# only has --body, which replaces the whole body.
+note_update() {  # <update args...>
+  local verb=$1 id=${2:-} arg note='' note_set=0 note_next=0
+  local -a rest=()
+  shift
+  [ -n "$id" ] || fail "update needs a task id before --note"
+  shift
+  for arg in "$@"; do
+    if [ "$note_next" = 1 ]; then
+      note=$arg
+      note_next=0
+      continue
+    fi
+    case "$arg" in
+      --note) note_set=1; note_next=1 ;;
+      --note=*) note_set=1; note=${arg#--note=} ;;
+      --body|--body=*|--body-file|--body-file=*|--archive-body)
+        fail "--note appends to the body and cannot be combined with $arg; pass --body-file to replace the body"
+        ;;
+      *) rest+=("$arg") ;;
+    esac
+  done
+  [ "$note_next" = 0 ] || fail "--note needs a value"
+  [ "$note_set" = 1 ] || return 0
+  if [ "${#rest[@]}" -gt 0 ]; then
+    bash "$SCRIPT_DIR/fm-tasks-axi.sh" "$verb" "$id" "${rest[@]}" || exit $?
+  fi
+  FM_BACKLOG_TRANSITION_ERROR=
+  fm_backlog_append_note "$DATA" "$id" "$note" || fail "${FM_BACKLOG_TRANSITION_ERROR:-could not append the note to $id}"
+  printf 'ok: updated %s (note)\n' "$id"
+  exit 0
+}
+
+case "${1:-}" in
+  update|edit)
+    for arg in "$@"; do
+      case "$arg" in
+        --note|--note=*) note_update ${ARGS[@]+"${ARGS[@]}"} ;;
+      esac
+    done
+    ;;
+esac
 
 # Every project an add names: its --repo and --prefix values, and the project
 # part of an explicit <project>-<number> ID.
