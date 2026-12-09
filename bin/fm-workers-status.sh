@@ -114,18 +114,9 @@ JQ_DEFS=$(cat <<'JQEOF'
   def gen_epoch($g):
     if ($g | type) != "string" then null
     else (try (($g | capture("^s(?<e>[0-9]+)") | .e | tonumber)) catch null) end;
-  # A relaunched agent restarts its run clock while the task keeps its age,
-  # so one AGE field cannot show both without hiding the relaunch.
   def age_text($t):
-    (gen_epoch($t.first_spawn_gen) // gen_epoch($t.spawn_gen)) as $task_e
-    | (if (($t.first_spawn_gen // null) | type) == "string"
-          and ($t.first_spawn_gen != ($t.spawn_gen // null))
-       then gen_epoch($t.spawn_gen) else null end) as $run_e
-    | if $task_e == null then "-"
-      else (human_age((env.NOW | tonumber) - $task_e)
-            + (if $run_e != null and $run_e > $task_e and ($run_e - $task_e) > 60
-                  and ((env.NOW | tonumber) - $run_e) >= 0
-               then " ↻\(human_age((env.NOW | tonumber) - $run_e))" else "" end)) end;
+    (gen_epoch($t.spawn_gen) // gen_epoch($t.first_spawn_gen)) as $e
+    | if $e == null then "-" else human_age((env.NOW | tonumber) - $e) end;
   def title_text($t; $w):
     (((($t.backlog.title // "") | tostring | gsub("\\s+"; " ")) as $bt
        | if $bt != "" then $bt
