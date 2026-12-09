@@ -41,10 +41,10 @@ interval only read this check's small state record and stay silent.
 A due evaluation uses metadata only: regular-file safety checks plus stat(1)
 byte sizes.  The budget total and its verdict come from
 `bin/fm-startup-memory-budget.sh report`, the single owner of
-config/startup-memory-budget.  data/projects.md is printed in full by every
-session start too, so it is watched for prompt growth without entering that
-budget total.  The tracked set is the startup entrypoints session start runs
-directly plus the agent instruction files.
+config/startup-memory-budget.  The memory set is the files every session start
+prints in full, the same set that budget counts.  The tracked set is the
+startup entrypoints session start runs directly plus the agent instruction
+files.
 
 Growth is measured against a retained per-file baseline, so accumulation that
 stays under one day's threshold is still caught.  A surface seen for the first
@@ -162,7 +162,7 @@ stat_surface() {  # <kind> <display-path> <absolute-path> <absence-ok>
     baseline=$prev_baseline
     delta=$((bytes - baseline))
     case "$kind" in
-      memory|printed-memory)
+      memory)
         tokens=$(fm_startup_memory_estimated_tokens_for_bytes "$delta") || tokens=0
         if [ "$tokens" -ge "$TOKEN_THRESHOLD" ]; then
           baseline=$bytes
@@ -253,7 +253,7 @@ evaluate_budget() {
 }
 
 run_check() {
-  local now reported_previous
+  local now reported_previous memory_file
   if ! now=$(check_due); then
     return 0
   fi
@@ -273,9 +273,9 @@ run_check() {
   stat_surface tracked bin/fm-session-start.sh "$FM_ROOT/bin/fm-session-start.sh" no
   stat_surface tracked bin/fm-bootstrap.sh "$FM_ROOT/bin/fm-bootstrap.sh" no
   stat_surface tracked bin/fm-supervision-instructions.sh "$FM_ROOT/bin/fm-supervision-instructions.sh" no
-  stat_surface printed-memory data/projects.md "$DATA_DIR/projects.md" yes
-  stat_surface memory data/captain.md "$DATA_DIR/captain.md" yes
-  stat_surface memory data/learnings.md "$DATA_DIR/learnings.md" yes
+  for memory_file in "${FM_STARTUP_MEMORY_FILES[@]}"; do
+    stat_surface memory "$memory_file" "$(fm_startup_memory_file_path "$memory_file" "$FM_ROOT" "$DATA_DIR")" yes
+  done
 
   evaluate_budget
 

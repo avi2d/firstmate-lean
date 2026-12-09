@@ -1,15 +1,5 @@
 #!/usr/bin/env bash
-# Read and account for the local startup-memory budget.
-# Usage:
-#   fm-startup-memory-budget.sh read
-#   fm-startup-memory-budget.sh report
-#
-# `read` prints the one validated effective budget from
-# config/startup-memory-budget.  `report` prints the stable local estimate for
-# data/captain.md and data/learnings.md together.
-# Bootstrap owns default materialization; this command never creates or repairs
-# configuration, so an absent, malformed, symlinked, hardlinked, or otherwise
-# unsafe value is a concrete error rather than an inferred default.
+# Read and account for the local startup-memory budget; --help has the usage.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,7 +12,19 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 . "$SCRIPT_DIR/fm-startup-memory-budget-lib.sh"
 
 usage() {
-  sed -n '2,11{s/^# \{0,1\}//;p;}' "$0"
+  cat <<'EOF'
+Read and account for the local startup-memory budget.
+Usage:
+  fm-startup-memory-budget.sh read
+  fm-startup-memory-budget.sh report
+
+`read` prints the one validated effective budget from
+config/startup-memory-budget.  `report` prints the stable local estimate for
+each file session start prints in full, and their total.
+Bootstrap owns default materialization; this command never creates or repairs
+configuration, so an absent, malformed, symlinked, hardlinked, or otherwise
+unsafe value is a concrete error rather than an inferred default.
+EOF
 }
 
 print_error() {
@@ -38,7 +40,7 @@ read_budget() {
 }
 
 report() {
-  local budget bytes tokens presence total=0 shared="$FM_ROOT/docs/captain-base.md"
+  local budget file total=0
   if ! budget=$(read_budget); then
     return 2
   fi
@@ -46,27 +48,15 @@ report() {
   printf 'estimator=ceil(UTF-8 bytes / 3) conservative-local-estimate\n'
   printf 'role=primary\n'
   printf 'effective_budget_tokens=%s\n' "$budget"
-  if ! fm_startup_memory_measure_file "$shared" >/dev/null; then
-    print_error "$FM_STARTUP_MEMORY_BUDGET_ERROR"
-    return 2
-  fi
-  bytes=$FM_STARTUP_MEMORY_MEASURE_BYTES
-  tokens=$FM_STARTUP_MEMORY_MEASURE_TOKENS
-  presence=$FM_STARTUP_MEMORY_MEASURE_PRESENCE
-  total=$((total + tokens))
-  printf 'file=docs/captain-base.md bytes=%s estimated_tokens=%s status=%s\n' \
-    "$bytes" "$tokens" "$presence"
-  for file in captain.md learnings.md; do
-    if ! fm_startup_memory_measure_file "$DATA/$file" >/dev/null; then
+  for file in "${FM_STARTUP_MEMORY_FILES[@]}"; do
+    if ! fm_startup_memory_measure_file "$(fm_startup_memory_file_path "$file" "$FM_ROOT" "$DATA")" >/dev/null; then
       print_error "$FM_STARTUP_MEMORY_BUDGET_ERROR"
       return 2
     fi
-    bytes=$FM_STARTUP_MEMORY_MEASURE_BYTES
-    tokens=$FM_STARTUP_MEMORY_MEASURE_TOKENS
-    presence=$FM_STARTUP_MEMORY_MEASURE_PRESENCE
-    total=$((total + tokens))
-    printf 'file=data/%s bytes=%s estimated_tokens=%s status=%s\n' \
-      "$file" "$bytes" "$tokens" "$presence"
+    total=$((total + FM_STARTUP_MEMORY_MEASURE_TOKENS))
+    printf 'file=%s bytes=%s estimated_tokens=%s status=%s\n' \
+      "$file" "$FM_STARTUP_MEMORY_MEASURE_BYTES" "$FM_STARTUP_MEMORY_MEASURE_TOKENS" \
+      "$FM_STARTUP_MEMORY_MEASURE_PRESENCE"
   done
   printf 'total_estimated_tokens=%s\n' "$total"
   if fm_startup_memory_decimal_le "$total" "$budget"; then

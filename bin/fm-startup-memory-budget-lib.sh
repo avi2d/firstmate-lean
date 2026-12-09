@@ -1,12 +1,6 @@
 # shellcheck shell=bash
-# Startup-memory budget primitives.
-# Usage: . bin/fm-startup-memory-budget-lib.sh
-#
-# The local, primary-authoritative config/startup-memory-budget setting is one
-# strictly formatted positive decimal value followed by one newline.  The
-# locked primary bootstrap owns first materialization.  This library owns safe
-# parsing, default publication, and the portable prompt-memory estimate used by
-# bin/fm-startup-memory-budget.sh and the internal /stow skill.
+# Startup-memory budget primitives: safe parsing and default publication of
+# config/startup-memory-budget, and the token estimate of startup memory.
 
 FM_STARTUP_MEMORY_BUDGET_FILE="startup-memory-budget"
 FM_STARTUP_MEMORY_BUDGET_DEFAULT="7500"
@@ -15,6 +9,11 @@ FM_STARTUP_MEMORY_BUDGET_VALUE=""
 FM_STARTUP_MEMORY_MEASURE_BYTES=""
 FM_STARTUP_MEMORY_MEASURE_TOKENS=""
 FM_STARTUP_MEMORY_MEASURE_PRESENCE=""
+
+# Session start prints exactly these, in this order, and the budget counts
+# exactly these. A data/ entry lives in the home, any other in the checkout.
+# shellcheck disable=SC2034 # Public list consumed by the callers after sourcing.
+FM_STARTUP_MEMORY_FILES=(data/projects.md docs/captain-base.md data/captain.md data/learnings.md)
 
 fm_startup_memory_budget_fail() {
   FM_STARTUP_MEMORY_BUDGET_ERROR=$1
@@ -142,6 +141,13 @@ fm_startup_memory_budget_materialize() {
   # Another actor may have created the file.  Accept it only if it now meets
   # the same safe, exact format - never replace or guess at it.
   fm_startup_memory_budget_read "$config_dir" >/dev/null
+}
+
+fm_startup_memory_file_path() {  # <display-path> <fm-root> <data-dir>
+  case "$1" in
+    data/*) printf '%s/%s\n' "$3" "${1#data/}" ;;
+    *) printf '%s/%s\n' "$2" "$1" ;;
+  esac
 }
 
 # fm_startup_memory_estimated_tokens_for_bytes <non-negative bytes>

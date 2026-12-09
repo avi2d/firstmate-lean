@@ -1044,7 +1044,8 @@ Malformed, multi-line, symlinked, hardlinked, special, or otherwise unsafe value
 
 ### Accounting and curation
 
-Use `bin/fm-startup-memory-budget.sh read` to validate and print the effective value, or `bin/fm-startup-memory-budget.sh report` to account for the three files.
+Use `bin/fm-startup-memory-budget.sh read` to validate and print the effective value, or `bin/fm-startup-memory-budget.sh report` to account for every file session start prints in full.
+Session start, the report, and the daily growth check read that set from one list in `bin/fm-startup-memory-budget-lib.sh`, so a file session start begins printing is counted with no second edit.
 The stable local estimate is `ceil(UTF-8 bytes / 3)` per file, a conservative portable approximation rather than a provider-exact tokenizer.
 
 The internal [`/stow` skill](../.agents/skills/stow/SKILL.md) owns curation against this home's budget.

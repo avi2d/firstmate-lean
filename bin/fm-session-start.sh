@@ -196,6 +196,22 @@ PRIMARY_HARNESS=$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null || printf unknown)
 . "$SCRIPT_DIR/fm-project-owner-lib.sh"
 . "${SCRIPT_DIR%/bin}/bin/fm-backlog-transition-lib.sh"
 . "${SCRIPT_DIR%/bin}/bin/fm-remote-registry-lib.sh"
+# shellcheck source=bin/fm-startup-memory-budget-lib.sh
+. "$SCRIPT_DIR/fm-startup-memory-budget-lib.sh"
+
+startup_memory_files_sentence() {
+  local i last=$((${#FM_STARTUP_MEMORY_FILES[@]} - 1)) out=
+  for i in "${!FM_STARTUP_MEMORY_FILES[@]}"; do
+    if [ "$i" -eq 0 ]; then
+      out=${FM_STARTUP_MEMORY_FILES[$i]}
+    elif [ "$i" -eq "$last" ]; then
+      out="$out, and ${FM_STARTUP_MEMORY_FILES[$i]}"
+    else
+      out="$out, ${FM_STARTUP_MEMORY_FILES[$i]}"
+    fi
+  done
+  printf '%s\n' "$out"
+}
 
 # One tasks-axi compatibility verdict per session start. The probe costs three
 # tasks-axi subprocesses and this digest needs the same answer twice - here for
@@ -860,10 +876,9 @@ fi
 # a stage that never ran, which the truncation banner names by stage.
 stage read-once
 section "READ-ONCE CONTRACT"
+printf 'Below is a summary of data/backlog.md, one line per state/*.meta task with\n'
+printf 'its latest state/*.status line, and %s in full.\n' "$(startup_memory_files_sentence)"
 cat <<'EOF'
-Below is a summary of data/backlog.md, one line per state/*.meta task with
-its latest state/*.status line, and docs/captain-base.md, data/projects.md,
-data/captain.md, and data/learnings.md in full.
 Do NOT re-read any of them after reading this digest, and do NOT bulk-read
 data/backlog.md, state/*.meta, or state/*.status.
 
@@ -1182,10 +1197,14 @@ fi
 # recoverable with one read, so it is the cheapest thing for a tail cut to take.
 stage context
 section "CONTEXT"
-print_file_or_absent "$DATA/projects.md" "data/projects.md"
-print_file_or_absent "$FM_ROOT/docs/captain-base.md" "docs/captain-base.md (shared)"
-print_file_or_absent "$DATA/captain.md" "data/captain.md"
-print_file_or_absent "$DATA/learnings.md" "data/learnings.md"
+for STARTUP_MEMORY_FILE in "${FM_STARTUP_MEMORY_FILES[@]}"; do
+  case "$STARTUP_MEMORY_FILE" in
+    data/*) STARTUP_MEMORY_LABEL=$STARTUP_MEMORY_FILE ;;
+    *) STARTUP_MEMORY_LABEL="$STARTUP_MEMORY_FILE (shared)" ;;
+  esac
+  print_file_or_absent \
+    "$(fm_startup_memory_file_path "$STARTUP_MEMORY_FILE" "$FM_ROOT" "$DATA")" "$STARTUP_MEMORY_LABEL"
+done
 if CAPTAIN_CHECK_OUT=$("$SCRIPT_DIR/fm-captain-check.sh" --captain "$DATA/captain.md" 2>&1); then
   :
 else
