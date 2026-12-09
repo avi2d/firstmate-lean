@@ -1214,7 +1214,7 @@ EOF
   id='intent-addressed-promote'
   printf 'window=fm-%s\nkind=scout\nworktree=/tmp/wt\n' "$id" > "$home/state/$id.meta"
   write_brief "$home" "$id"
-  printf '# Task\n## Person'"'"'s intent\nUser: investigate the refusal.\n\n## Orchestrator spec\nReproduce it first.\n' > "$home/data/$id/brief.md"
+  printf '# Task\n## Person'"'"'s intent\nPerson: investigate the refusal.\n\n## Orchestrator spec\nReproduce it first.\n' > "$home/data/$id/brief.md"
   out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" "$PROMOTE" "$id" --mode no-mistakes --yolo off 2>&1)
   status=$?
   [ "$status" -ne 0 ] || fail "promotion of addressed intent should be refused"
@@ -1584,7 +1584,7 @@ EOF
     "the refusal named the generated launch brief instead of the authored one"
   assert_contains "$out" "fm-brief.sh forge-agree-a1 proj --mode no-mistakes --forge gerrit" \
     "the refusal did not print a re-scaffold command that can actually run"
-  assert_contains "$out" "Captain's intent" \
+  assert_contains "$out" "Person's intent" \
     "the refusal did not say to preserve the filled subsections the re-scaffold discards"
   assert_absent "$home/state/forge-agree-a1.meta" "the refused spawn still recorded a task"
 

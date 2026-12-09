@@ -923,11 +923,11 @@ EOF
   body=$(./bin/fm-operational-input.sh body < "$home/state/delivered-processing-request") \
     || fail "the processing request envelope carries no readable body"
   case "$body" in
-    *"delivered automatically by the supervision branch."*"It was not typed by the captain."*"[seq 3, recorded 0m ago] task-9: PR https://example.com/pr/9 checks green, ready for review"*) ;;
+    *"delivered automatically by the supervision branch."*"It was not typed by the person."*"[seq 3, recorded 0m ago] task-9: PR https://example.com/pr/9 checks green, ready for review"*) ;;
     *) fail "the processing request body lost its self-description or the outcome itself: $body" ;;
   esac
   case "$body" in
-    *"check the task's current state and sort the outcomes by it into still open and already settled"*"Your reply to the captain covers only the still-open outcomes"*"as if the settled outcomes had never been listed"*) ;;
+    *"check the task's current state and sort the outcomes by it into still open and already settled"*"Your reply to the person covers only the still-open outcomes"*"as if the settled outcomes had never been listed"*) ;;
     *) fail "the processing request body lost its check-first instruction for an outcome already settled: $body" ;;
   esac
   # An outcome carried over from before a restart or a switch of primary has

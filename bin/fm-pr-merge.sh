@@ -1622,7 +1622,7 @@ autonomous_security_path_gate() {
     echo "error: PR merge refused - $URL changes security-sensitive paths:" >&2
     printf '%s\n' "$hits" | sed 's/^/  /' >&2
   fi
-  echo "error: this needs the captain's explicit word, so nothing was merged; merge attended with --attended-override only after the captain names it" >&2
+  echo "error: this needs the person's explicit word, so nothing was merged; merge attended with --attended-override only after the person names it" >&2
   return 1
 }
 

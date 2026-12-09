@@ -664,7 +664,7 @@ spawn_remote_worker() {
     fm_forge_valid_for_mode "$forge" "$MODE" fm-spawn || return 1
     fm_base_branch_valid "$BASE_BRANCH" "$MODE" "$forge" fm-spawn || return 1
     if [ "$YOLO" = on ] && { [ "$forge" = gerrit ] || [ "$forge" = external ]; }; then echo "error: remote forge does not support yolo" >&2; return 1; fi
-    brief_branch=$(sed -n 's/^Ship branch: //p' "$brief")
+    brief_branch=$(sed -n 's/^Worker branch: //p' "$brief")
     [ "$brief_branch" = "$BRANCH" ] || { echo "error: remote worker branch does not match the brief" >&2; return 1; }
     mode_arg=$MODE; yolo_arg=$YOLO
   else
@@ -2372,7 +2372,7 @@ if [ "$KIND" = ship ]; then
   BRIEF_MODE=$(sed -n 's/^Delivery contract: mode=\([^ ]*\).*$/\1/p' "$BRIEF" | head -n 1)
   BRIEF_FORGE=$(sed -n 's/^Delivery contract: mode=[^ ]*.*[[:space:]]forge=\([^ ]*\).*$/\1/p' "$BRIEF" | head -n 1)
   [ -n "$BRIEF_FORGE" ] || BRIEF_FORGE=none
-  BRIEF_BRANCH=$(sed -n 's/^Ship branch: //p' "$BRIEF" | head -n 1)
+  BRIEF_BRANCH=$(sed -n 's/^Worker branch: //p' "$BRIEF" | head -n 1)
   if [ -n "$BRIEF_BRANCH" ]; then
     [ "$BRIEF_BRANCH" = "$BRANCH" ] || {
       echo "error: branch mismatch for $ID: the brief says branch=$BRIEF_BRANCH but this spawn selected branch=$BRANCH" >&2
@@ -2380,7 +2380,7 @@ if [ "$KIND" = ship ]; then
     }
   elif [ "$BRANCH" != "fm/$ID" ]; then
     # A relaunch's branch comes from the meta record (--branch-prefix is refused
-    # there), so a promoted scout whose brief never carried a Ship branch line
+    # there), so a promoted scout whose brief never carried a Worker branch line
     # must relaunch on that recorded branch rather than be refused.
     if [ "$RELAUNCH" -eq 1 ]; then
       echo "warning: $BRIEF records no ship branch; relaunching on the task's recorded branch $BRANCH" >&2
@@ -2416,7 +2416,7 @@ if [ "$KIND" = ship ]; then
     else
       forge_scaffold="fm-brief.sh $ID $PROJ_NAME --mode $MODE --forge $STANDING_FORGE"
     fi
-    echo "error: forge mismatch for $ID: $PROJ_NAME is registered forge=$STANDING_FORGE but $SOURCE_BRIEF records forge=$BRIEF_FORGE; keep the filled ## Captain's intent and ## Orchestrator spec bodies, remove $SOURCE_BRIEF, re-scaffold it with $forge_scaffold, then re-fill those two subsections, so the worker's publication matches the project's forge" >&2
+    echo "error: forge mismatch for $ID: $PROJ_NAME is registered forge=$STANDING_FORGE but $SOURCE_BRIEF records forge=$BRIEF_FORGE; keep the filled ## Person's intent and ## Orchestrator spec bodies, remove $SOURCE_BRIEF, re-scaffold it with $forge_scaffold, then re-fill those two subsections, so the worker's publication matches the project's forge" >&2
     exit 1
   fi
   # The registered PR-text binding is read the same way: a brief that disagrees
@@ -2436,7 +2436,7 @@ if [ "$KIND" = ship ]; then
     pr_scaffold="fm-brief.sh $ID $PROJ_NAME --mode $MODE"
     [ "$STANDING_FORGE" = none ] || pr_scaffold="$pr_scaffold --forge $STANDING_FORGE"
     [ "$STANDING_PR" = auto ] || pr_scaffold="$pr_scaffold --pr $STANDING_PR"
-    echo "error: PR-text mismatch for $ID: $PROJ_NAME is registered pr=$STANDING_PR but $SOURCE_BRIEF records pr=$BRIEF_PR; keep the filled ## Captain's intent and ## Orchestrator spec bodies, remove $SOURCE_BRIEF, re-scaffold it with $pr_scaffold, then re-fill those two subsections, so the worker owns the PR text exactly when the project says so" >&2
+    echo "error: PR-text mismatch for $ID: $PROJ_NAME is registered pr=$STANDING_PR but $SOURCE_BRIEF records pr=$BRIEF_PR; keep the filled ## Person's intent and ## Orchestrator spec bodies, remove $SOURCE_BRIEF, re-scaffold it with $pr_scaffold, then re-fill those two subsections, so the worker owns the PR text exactly when the project says so" >&2
     exit 1
   fi
   # Merge authority on a Gerrit forge is refused rather than quietly dropped, on

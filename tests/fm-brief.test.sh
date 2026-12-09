@@ -373,7 +373,7 @@ test_forge_external_renders_the_review_rail() {
   assert_grep '1. Never push to `origin`' "$brief" "--forge external must forbid the origin push in rule 1"
   assert_grep "Publish only through the review tool your Definition of done names" "$brief" \
     "--forge external must not send the worker to a forge CLI in rule 3"
-  assert_grep "## Review tool instructions (home configuration)" "$brief" "--forge external must render the adapter section"
+  assert_grep "## Review tool instructions (instance configuration)" "$brief" "--forge external must render the adapter section"
   assert_grep "review-tool upload --draft" "$brief" "--forge external must render the adapter body"
   assert_no_grep "personal backup remote" "$brief" "--forge external offered a backup nobody configured"
 
@@ -625,7 +625,7 @@ test_no_mistakes_dod_wording() {
     "no-mistakes DOD must render literal backticks around help"
   assert_grep "pass \`--intent\` as only this brief's \`## Person's intent\`" "$brief" \
     "no-mistakes DOD must require --intent to be the Captain's intent subsection"
-  assert_grep "plus any later words the captain actually said" "$brief" \
+  assert_grep "plus any later words the person actually said" "$brief" \
     "no-mistakes DOD must allow later captain words in --intent"
   assert_grep "Do not include \`## Orchestrator spec\`" "$brief" \
     "no-mistakes DOD must keep Orchestrator spec out of --intent"

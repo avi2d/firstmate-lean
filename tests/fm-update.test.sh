@@ -502,7 +502,7 @@ test_remote_update_refreshes_stale_code_root_before_execution_home() {
 
   out=$(run_remote_update "$w") || fail "$out"
   assert_contains "$out" "exec-route: firstmate: updated " "stale code root was not refreshed"
-  assert_contains "$out" "exec-route: execution home: updated " "execution home did not follow the code root"
+  assert_contains "$out" "exec-route: machine: updated " "execution home did not follow the code root"
   assert_equals "$(git -C "$w/main" rev-parse HEAD)" "$tip" "code root did not reach the published tip"
   assert_equals "$(git -C "$w/exec" rev-parse HEAD)" "$tip" "execution home did not reach the published tip"
   assert_equals "$(cat "$w/exec/AGENTS.md")" v2 "the merged content did not reach the execution home"
@@ -514,7 +514,7 @@ test_remote_update_refreshes_stale_code_root_before_execution_home() {
   out=$(run_remote_update "$w") || fail "$out"
   assert_equals "$(perl -e 'printf "%o", (stat $ARGV[0])[2] & 07777' "$w/exec/state")" 700 \
     "an already-current update left the state directory group-writable"
-  assert_contains "$out" "execution home: already current" "the same command did not converge"
+  assert_contains "$out" "machine: already current" "the same command did not converge"
   pass "a routed update refreshes the stale origin before advancing its seeded home"
 }
 
@@ -529,7 +529,7 @@ test_remote_update_refuses_a_diverged_home_and_mismatched_origin() {
   tip=$(git -C "$w/seed" rev-parse HEAD)
 
   if out=$(run_remote_update "$w"); then fail "the diverged execution checkout was accepted"; fi
-  assert_contains "$out" "execution home: skipped: diverged" "expected a divergence refusal"
+  assert_contains "$out" "machine: skipped: diverged" "expected a divergence refusal"
   assert_equals "$(git -C "$w/main" rev-parse HEAD)" "$tip" "the clean code root did not advance"
   assert_equals "$(git -C "$w/exec" rev-parse HEAD)" "$before" "the unlanded commit was discarded"
   assert_equals "$(cat "$w/exec/local-work")" "unlanded home work" "the unlanded content was discarded"

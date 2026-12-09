@@ -1568,7 +1568,7 @@ reset_log
 write_response "$RESPONSE" rule_4 0.9
 run code out err "$SCAFFOLD_BRIEF"
 sent=$(jq -r .state.task.brief "$LOG/body")
-assert_contains "$sent" $'## Captain\'s intent\nAdd a flag to the pager.' "the captain's intent section is sent"
+assert_contains "$sent" $'## Person\'s intent\nAdd a flag to the pager.' "the person's intent section is sent"
 assert_contains "$sent" $'## Orchestrator spec\nTouch pager.sh only.' "the Orchestrator spec section is sent"
 assert_contains "$sent" $'# Not a heading inside a fence\n## Setup\n```\n### Out of scope\nAnything else.' "fenced lines and subheadings stay inside the section"
 assert_not_contains "$sent" 'BOILERPLATE' "scaffold boilerplate after the task sections is not sent"
@@ -1596,7 +1596,7 @@ KIND_BRIEF="$TMP_ROOT/kind-brief.md"
 reset_log
 run code out err "$KIND_BRIEF"
 sent=$(jq -r .state.task.brief "$LOG/body")
-assert_contains "$sent" $'## Captain\'s intent\nAdd a flag to the pager.' "a ship brief still sends its task sections"
+assert_contains "$sent" $'## Person\'s intent\nAdd a flag to the pager.' "a ship brief still sends its task sections"
 assert_not_contains "$sent" 'Brief kind:' "a ship brief gets no kind line"
 assert_not_contains "$sent" 'mode=' "a ship brief's delivery mode is not sent"
 
