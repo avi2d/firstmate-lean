@@ -1820,6 +1820,87 @@ EOF
   pass "terminal receipts reject tool arguments and accept earlier and accompanying reports"
 }
 
+test_terminal_receipt_quoting_rendered_markdown_is_not_refused_for_missing_markers() {
+  local repo home out status
+  repo="$TMP_ROOT/terminal-receipt-markdown-root"
+  home="$TMP_ROOT/terminal-receipt-markdown-home"
+  mkdir -p "$home/state" "$home/config"
+  install_pi_branch_extension_fixture "$repo"
+  PLUGIN="$repo/.pi/extensions/fm-branch-supervision.ts" FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
+    DRIVER_PRELUDE="$DRIVER_PRELUDE" node --input-type=module > "$TMP_ROOT/node-output" 2>&1 <<'EOF'
+const prelude = process.env.DRIVER_PRELUDE;
+await eval(`(async () => { ${prelude}; globalThis.__t = { fire, mainEntries, mainTools, outcomeScript, defaultSessionCtx }; })()`);
+const { fire, mainEntries, mainTools, outcomeScript, defaultSessionCtx } = globalThis.__t;
+const ctx = { ...defaultSessionCtx, sessionManager: { ...defaultSessionCtx.sessionManager, getBranch: () => mainEntries } };
+const url = "https://example.test/project/pull/596";
+const summary = `Row 05 merged. Review ${url}`;
+const seqs = [1, 2, 3].map(() => Number(outcomeScript(["append", "--task", "row-05", "--verdict", "captain", "--summary", summary, "--terminal"])));
+const last = Number(outcomeScript(["append", "--task", "row-05", "--verdict", "captain", "--summary", "Row 05 merged.", "--terminal"]));
+await fire("session_start", {}, ctx);
+const tool = mainTools.find((entry) => entry.name === "fm_branch_processed");
+mainEntries.push({ type: "message", message: { role: "assistant", content: [{ type: "text", text:
+  `Done.\n\n**Row 05 merged.** ${url} landed at 00:15 UTC, commit \`cfa81341\`.\n\n**Does it need you?** No; the \`orc\` review passed.` }] } });
+const quotes = [
+  `**Row 05 merged.** ${url} landed at 00:15 UTC, commit \`cfa81341\`.`,
+  `Row 05 merged. ${url} landed at 00:15 UTC, commit cfa81341.`,
+  `Row 05 merged. ${url} landed at 00:15 UTC, commit cfa81341. Does it need you? No; the orc review passed.`,
+];
+for (const [index, proof] of quotes.entries()) {
+  const seq = seqs[index];
+  const result = await tool.execute(`quote-${index}/1`, { through: seq, handoffs: [{ seq, disposition: "already-reported", proof }] }, undefined, undefined, ctx);
+  if (result.isError || result.structuredContent?.through !== seq) throw new Error(`quote ${index} was refused: ${JSON.stringify(result)}`);
+}
+const markers = await tool.execute("markers/1", { through: last, handoffs: [{ seq: last, disposition: "already-reported", proof: "**``** ** `` ** __ ** `` **" }] }, undefined, undefined, ctx);
+if (!markers.isError || !markers.content[0].text.includes("not markdown markers")) throw new Error(`a quote of only markers matched: ${JSON.stringify(markers)}`);
+process.exit(0);
+EOF
+  status=$?
+  out=$(cat "$TMP_ROOT/node-output")
+  expect_code 0 "$status" "a quote of the visible report must match whether or not it keeps markdown markers and paragraph breaks: $out"
+  pass "terminal receipts accept a quote of the visible report with or without its markdown markers"
+}
+
+test_terminal_receipt_without_reply_text_is_refused_as_unsent_not_as_misquoted() {
+  local repo home out status
+  repo="$TMP_ROOT/terminal-receipt-thinking-root"
+  home="$TMP_ROOT/terminal-receipt-thinking-home"
+  mkdir -p "$home/state" "$home/config"
+  install_pi_branch_extension_fixture "$repo"
+  PLUGIN="$repo/.pi/extensions/fm-branch-supervision.ts" FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
+    DRIVER_PRELUDE="$DRIVER_PRELUDE" node --input-type=module > "$TMP_ROOT/node-output" 2>&1 <<'EOF'
+const prelude = process.env.DRIVER_PRELUDE;
+await eval(`(async () => { ${prelude}; globalThis.__t = { fire, mainEntries, mainTools, outcomeScript, defaultSessionCtx }; })()`);
+const { fire, mainEntries, mainTools, outcomeScript, defaultSessionCtx } = globalThis.__t;
+const ctx = { ...defaultSessionCtx, sessionManager: { ...defaultSessionCtx.sessionManager, getBranch: () => mainEntries } };
+const url = "https://example.test/project/pull/126";
+const report = `The teardown fix is merged: ${url}. A closed task no longer comes back.`;
+const seq = Number(outcomeScript(["append", "--task", "teardown", "--verdict", "captain", "--summary", `Merged ${url}`, "--terminal"]));
+await fire("session_start", {}, ctx);
+const tool = mainTools.find((entry) => entry.name === "fm_branch_processed");
+const ack = (id, disposition) => tool.execute(id, { through: seq, handoffs: [{ seq, disposition, proof: report }] }, undefined, undefined, ctx);
+const pending = () => outcomeScript(["unprocessed"]).split("\n").filter(Boolean).some((line) => JSON.parse(line).seq === seq);
+const call = (id) => ({ type: "toolCall", id, name: "codemode", arguments: { code: `await tools.fm_branch_processed({ proof: ${JSON.stringify(report)} })` } });
+mainEntries.push({ type: "message", message: { role: "assistant", content: [
+  { type: "thinking", thinking: "The teardown fix (PR 126) is merged, so I report it and acknowledge." },
+  call("drafted"),
+] } });
+const unsent = await ack("drafted/1", "reported");
+if (!unsent.isError || !unsent.content[0].text.includes("no visible reply text") || !pending()) throw new Error(`thinking-only report: ${JSON.stringify(unsent)}`);
+mainEntries.push({ type: "message", message: { role: "assistant", content: [call("later")] } });
+const earlier = await ack("later/1", "already-reported");
+if (!earlier.isError || !earlier.content[0].text.includes("never sent") || !pending()) throw new Error(`thinking-only quote: ${JSON.stringify(earlier)}`);
+mainEntries.push({ type: "message", message: { role: "assistant", content: [{ type: "text", text: report }] } });
+mainEntries.push({ type: "message", message: { role: "assistant", content: [call("resent")] } });
+const resent = await ack("resent/1", "already-reported");
+if (resent.isError || resent.structuredContent?.through !== seq || pending()) throw new Error(`the visible reply the refusal asked for was refused: ${JSON.stringify(resent)}`);
+process.exit(0);
+EOF
+  status=$?
+  out=$(cat "$TMP_ROOT/node-output")
+  expect_code 0 "$status" "a report drafted only in thinking was never sent and the refusal must say so: $out"
+  pass "terminal receipts refuse a report with no reply text as unsent, then accept the visible reply"
+}
+
 test_large_unprocessed_backlog_replays_in_batches() {
   local repo home out status
   repo="$TMP_ROOT/large-backlog-root"
@@ -5767,6 +5848,8 @@ test_captain_outcome_is_exactly_once_across_crash_reload_and_unrelated_response
 test_captain_outcome_processing_turn_is_sequence_keyed_and_re_presented
 test_abbreviated_processing_request_points_to_full_outcome
 test_terminal_receipts_reject_tool_arguments_and_accept_visible_reports
+test_terminal_receipt_quoting_rendered_markdown_is_not_refused_for_missing_markers
+test_terminal_receipt_without_reply_text_is_refused_as_unsent_not_as_misquoted
 test_large_unprocessed_backlog_replays_in_batches
 test_undated_unprocessed_outcome_surfaces_and_stays_unprocessed
 test_branch_dispatch_classifies_main_only_rows_and_writes_the_eligible_snapshot
