@@ -1835,6 +1835,7 @@ const ctx = { ...defaultSessionCtx, sessionManager: { ...defaultSessionCtx.sessi
 const url = "https://example.test/project/pull/596";
 const summary = `Row 05 merged. Review ${url}`;
 const seqs = [1, 2, 3].map(() => Number(outcomeScript(["append", "--task", "row-05", "--verdict", "captain", "--summary", summary, "--terminal"])));
+const last = Number(outcomeScript(["append", "--task", "row-05", "--verdict", "captain", "--summary", "Row 05 merged.", "--terminal"]));
 await fire("session_start", {}, ctx);
 const tool = mainTools.find((entry) => entry.name === "fm_branch_processed");
 mainEntries.push({ type: "message", message: { role: "assistant", content: [{ type: "text", text:
@@ -1849,7 +1850,6 @@ for (const [index, proof] of quotes.entries()) {
   const result = await tool.execute(`quote-${index}/1`, { through: seq, handoffs: [{ seq, disposition: "already-reported", proof }] }, undefined, undefined, ctx);
   if (result.isError || result.structuredContent?.through !== seq) throw new Error(`quote ${index} was refused: ${JSON.stringify(result)}`);
 }
-const last = Number(outcomeScript(["append", "--task", "row-05", "--verdict", "captain", "--summary", "Row 05 merged.", "--terminal"]));
 const markers = await tool.execute("markers/1", { through: last, handoffs: [{ seq: last, disposition: "already-reported", proof: "**``** ** `` ** __ ** `` **" }] }, undefined, undefined, ctx);
 if (!markers.isError || !markers.content[0].text.includes("not markdown markers")) throw new Error(`a quote of only markers matched: ${JSON.stringify(markers)}`);
 process.exit(0);
