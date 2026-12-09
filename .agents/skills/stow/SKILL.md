@@ -44,6 +44,7 @@ The tier names say what the pass does with an entry:
 - `aging` - it must re-prove itself: an entry whose age is greater than or equal to 30 days since its last-reinforced date is stale, and a stale entry is re-validated (date refreshed) or archived, never kept by inertia alone.
 - `perishable` - it is stored expecting disposal: an entry whose age is greater than or equal to 7 days since its last-reinforced date is stale, and its prose must name a checkable expiry condition, such as a backlog id, a version floor, or a dated expectation.
   An admitted durable entry that cannot name a checkable expiry condition is not `perishable` and must be stored as `aging`.
+  A note about a tool bug is admitted only as `perishable`, with the id of the task that fixes the bug as its expiry condition; with no fixing task, file one first or keep the note on an existing task instead of in memory.
   Omission is reserved for non-durable material or facts already owned elsewhere.
 
 Marking rules:
@@ -128,6 +129,10 @@ Every `/stow` invocation performs this complete pass, even when the session cont
    In that last-resort case, create one captain-held decision that names the shortfall and each relevant pinned entry, with exactly these options: raise the effective budget, or explicitly approve offloading or trimming a named pinned entry.
    Route a read-only ownership constraint to its primary owner, and make every other unresolved excess a concrete user decision that names the safe action still required.
    Never end a pass over budget as an accepted exception.
+9. Run `bin/fm-captain-check.sh` and `bin/fm-learnings-check.sh` last.
+   The pass does not finish while either prints a refusal.
+   Fix each refused entry under the rules above, such as moving a task fact to its backlog item, archiving a duplicate, or replacing an address or secret identifier with what it names, then run both again.
+   A check that exits 2 is an exception to report, never a pass.
 
 A net increase is allowed only for a genuinely new current fact with no stronger owner.
 Before allowing it, consolidate enough lower-priority material to remain within budget.
@@ -272,7 +277,7 @@ Report the outcome in plain captain-facing language with all of these facts:
 - every finding or entry a declared tier should hold but this session could not reach, left carrying its pending-capture marker and named so a session that can reach it captures it;
 - each archived entry's reason, each autonomous offload's live destination and actual relief, and, when a pinned candidate was proposed, the `proposed-offload` section with every candidate's fields;
 - each open record this pass filed or corrected, and each one it deliberately left alone with the judgment it is waiting on;
-- whether the session is safe to reset, only when all durable findings are captured, no tier-owned finding is waiting on an unreachable declared tier, every open record this session held is filed or explicitly left with its reason, and the post-pass result is within budget with no exception or pending budget decision.
+- whether the session is safe to reset, only when both memory checks in step 9 print no refusal, all durable findings are captured, no tier-owned finding is waiting on an unreachable declared tier, every open record this session held is filed or explicitly left with its reason, and the post-pass result is within budget with no exception or pending budget decision.
 
 State what reset-safe means in the same breath as the claim: nothing this session knew has been lost.
 It is never a claim that the home's durable records are correct, because this pass checks no record the session did not name.

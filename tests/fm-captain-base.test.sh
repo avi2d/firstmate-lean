@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the shared captain base: digest printing, Backlog.md routing refusal, budget counting.
+# Tests for the shared captain base and the startup memory checks: digest printing, refusals, budget counting.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -156,6 +156,24 @@ EOF
   pass "session start reports a refused captain.md line"
 }
 
+test_session_start_reports_learnings_refusal_but_not_for_a_clean_file() {
+  local rec root home fakebin out
+  rec=$(new_world learnings-refusal)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  printf '%s\n' '# Learnings' '- The build box at 10.20.30.40 runs the daemon. <!--a:2026-08-03-->' > "$home/data/learnings.md"
+  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "Learnings check" "digest did not print the learnings check subsection"
+  assert_contains "$out" "refused: data/learnings.md line 2: holds an IPv4 address" "digest did not report the refused learnings line"
+  printf '%s\n' '# Learnings' '- Pi re-arms the watcher by itself. <!--a:2026-08-03-->' > "$home/data/learnings.md"
+  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_not_contains "$out" "Learnings check" "digest printed a learnings check for a clean file"
+  pass "session start reports a refused learnings.md line and stays quiet for a clean file"
+}
+
 test_budget_counts_shared_base() {
   local home out shared_bytes shared_tokens total
   home="$TMP_ROOT/budget-home"
@@ -177,6 +195,7 @@ test_budget_counts_shared_base() {
 test_empty_captain_shows_shared_block
 test_task_and_priority_line_is_refused_to_backlog
 test_session_start_reports_refusal
+test_session_start_reports_learnings_refusal_but_not_for_a_clean_file
 test_budget_counts_shared_base
 
 echo '# all fm-captain-base tests passed'

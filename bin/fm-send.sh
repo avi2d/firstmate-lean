@@ -123,6 +123,14 @@ set -eu
 case "${1:-}" in
   --help)
     awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "${BASH_SOURCE[0]}"
+    cat <<'USAGE'
+
+Message from a file: fm-send.sh <target> [--resolve-key <key>]... --file <path|->
+  The file's contents are the whole message (- reads stdin), so a long or
+  multi-line steer needs no shell quoting. Text after --file, --key, an
+  unreadable path, and an empty file are refused before anything is sent.
+  Trailing newlines are dropped.
+USAGE
     exit 0
     ;;
 esac
@@ -342,6 +350,18 @@ fm_send_add_resolve_key() { # <key>
   esac
   RESOLVE_KEYS="${RESOLVE_KEYS}${RESOLVE_KEYS:+ }$k"
 }
+MESSAGE_FILE=
+fm_send_set_message_file() { # <path>
+  if [ -n "$MESSAGE_FILE" ]; then
+    echo "error: --file given twice" >&2
+    return 1
+  fi
+  if [ -z "$1" ]; then
+    echo "error: --file requires a path (or - for stdin)" >&2
+    return 1
+  fi
+  MESSAGE_FILE=$1
+}
 while :; do
   case "${1:-}" in
   --resolve-key)
@@ -356,10 +376,45 @@ while :; do
     fm_send_add_resolve_key "${1#--resolve-key=}" || exit 1
     shift
     ;;
+  --file)
+    [ $# -ge 2 ] || {
+      echo "error: --file requires a path (or - for stdin)" >&2
+      exit 1
+    }
+    fm_send_set_message_file "$2" || exit 1
+    shift 2
+    ;;
+  --file=*)
+    fm_send_set_message_file "${1#--file=}" || exit 1
+    shift
+    ;;
   --) shift; break ;;
   *) break ;;
   esac
 done
+
+if [ -n "$MESSAGE_FILE" ]; then
+  if [ "$#" -gt 0 ]; then
+    echo "error: --file is the whole message; remove the extra arguments ('$1' ...) or drop --file; nothing was sent" >&2
+    exit 1
+  fi
+  if [ "$MESSAGE_FILE" = - ]; then
+    FILE_MESSAGE=$(cat) || {
+      echo "error: could not read the message from stdin; nothing was sent" >&2
+      exit 1
+    }
+  else
+    [ -f "$MESSAGE_FILE" ] && [ -r "$MESSAGE_FILE" ] || {
+      echo "error: --file '$MESSAGE_FILE' is not a readable file; nothing was sent" >&2
+      exit 1
+    }
+    FILE_MESSAGE=$(cat -- "$MESSAGE_FILE") || {
+      echo "error: could not read --file '$MESSAGE_FILE'; nothing was sent" >&2
+      exit 1
+    }
+  fi
+  set -- "$FILE_MESSAGE"
+fi
 
 if [ "$TARGET_BACKEND" != remote ]; then
   fm_backend_validate "$TARGET_BACKEND" || exit 1
@@ -487,7 +542,7 @@ if [ -n "$RESOLVE_KEYS" ]; then
     echo "error: --resolve-key needs a task selector resolved through this home's metadata; an explicit backend target has no decision ledger here" >&2
     exit 1
   fi
-  if [ "${1:-}" = "--key" ]; then
+  if [ -z "$MESSAGE_FILE" ] && [ "${1:-}" = "--key" ]; then
     echo "error: --resolve-key cannot accompany --key; answering a decision requires a text answer" >&2
     exit 1
   fi
@@ -688,7 +743,7 @@ fm_send_feed_resolved_holds() { # <answer-text>
   fi
 }
 
-if [ "${1:-}" = "--key" ]; then
+if [ -z "$MESSAGE_FILE" ] && [ "${1:-}" = "--key" ]; then
   case "$*" in
   *--resolve-key*)
     echo "error: --resolve-key cannot accompany --key; answering a decision requires a text answer" >&2

@@ -367,7 +367,8 @@ It does not import or replace either source file when you select it.
 Install the pinned Backlog.md package with `npm ci --prefix bin/fm-backlog-md`.
 From the lab home's `data` directory, run the installed `backlog init Firstmate --defaults --no-git --integration-mode none`.
 In `data/backlog/config.yml`, replace `statuses` with `[Queued, Waiting, In Flight, Done]` and set `default_status` to `Queued`.
-List the project's task types, priorities `p0` through `p4`, and project names in `task_types`, `priorities`, and `projects` for the board's filters.
+List the project's task types and priorities `p0` through `p4` in `task_types` and `priorities` for the board's filters.
+Do not edit `projects` by hand: each session start runs `bin/fm-backlog-projects-sync.sh`, which sets it to the projects the [project ownership](#project-ownership) record assigns to this home.
 
 The wrapper supports `show`, `add`, `list`, `ready`, `update`, `done`, `block`, `hold`, `unhold`, `unblock`, and `edit`.
 Use `update --body` to replace a task body.
@@ -633,6 +634,8 @@ A pull request merges only when every one of these holds, each read by the progr
 
 Every merge goes through `bin/fm-pr-merge.sh`, which re-verifies the live head, the user hold, the per-pull-request merge hold, and every check before the forge call.
 It is given the head that read green, so a head pushed since then is refused instead of merged on the earlier head's checks.
+For a GitHub pull request it also refuses a title that fails `bin/fm-pr-title-check.sh`, which wants `<type>(<scope>): <lowercase subject>` under 90 characters.
+The `pr=manual` and direct-PR briefs tell the worker that rule and that checker, so the worker sets a passing title itself.
 A behind head can merge without an update only if GitHub reports a clean merge state and the head and base changed no shared paths since their merge base.
 The comparison counts both paths in a rename and does not treat a truncated file list as proof.
 If the paths overlap, the comparison is inconclusive, or GitHub requires the branch to be up to date, the update merges the base into the head without rebasing.
@@ -1007,6 +1010,11 @@ The subsection stays silent when the clone is absent or every ruling is cited.
 
 Fleet-local operational facts and gotchas live locally in `data/learnings.md`; it is gitignored and printed after the captain-preference files in the session-start context digest.
 The file is created lazily on first learning and follows the internal [`stow` skill's](../.agents/skills/stow/SKILL.md) aging-tier and cold-archive contract: inspect the current file first and curate it instead of appending forever.
+
+`bin/fm-learnings-check.sh` refuses an entry that holds an IPv4 address or a secret identifier, names a task id without a perishable marker, notes a tool bug without being perishable and naming the fixing task, or duplicates an earlier entry.
+The session-start digest prints its refusals in a Learnings check subsection, and a stow pass does not finish while it refuses.
+A refusal names the line and the kind, never the matched value.
+`bin/fm-learnings-check.sh --help` owns the exact rules.
 
 There is no shared learnings file by user decision.
 
@@ -1577,6 +1585,8 @@ For a project another home owns, this home refuses three things and names the ow
 
 A malformed line, a project named twice, or an unreadable file refuses every spawn, backlog add, and ready listing until it is fixed, rather than guessing which home owns a project.
 The session-start digest lists the other homes and the projects each owns, and reports an unreadable record.
+In a home whose backlog is a [Backlog.md board](#backlogmd-lab-backend), session start also runs `bin/fm-backlog-projects-sync.sh`, which sets the board's `projects` list to the projects this home owns, so the board cannot offer another home's project.
+Without the record, it leaves the list unchanged.
 
 To hand work to the owning home, run `bin/fm-handoff.sh <project> "<title>" --body-file <file>`.
 It saves the proposal as a note in the owning home's inbox with `bin/fm-inbox.sh`, and never writes that home's backlog.
