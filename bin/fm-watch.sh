@@ -2153,7 +2153,7 @@ wait_overdue_nudge_first() {  # <wait-item> -> 0 nudged/suppressed, 1 escalate, 
   local item=$1 type task name sigfield verb owner recheck overdue_secs bound what
   local line note nudge_basename nudge_path sig now agent_secs stored epoch
   local overdue_text fact msg tmp send_rc
-  IFS=$(printf '\t') read -r type task name sigfield verb owner recheck overdue_secs bound what <<EOF
+  IFS=$'\t' read -r type task name sigfield verb owner recheck overdue_secs bound what <<EOF
 $item
 EOF
   : "${bound:-}"
@@ -3014,7 +3014,7 @@ fm_wait_tmp_cleanup() {
 # that prefix.
 queue_signal_rows() {  # <pending-list>
   local pending=$1 sf f payload queued=" "
-  while IFS=$(printf '\t') read -r sf _ f; do
+  while IFS=$'\t' read -r sf _ f; do
     [ -n "$sf" ] || continue
     case "$queued" in *" $f "*) continue ;; esac
     queued="$queued$f "
@@ -3115,7 +3115,7 @@ ready_capacity_enqueue() {
 # re-surfaced by the next heartbeat.
 mark_all_captain_relevant_surfaced() {
   local f endpoint ident rc=0
-  while IFS=$(printf '\t') read -r f endpoint ident; do
+  while IFS=$'\t' read -r f endpoint ident; do
     [ -n "$f" ] || continue
     if [ "$endpoint" = ERROR ]; then
       mark_surface_reported "$f" "$ident" || rc=1
@@ -3863,7 +3863,7 @@ EOF
       # what bounds an unreadable log to one report per distinct file state. Only
       # a SUCCESSFULLY classified log commits a classification position below, so
       # an unreadable log's content is still classified once it becomes readable.
-      while IFS=$(printf '\t') read -r sf sig f; do
+      while IFS=$'\t' read -r sf sig f; do
         [ -n "$sf" ] || continue
         case "$f" in
           *.status)
@@ -3875,7 +3875,7 @@ EOF
       done <<EOF
 $pending
 EOF
-      while IFS=$(printf '\t') read -r f surface_end surface_ident; do
+      while IFS=$'\t' read -r f surface_end surface_ident; do
         [ -n "$f" ] || continue
         fm_wake_status_seen_commit "$STATE" "$f" "$surface_end" "$surface_ident" || true
         mark_surfaced "$f" "$surface_end" "$surface_ident"
@@ -3884,14 +3884,14 @@ $FM_SIGNAL_SURFACE_ENDPOINTS
 EOF
       wake "$reason"
     else
-      while IFS=$(printf '\t') read -r sf sig f; do
+      while IFS=$'\t' read -r sf sig f; do
         [ -n "$sf" ] || continue
         case "$f" in *.status) ;; *) printf '%s' "$sig" > "$sf" ;; esac
       done <<EOF
 $pending
 EOF
       signal_commit_error=0
-      while IFS=$(printf '\t') read -r f surface_end surface_ident; do
+      while IFS=$'\t' read -r f surface_end surface_ident; do
         [ -n "$f" ] || continue
         fm_wake_status_seen_commit "$STATE" "$f" "$surface_end" "$surface_ident" \
           || signal_commit_error=1
