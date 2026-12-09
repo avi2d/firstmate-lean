@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fm-crew-state.sh - deterministic read of a crew's CURRENT state.
+# fm-worker-state.sh - deterministic read of a crew's CURRENT state.
 #
 # Why this exists: state/<id>.status is an append-only, best-effort EVENT LOG.
 # Crews append only wake-worthy transitions (done/needs-decision/blocked/paused/failed)
@@ -139,7 +139,7 @@
 #   2b. A TERMINAL reading - failed OR done - is authoritative only
 #      while nothing newer contradicts it, because head identity binds whatever
 #      run last sat on this head, not necessarily this branch's current one -
-#      and a stale terminal reading here is promoted into a captain-facing
+#      and a stale terminal reading here is promoted into a person-facing
 #      terminal outcome by bin/fm-inactive-reconcile.sh. A false SUCCESS is the
 #      worse of the two mistakes, because nobody goes looking, so the currency
 #      test is the same in both directions: a later run on this branch that
@@ -244,7 +244,7 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 . "$SCRIPT_DIR/fm-dod-lib.sh"
 
 usage() {
-  echo "usage: fm-crew-state.sh <id> [--after-steer=<Unix epoch recorded before the steer>]" >&2
+  echo "usage: fm-worker-state.sh <id> [--after-steer=<Unix epoch recorded before the steer>]" >&2
   exit 2
 }
 
@@ -704,11 +704,11 @@ nm_gate_findings_count() {
   printf '%s' "$rest"
 }
 # 0 when the gate's own findings table holds at least one row whose `action`
-# column is exactly `ask-user` - the pipeline's own record that this gate's
+# column is exactly `ask-person` - the pipeline's own record that this gate's
 # answer is owed by a HUMAN, not by the crewmate (the gate's shape -
 # awaiting_approval, fix_review, awaiting_agent - is reported parked in every
 # case and does not by itself say who owes the answer; only a findings row whose
-# `action` column is exactly `ask-user` does).
+# `action` column is exactly `ask-person` does).
 #
 # Read POSITIONALLY, the way nm_gate_step_row above reads its row: locate the
 # `findings[N]{...}` header, take the index of the `action` column from it, walk
@@ -775,7 +775,7 @@ nm_gate_awaits_human_decision() {
     done
     [ -n "$rest" ] || continue
     field=$(strip_quotes "$(trim "${rest%%,*}")")
-    [ "$field" = ask-user ] && return 0
+    [ "$field" = ask-person ] && return 0
   done <<EOF
 $rows
 EOF
@@ -865,7 +865,7 @@ nm_run_activity_is_recent() {
 # except `ci` failed/cancelled and an optional skipped rebase (any other
 # non-completed step disqualifies), plus nm_ci_checks_state=green (a genuinely red
 # check, or an unreadable ci log, cannot prove delivery). This is the
-# orphaned-CI-monitor gap: a run held for a user
+# orphaned-CI-monitor gap: a run held for a person
 # merge decision polls until the shared daemon restarts under it and marks
 # the run failed, although GitHub's own check state - the actual shippability
 # authority - is green and every substantive step completed.

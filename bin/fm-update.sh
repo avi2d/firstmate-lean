@@ -13,9 +13,9 @@ usage() {
 usage: fm-update.sh [--automatic | --reconcile-redundant-root | --migrate-only] | --remote <route-id> | --help
   --automatic                  local fast-forward only; a refusal exits 1
   --remote <route-id>          fast-forward the route's code root from origin,
-                              then fast-forward the seeded execution home
+                              then fast-forward the seeded machine
                               from that root; leave this checkout alone
-  --migrate-only               copy renamed instance state (data/user.md,
+  --migrate-only               copy renamed instance state (data/person.md,
                               config/worker-*) from old captain/crew names once
   --reconcile-redundant-root  move this firstmate repo off a diverged line with
                               reset --keep when a content merge into origin's
@@ -26,8 +26,8 @@ EOF
 
 die() { printf '%s\n' "$1" >&2; exit 1; }
 
-# One-time rename migration: user-facing names moved away from the
-# captain/crew theme (user, worker). Copies old instance state to the new
+# One-time rename migration: person-facing names moved away from the
+# captain/crew theme (person, worker). Copies old instance state to the new
 # name when the new name is absent; never overwrites the new name and never
 # deletes the old one. Old names are read only here and in new-first
 # fallbacks at each reader; nothing else keeps them.
@@ -35,7 +35,7 @@ fm_rename_migrate() {
   local home=${1:-$FM_HOME} data config
   data="${FM_DATA_OVERRIDE:-$home/data}"
   config="${FM_CONFIG_OVERRIDE:-$home/config}"
-  [ -f "$data/user.md" ] || [ ! -f "$data/captain.md" ] || cp "$data/captain.md" "$data/user.md" 2>/dev/null || true
+  [ -f "$data/person.md" ] || [ ! -f "$data/captain.md" ] || cp "$data/captain.md" "$data/person.md" 2>/dev/null || true
   [ -f "$config/worker-dispatch.json" ] || [ ! -f "$config/crew-dispatch.json" ] || cp "$config/crew-dispatch.json" "$config/worker-dispatch.json" 2>/dev/null || true
   [ -f "$config/worker-harness" ] || [ ! -f "$config/crew-harness" ] || cp "$config/crew-harness" "$config/worker-harness" 2>/dev/null || true
   [ -f "$config/worker-exclude-tools" ] || [ ! -f "$config/crew-exclude-tools" ] || cp "$config/crew-exclude-tools" "$config/worker-exclude-tools" 2>/dev/null || true
@@ -68,7 +68,7 @@ update_remote_route() {
   # Older remote roots only understand the no-argument updater.
   remote_update_call "$route" || return "$?"
   if ! grep -Eq '^firstmate: (already current$|updated )' <<< "$REMOTE_OUT"; then
-    die "$route: execution home not updated because its code root did not reach origin"
+    die "$route: machine not updated because its code root did not reach origin"
   fi
   remote_update_call "$route" --execution-home "$route"
 }
@@ -81,16 +81,16 @@ check_remote_root() {
 
 update_execution_home() {
   local route=$1 marker="$FM_HOME/.fm-exec-home" branch root_tip home_ref
-  [ "${FM_REMOTE_JOB_ACTIVE:-}" = 1 ] || die "execution home update requires a routed job"
+  [ "${FM_REMOTE_JOB_ACTIVE:-}" = 1 ] || die "machine update requires a routed job"
   check_remote_root
   [ -f "$marker" ] && [ ! -L "$marker" ] && [ "$(cat "$marker")" = "$route" ] \
-    || die "execution home: seeded marker does not match the route"
+    || die "machine: seeded marker does not match the route"
   [ "$(git -C "$FM_HOME" rev-parse --show-toplevel 2>/dev/null)" = "$FM_HOME" ] \
-    || die "execution home: not a checkout root"
+    || die "machine: not a checkout root"
   [ "$(git -C "$FM_HOME" remote get-url --all origin 2>/dev/null)" = "$FM_ROOT" ] \
-    || die "execution home: origin does not match the route's code root"
+    || die "machine: origin does not match the route's code root"
   branch=$(default_branch "$FM_ROOT") || die "code root: cannot determine default branch"
-  [ "$(default_branch "$FM_HOME")" = "$branch" ] || die "execution home: default branch does not match the code root"
+  [ "$(default_branch "$FM_HOME")" = "$branch" ] || die "machine: default branch does not match the code root"
   [ "$(git -C "$FM_ROOT" symbolic-ref --quiet HEAD)" = "refs/heads/$branch" ] \
     || die "code root: not on its default branch"
   root_tip=$(git -C "$FM_ROOT" rev-parse --verify "refs/remotes/origin/$branch^{commit}") \
@@ -100,10 +100,10 @@ update_execution_home() {
 
   home_ref="refs/remotes/origin/$branch"
   git -C "$FM_HOME" fetch --quiet --no-tags origin "+refs/heads/$branch:$home_ref" \
-    || die "execution home: fetch of the code root failed"
+    || die "machine: fetch of the code root failed"
   [ "$(git -C "$FM_HOME" rev-parse --verify "$home_ref")" = "$root_tip" ] \
     || die "code root changed during the update; rerun the same command"
-  ff_target "$FM_HOME" "execution home" "$root_tip"
+  ff_target "$FM_HOME" "machine" "$root_tip"
   [ "$FF_STATUS" != skipped ] || return 1
   python3 "$SCRIPT_DIR/fm-exec-home-dirs.py" "$FM_HOME" || return 1
   if ff_target_updated; then
@@ -131,14 +131,14 @@ case "${1:-}" in
 esac
 [ $# -eq 0 ] || { usage; exit 1; }
 
-fm_rename_migrate "$FM_HOME"
-
 if [ "${FM_REMOTE_JOB_ACTIVE:-}" = 1 ]; then
   check_remote_root
   ff_target "$FM_ROOT" "firstmate" origin "$reconcile_redundant_root"
   [ "$FF_STATUS" != skipped ]
   exit 0
 fi
+
+fm_rename_migrate "$FM_HOME"
 
 before=
 if [ "$automatic" = yes ]; then

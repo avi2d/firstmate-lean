@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fm-captain-check.sh - refuse data/captain.md lines that belong in Backlog.md.
+# fm-person-check.sh - refuse data/person.md lines that belong in Backlog.md.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,17 +20,17 @@ def parse_args():
     home = os.environ.get("FM_HOME", "")
     data = os.environ.get("FM_DATA_OVERRIDE", os.path.join(home, "data"))
     parser = argparse.ArgumentParser(
-        prog="fm-captain-check.sh",
-        description="Refuse data/captain.md lines that belong in Backlog.md.",
+        prog="fm-person-check.sh",
+        description="Refuse data/person.md lines that belong in Backlog.md.",
         epilog=(
             "A line is refused when it names a task id like orc-12 or a "
             "priority like p0 or the word priority. "
             "A task id belongs in the Backlog.md task body. "
             "A priority belongs in that task's Backlog.md priority field. "
-            "Reads only and prints one refused line per offending captain.md line."
+            "Reads only and prints one refused line per offending person.md line."
         ),
     )
-    parser.add_argument("--captain", default=os.path.join(data, "captain.md"))
+    parser.add_argument("--captain", default=os.path.join(data, "person.md"))
     return parser.parse_args()
 
 
@@ -40,13 +40,13 @@ def main():
     if not path or (not os.path.exists(path) and not os.path.islink(path)):
         return 0
     if os.path.islink(path) or not os.path.isfile(path):
-        sys.stderr.write("fm-captain-check: captain file is not an ordinary regular file\n")
+        sys.stderr.write("fm-person-check: person file is not an ordinary regular file\n")
         return 2
     try:
         with open(path, encoding="utf-8") as handle:
             lines = handle.read().splitlines()
     except OSError:
-        sys.stderr.write("fm-captain-check: captain file could not be read\n")
+        sys.stderr.write("fm-person-check: person file could not be read\n")
         return 2
     refused = 0
     for number, line in enumerate(lines, start=1):
@@ -58,17 +58,17 @@ def main():
         text = line.strip()
         if task and priority:
             sys.stdout.write(
-                "refused: data/captain.md line %d: %s belongs in the Backlog.md task %s priority field, not in data/captain.md\n"
+                "refused: data/person.md line %d: %s belongs in the Backlog.md task %s priority field, not in data/person.md\n"
                 % (number, text, task.group(0))
             )
         elif task:
             sys.stdout.write(
-                "refused: data/captain.md line %d: %s belongs in the Backlog.md task %s body, not in data/captain.md\n"
+                "refused: data/person.md line %d: %s belongs in the Backlog.md task %s body, not in data/person.md\n"
                 % (number, text, task.group(0))
             )
         else:
             sys.stdout.write(
-                "refused: data/captain.md line %d: %s belongs in that task's Backlog.md priority field, not in data/captain.md\n"
+                "refused: data/person.md line %d: %s belongs in that task's Backlog.md priority field, not in data/person.md\n"
                 % (number, text)
             )
     return 1 if refused else 0

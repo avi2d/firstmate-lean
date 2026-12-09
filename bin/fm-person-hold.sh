@@ -44,18 +44,18 @@ trap captain_hold_cleanup EXIT
 
 usage() {
   cat <<'EOF'
-fm-captain-hold.sh - deterministic mechanics for tasks held for the captain.
+fm-person-hold.sh - deterministic mechanics for tasks held for the person.
 
 The semantic policy is owned once by
-.agents/skills/captain-hold-lifecycle/SKILL.md. This script never reads
+.agents/skills/person-hold-lifecycle/SKILL.md. This script never reads
 report, visual-review, chat, or terminal prose to guess whether the captain
 owes an answer. The invoking agent decides what is genuinely waiting on the
 captain; this script supplies guarded creation, a durable record of what the
 captain actually said, the investigation completion gate, and the one
 keyed-answer intake every channel feeds.
 
-There is no separate decision type. A captain call is an ordinary backlog
-task held for the captain through this script's mandatory `hold` subcommand,
+There is no separate decision type. A person call is an ordinary backlog
+task held for the person through this script's mandatory `hold` subcommand,
 and its identity is simply the task id. Older installs created derived
 `<origin>-decision-<key>` identities through bin/fm-decision-hold.sh; those
 rows are already plain task ids, so they keep working here unchanged, and
@@ -64,32 +64,32 @@ All backlog reads and mutations address the active home's configured data
 directory the way bin/fm-backlog-transition-lib.sh does.
 
 Usage:
-  fm-captain-hold.sh hold <task-id> --reason <reason> \
+  fm-person-hold.sh hold <task-id> --reason <reason> \
     [--title <title>] [--repo <repo>] [--origin <origin-id>] \
     [--until YYYY-MM-DD] [--decision-key <worker-status-key>]
-  fm-captain-hold.sh answer <task-id> --decision-file <path> [--release]
-  fm-captain-hold.sh answers [<legacy-origin> | --any-origin] --source <provenance>   (keyed answers on stdin)
-  fm-captain-hold.sh reconcile-requests --source-id <source-id> --source <provenance>   (task ids on stdin)
-  fm-captain-hold.sh bind <source-id> [<legacy-origin> | --any-origin]
-  fm-captain-hold.sh unbind <source-id>
-  fm-captain-hold.sh binding <source-id>
-  fm-captain-hold.sh complete <origin-id> (--none | <task-id>...)
-  fm-captain-hold.sh verify <origin-id>
-  fm-captain-hold.sh settled <origin-id>
-  fm-captain-hold.sh finished-scouts <reported-scout-id>...
-  fm-captain-hold.sh open <task-id> [--identity] [--distinguish-absent]
-  fm-captain-hold.sh diverged
-  fm-captain-hold.sh reconcile list
-  fm-captain-hold.sh reconcile close <task-id> --evidence-file <path>
-  fm-captain-hold.sh reconcile note <task-id> --note-file <path>
+  fm-person-hold.sh answer <task-id> --decision-file <path> [--release]
+  fm-person-hold.sh answers [<legacy-origin> | --any-origin] --source <provenance>   (keyed answers on stdin)
+  fm-person-hold.sh reconcile-requests --source-id <source-id> --source <provenance>   (task ids on stdin)
+  fm-person-hold.sh bind <source-id> [<legacy-origin> | --any-origin]
+  fm-person-hold.sh unbind <source-id>
+  fm-person-hold.sh binding <source-id>
+  fm-person-hold.sh complete <origin-id> (--none | <task-id>...)
+  fm-person-hold.sh verify <origin-id>
+  fm-person-hold.sh settled <origin-id>
+  fm-person-hold.sh finished-scouts <reported-scout-id>...
+  fm-person-hold.sh open <task-id> [--identity] [--distinguish-absent]
+  fm-person-hold.sh diverged
+  fm-person-hold.sh reconcile list
+  fm-person-hold.sh reconcile close <task-id> --evidence-file <path>
+  fm-person-hold.sh reconcile note <task-id> --note-file <path>
 
-`hold` places an existing task under an active captain hold, or creates the
+`hold` places an existing task under an active person hold, or creates the
 task first when no work item exists to hold (--title required to create; the
 optional --origin records provenance in the new task's body and supplies the
 default repo from that origin's metadata). Prefer holding the work item the
 question gates over minting a new row. Creating a missing row uses
 `tasks-axi add --kind captain`: that kind is backlog metadata, and the Beads
-adapter maps it to native issue type `task`. Captain holds have no due
+adapter maps it to native issue type `task`. Person holds have no due
 semantics (`--until` is the optional hold deferral), so the create waives
 Beads `due.required` through `BD_DUE_REQUIRED` rather than inventing a due
 date or registering a `types.custom` captain issue type. The command records
@@ -100,12 +100,12 @@ a new lifecycle. A task already closed is refused rather than reopened.
 `complete` and `verify` check. The reason may hold parentheses and line breaks:
 tasks-axi refuses them, so `hold` escapes them where it writes the reason and
 readers decode them (bin/fm-hold-reason-lib.sh owns the encoding).
-`--until` records the captain's own deferral date through `tasks-axi hold
+`--until` records the person's own deferral date through `tasks-axi hold
 --until`, so a "revisit later" answer is stored as a date instead of a live
 card.
 
-`answer` records the captain's exact words and resolves the call in the same
-act. It requires a non-empty captain decision file of at most 8192 bytes and
+`answer` records the person's exact words and resolves the call in the same
+act. It requires a non-empty person decision file of at most 8192 bytes and
 writes a resolution block while preserving the leading hold-set stamp until
 the close succeeds (the previous body is preserved and archived through
 tasks-axi --archive-body). It closes a question with `tasks-axi done` - or,
@@ -119,7 +119,7 @@ A re-held task may record a new answer on top. On a task already closed outside 
 `answer` records the missing resolution block (the old `repair` path) only
 when the task still carries the captain-hold provenance tasks-axi preserves
 through a close, so an ordinary finished task cannot be dressed up as an
-answered captain call. A hold that expired by date (`--until` in the past) is
+answered person call. A hold that expired by date (`--until` in the past) is
 still answerable: the surviving hold annotations, not tasks-axi's live
 `held:` bit, prove the captain owned it.
 
@@ -134,7 +134,7 @@ on a character boundary, which keeps the keyed record inside `answer`'s
 8192-byte limit. The optional fourth field selects the close:
 empty or `done` completes the task, `release` lifts the hold so held work
 resumes; anything else is skipped. A key that names no task, a task that is
-not held for the captain, or a task already closed is reported as `skipped:`
+not held for the person, or a task already closed is reported as `skipped:`
 and feeds nothing. A replayed delivery whose answer digest and requested
 close mode both match the newest record is reported `closed:` and is a no-op;
 a mode mismatch is skipped. The command exits nonzero when any key was
@@ -149,21 +149,21 @@ what an absent origin means and are accepted for the same reason.
 
 RECONCILE IS RESERVED AT THIS INTAKE, NOT FILTERED IN A CHANNEL.
 The exact answer value `reconcile` means "go re-check reality", never "the
-captain answered". `answers` matches it before it reads the close mode,
+person answered". `answers` matches it before it reads the close mode,
 visibly refuses it, and never passes it to `answer`, so no channel and no
 card-declared mode can turn it into a close, release, or request. A separate
 `reconcile-requests` intake verifies a captured source's binding before it
 records a durable request under `state/reconcile-requests/`.
 
 `reconcile` is the verify-then-decide half. Both outcomes require the pending
-request created by the captain's board selection. `close` is the moot outcome:
+request created by the person's board selection. `close` is the moot outcome:
 it requires the evidence that made the call moot, writes a `reconciled` resolution record
 under a `Reconciliation evidence:` label so it can never read as the
-captain's words, and closes the task. `note` is the still-active outcome: it
+person's words, and closes the task. `note` is the still-active outcome: it
 appends one dated `Captain hold reconciled:` note and leaves the hold in
 place. A normal answer also retires the request because the call is settled.
 `list` is the read-only enumeration.
-docs/captain-hold-lifecycle.md owns the semantics.
+docs/person-hold-lifecycle.md owns the semantics.
 
 A channel's ONLY job is to turn whatever it received into those keyed lines
 and pipe them here. It must never map keys to tasks, build decision records,
@@ -184,11 +184,11 @@ so the process-event runner's feed seam is unchanged.
 
 `complete` is the shared investigation and visual-review completion gate.
 It attests, in the origin task's metadata, the reviewed inventory of
-captain-held tasks that carry the origin's unresolved captain calls.
+captain-held tasks that carry the origin's unresolved person calls.
 `--none` is an explicit semantic attestation that the just-reviewed surface
-has no unresolved captain call, and is refused while the origin still has an
+has no unresolved person call, and is refused while the origin still has an
 open keyed status decision. With a non-empty inventory, every listed task is
-verified durable (docs/captain-hold-lifecycle.md owns the inventory checks),
+verified durable (docs/person-hold-lifecycle.md owns the inventory checks),
 is never the origin itself, and, when `hold --origin` recorded one, was held
 for this origin; a hold with no recorded origin is accepted on durability
 alone and named in the output,
@@ -215,17 +215,17 @@ authoritative evidence first: a row whose notes carry the marker line
 "migrated from data/backlog.md id <legacy id>", alone or followed by
 " on <date>". Only when no row carries that line is the legacy id tried under
 the configured beads prefix, and that name-only guess is accepted solely for
-a single row still held for the captain; two such rows refuse rather than
+a single row still held for the person; two such rows refuse rather than
 attest, and `complete` names each prefix-resolved row beside its attested
 legacy id so the guess stays auditable.
 
 `open` is the read-only predicate a mechanical closer asks before it may
-retire a task's row: is this task still an open captain call? Exit 0 means it
+retire a task's row: is this task still an open person call? Exit 0 means it
 is (not Done, hold kind captain), 1 means it is not, and 2 means the answer
 could not be established, so a caller that must never close a live call can
 treat "cannot tell" as its own case instead of as a no. With
 `--distinguish-absent`, an absent local task returns 3 instead of 1; a home
-with no backlog file counts as absent, because it records no captain calls.
+with no backlog file counts as absent, because it records no person calls.
 It prints nothing on these predicate results and mutates nothing, unless
 `--identity` asks it to print this call's
 LIFECYCLE identity, which it does on an exit 0 only. That identity - the
@@ -237,14 +237,14 @@ bin/fm-teardown.sh asks it before its automatic
 backlog close and, on 0, returns the row to Queued with its deliverable
 recorded instead (bin/fm-backlog-transition-lib.sh owns that transition), so
 holding the very work item a question gates is safe; only `answer` with the
-captain's words or evidence-backed `reconcile close` closes the call.
+person's words or evidence-backed `reconcile close` closes the call.
 bin/fm-watch.sh asks it when an ordinary
-crew task reaches a due stale alarm - its open backlog hold need not appear in
+worker task reaches a due stale alarm - its open backlog hold need not appear in
 the task's last status line - and on a 0 bounds repeated alarms from new pane
 hashes for the decision.
 
 `diverged` is the read-only guard over the seam between the two records of
-one captain call. See "record divergence" beside command_diverged below.
+one person call. See "record divergence" beside command_diverged below.
 
 Resolution records: the block written into the body names this script, the
 decision digest, and a `Resolution mode:` of answered, released, repaired, or
@@ -297,7 +297,7 @@ sha256_text() {  # <text>
   fi
 }
 
-# The legacy derived identity older installs minted for a captain call.
+# The legacy derived identity older installs minted for a person call.
 # Kept only to resolve pre-collapse rows, metadata entries, and channel keys.
 legacy_hold_id() {  # <origin-id> <key>
   printf '%s-decision-%s' "$1" "$2"
@@ -446,10 +446,11 @@ meta_value() {  # <meta> <key>
   grep "^$2=" "$1" 2>/dev/null | tail -1 | cut -d= -f2- || true
 }
 
-# A resolution record written by this script or by the retired
-# fm-decision-hold.sh. Both carry the same leader-then-captain-decision shape.
+# A resolution record written by this script, by the retired fm-captain-hold.sh, or by the retired
+# fm-decision-hold.sh. All three carry the same leader-then-decision shape.
 body_has_resolution_record() {  # <task-body>
   case "$1" in
+    *"Resolution recorded by fm-person-hold."*"Person decision:"*) return 0 ;;
     *"Resolution recorded by fm-captain-hold."*"Captain decision:"*) return 0 ;;
     *"Resolution recorded by fm-decision-hold."*"Captain decision:"*) return 0 ;;
     *"Resolution recorded by fm-captain-hold."*"Reconciliation evidence:"*) return 0 ;;
@@ -499,17 +500,17 @@ closed_answer_replay_mode_compatible() {  # <mode> <task-body>
 }
 
 # The record's label is what keeps an evidence-backed reconciliation from
-# reading as the captain's own words. `reconciled` closes a call that went moot
-# and carries verified evidence; every other mode carries what the captain said.
+# reading as the person's own words. `reconciled` closes a call that went moot
+# and carries verified evidence; every other mode carries what the person said.
 resolution_block() {  # <mode>
-  local label='Captain decision:'
+  local label='Person decision:'
   [ "$1" != reconciled ] || label='Reconciliation evidence:'
-  printf 'Resolution recorded by fm-captain-hold.\nDecision digest: %s\nResolution mode: %s\n\n%s\n%s\n' \
+  printf 'Resolution recorded by fm-person-hold.\nDecision digest: %s\nResolution mode: %s\n\n%s\n%s\n' \
     "$DECISION_DIGEST" "$1" "$label" "$DECISION_TEXT"
 }
 
-# Durable state of one captain call: an active captain hold (annotations
-# surviving even when a date gate has expired) or a recorded captain answer.
+# Durable state of one person call: an active captain hold (annotations
+# surviving even when a date gate has expired) or a recorded person answer.
 # Without captain annotations, an open task's leading stamp can signal an
 # incomplete re-hold or unfinished release normalization; the old record alone
 # cannot vouch for that state. Done tasks retain their recorded resolution as
@@ -538,7 +539,7 @@ verify_hold_durable() {  # <task-id>
     fi
     return 0
   fi
-  fail "captain-held task $id is neither held for the captain nor closed with a recorded captain answer"
+  fail "captain-held task $id is neither held for the person nor closed with a recorded person answer"
 }
 
 # --- migrated legacy-id resolution on the Beads backend ---------------------
@@ -552,7 +553,7 @@ verify_hold_durable() {  # <task-id>
 # migration produced, found by scanning the configured graph's notes for either
 # form of that marker line, and only when no row carries the marker by
 # prepending the configured prefix to the legacy id - a name-only guess, so it
-# is accepted solely for a row still held for the captain and only when it is
+# is accepted solely for a row still held for the person and only when it is
 # the single such row. A markdown home keeps its legacy rows verbatim, so its
 # exact-id resolution is unchanged.
 
@@ -654,7 +655,7 @@ captain_migration_scan_load() {  # <resolved-data-dir>
 # stderr when the scan itself cannot run or is ambiguous. The marker note is the
 # authoritative evidence and is scanned first; the bare configured prefix is a
 # guess, so it only runs when no marker line matches any identity and it accepts
-# a row solely when that row is itself still held for the captain.
+# a row solely when that row is itself still held for the person.
 resolve_migrated_entry() {  # <origin-or-empty> <entry>
   local origin=$1 entry=$2 data root entries prefix derived show backend
   local candidate candidate_matches prefixed matches count prefixed_matches prefixed_count
@@ -707,7 +708,7 @@ resolve_migrated_entry() {  # <origin-or-empty> <entry>
   fi
   # No marker line anywhere: a mechanical migration keeps the legacy id under
   # the configured prefix, but that name alone is evidence of nothing, so only
-  # a row still held for the captain - and only one of them - is accepted.
+  # a row still held for the person - and only one of them - is accepted.
   entries=$(captain_beads_toml_entries "$root/.tasks.toml")
   prefix=$(captain_beads_setting "$entries" prefix)
   [ -n "$prefix" ] || return 1
@@ -846,7 +847,7 @@ captain_archive_file() {  # prints this home's done-archive path
   fi
 }
 
-# Whether the archive carries <task-id> as a settled captain call: its block
+# Whether the archive carries <task-id> as a settled person call: its block
 # carries the same resolution record verify_hold_durable accepts on a live
 # row. A call closed with --release loses the hold mark before retention
 # archives it, so the mark cannot carry this verdict.
@@ -873,8 +874,10 @@ archive_block_is_answered_call() {  # <archive-file> <task-id>
     }
     { if (current != "") {
         if (index($0, "Resolution recorded by fm-captain-hold.") > 0) captain_leader = 1
+        if (index($0, "Resolution recorded by fm-person-hold.") > 0) captain_leader = 1
         if (index($0, "Resolution recorded by fm-decision-hold.") > 0) verdict_leader = 1
         if (index($0, "Captain decision:") > 0) decision_label = 1
+        if (index($0, "Person decision:") > 0) decision_label = 1
         if (index($0, "Reconciliation evidence:") > 0) evidence_label = 1
     } }
     END { flush(); exit(!found) }
@@ -882,7 +885,7 @@ archive_block_is_answered_call() {  # <archive-file> <task-id>
 }
 
 # An entry retention pruned out of the live backlog still attests when the
-# configured archive carries its answered captain-call block.
+# configured archive carries its answered person-call block.
 # Its origin cannot be checked there, so it reports the origin unrecorded.
 verify_archived_entry_durable() {  # <origin-or-empty> <entry>; prints "<id> archived unrecorded"
   local origin=$1 entry=$2 archive legacy
@@ -968,9 +971,9 @@ restore_hold_body() {  # <task-id> <shown-original-body>
 refuse_self_inventory() {
   local origin=$1 entry=$2 meta="$STATE/$1.meta"
   if list_has_key "$(meta_value "$meta" decision_keys)" "$entry"; then
-    fail "origin $origin cannot be its own captain-call inventory entry; historical decision_keys in $meta still contains $entry; hold a separate captain task with --origin $origin, replace only $entry in the final decision_keys= line with that task id while preserving all other entries, then re-run complete $origin <task-id>"
+    fail "origin $origin cannot be its own person-call inventory entry; historical decision_keys in $meta still contains $entry; hold a separate captain task with --origin $origin, replace only $entry in the final decision_keys= line with that task id while preserving all other entries, then re-run complete $origin <task-id>"
   fi
-  fail "origin $origin cannot be its own captain-call inventory entry; hold a separate captain task for the call and list that task"
+  fail "origin $origin cannot be its own person-call inventory entry; hold a separate captain task for the call and list that task"
 }
 
 # --- Done-archive reads on the markdown backend -----------------------------
@@ -983,7 +986,7 @@ refuse_self_inventory() {
 
 # The [markdown] archive key tasks-axi would honour, resolved with tasks-axi's
 # own source precedence: the backlog root's .tasks.toml first, then the
-# user-level $HOME/.tasks-axi/config.toml. Empty when neither sets it; a relative
+# person-level $HOME/.tasks-axi/config.toml. Empty when neither sets it; a relative
 # value resolves against the backlog root wherever it was configured, the way
 # tasks-axi resolves it.
 captain_markdown_archive_setting() {  # <backlog-root>
@@ -1098,7 +1101,7 @@ archived_entry() {  # <origin-or-empty> <entry>; prints the archived id
 # can disclose the legacy fallback.
 verify_entry_durable() {  # <origin-or-empty> <entry>; prints "<id> <how> <origin-state>"
   local origin=$1 entry=$2 resolved resolve_status=0 err archived archived_status id how stored origin_state=unrecorded origin_id stored_id
-  # The origin task is never its own captain-call inventory: it is the work the
+  # The origin task is never its own person-call inventory: it is the work the
   # calls were found in, so accepting it would let a refused hold look recorded.
   if [ -n "$origin" ] && [ "$origin" != "$BINDING_ANY" ] && [ "$entry" = "$origin" ]; then
     refuse_self_inventory "$origin" "$entry"
@@ -1279,7 +1282,7 @@ command_hold() {
     show=$TASK_SHOW_OUTPUT
     state=$(show_field "$show" state)
     [ "$state" != "done" ] \
-      || fail "task $id is already closed; a new captain call needs its own task"
+      || fail "task $id is already closed; a new person call needs its own task"
     existing_hold_kind=$(show_field_value "$show" hold_kind)
     existing_held=$(show_field_value "$show" held)
     if [ "$existing_hold_kind" = captain ] && [ "$existing_held" = yes ]; then
@@ -1381,7 +1384,7 @@ write_resolution_record() {  # <task-id> <mode> <shown-body>
   fi
   if ! tasks_axi update "$id" --body-file "$tmp" --archive-body >/dev/null; then
     rm -f -- "$tmp"
-    fail "could not record the captain decision on $id"
+    fail "could not record the person decision on $id"
   fi
   rm -f -- "$tmp"
 }
@@ -1488,10 +1491,10 @@ command_answer() {
     if body_has_resolution_record "$body"; then
       # An exact compatible retry is an idempotent no-op; drift is rejected.
       [ "$(recorded_decision_digest "$body" || true)" = "$DECISION_DIGEST" ] \
-        || fail "captain-held task $id records a different captain decision"
+        || fail "captain-held task $id records a different person decision"
       recorded_mode=$(recorded_resolution_mode "$body" || true)
       closed_answer_replay_mode_compatible "$recorded_mode" "$body" \
-        || fail "task $id records this resolution with mode ${recorded_mode:-unknown}; it is not a captain-answer replay"
+        || fail "task $id records this resolution with mode ${recorded_mode:-unknown}; it is not a person-answer replay"
       [ "$release" = 0 ] \
         || fail "task $id records this answer with mode ${recorded_mode:-unknown}; --release cannot reopen a closed task"
       remove_interrupted_answer_stamp "$id"
@@ -1508,7 +1511,7 @@ command_answer() {
     # tasks-axi keeps hold_kind through a close, so it is the surviving proof
     # this really was the captain's item rather than ordinary finished work.
     [ "$hold_kind" = captain ] \
-      || fail "task $id was never held for the captain; nothing to record an answer on"
+      || fail "task $id was never held for the person; nothing to record an answer on"
     write_resolution_record "$id" repaired "$body"
     remove_interrupted_answer_stamp "$id"
     task_show "$id" || fail "task $id disappeared while recording the answer"
@@ -1534,7 +1537,7 @@ command_answer() {
       case "$recorded_mode" in
         released) [ "$release" = 1 ] || fail "task $id records this answer as a release; retry with --release" ;;
         answered|routed) [ "$release" = 0 ] || fail "task $id records this answer as a close; retry without --release" ;;
-        *) fail "task $id records this resolution with mode ${recorded_mode:-unknown}; it is not a captain-answer replay" ;;
+        *) fail "task $id records this resolution with mode ${recorded_mode:-unknown}; it is not a person-answer replay" ;;
       esac
       if ! close_answered "$id" "$release"; then
         fail "could not close answered captain-held task $id"
@@ -1562,7 +1565,7 @@ command_answer() {
   if body_has_resolution_record "$body"; then
     recorded_mode=$(recorded_resolution_mode "$body" || true)
     [ "$(recorded_decision_digest "$body" || true)" = "$DECISION_DIGEST" ] \
-      || fail "task $id records a different captain decision with mode ${recorded_mode:-unknown}"
+      || fail "task $id records a different person decision with mode ${recorded_mode:-unknown}"
     [ "$recorded_mode" = released ] && [ "$release" = 1 ] \
       || fail "task $id records this answer with mode ${recorded_mode:-unknown}; replay requires matching --release"
     remove_interrupted_answer_stamp "$id"
@@ -1570,7 +1573,7 @@ command_answer() {
     printf 'released: %s\n' "$id"
     return 0
   fi
-  fail "task $id is not held for the captain; hold it first or name the right task"
+  fail "task $id is not held for the person; hold it first or name the right task"
 }
 
 # --- the one keyed-answer intake, and the source bindings that feed it --------
@@ -1643,7 +1646,7 @@ command_binding() {
   printf '%s\n' "$origin"
 }
 
-# The durable captain decision one keyed answer records. Pure function of its
+# The durable person decision one keyed answer records. Pure function of its
 # inputs, so the same answer delivered twice is idempotent rather than a
 # conflicting decision.
 keyed_decision_text() {  # <source> <task-id> <answer> <label>
@@ -1708,9 +1711,9 @@ command_answers() {
   [ -n "$source" ] || fail "--source provenance is required so the durable decision records where the answer came from"
   source=$(sanitize_field "$source")
   require_tasks_axi
-  tmp=$(umask 077; mktemp "${TMPDIR:-/tmp}/fm-keyed-decision.XXXXXX") || fail "cannot stage the captain decision"
+  tmp=$(umask 077; mktemp "${TMPDIR:-/tmp}/fm-keyed-decision.XXXXXX") || fail "cannot stage the person decision"
   err=$(umask 077; mktemp "${TMPDIR:-/tmp}/fm-keyed-decision-err.XXXXXX") \
-    || { rm -f -- "$tmp"; fail "cannot stage the captain decision diagnostics"; }
+    || { rm -f -- "$tmp"; fail "cannot stage the person decision diagnostics"; }
   while IFS= read -r row; do
     key=${row%%"$tab"*}
     rest=''
@@ -1761,7 +1764,7 @@ command_answers() {
       continue
     fi
     keyed_decision_text "$source" "$id" "$answer" "$label" > "$tmp" \
-      || fail "cannot stage the captain decision for $id"
+      || fail "cannot stage the person decision for $id"
     digest=$(sha256_text "$(cat "$tmp")")
     legacy_digest=''
     if [ "$id" != "$key" ]; then
@@ -1806,7 +1809,7 @@ command_answers() {
       continue
     fi
     if [ "$hold_kind" != captain ]; then
-      printf 'skipped: %s (not held for the captain)\n' "$id"
+      printf 'skipped: %s (not held for the person)\n' "$id"
       skipped=$((skipped + 1))
       continue
     fi
@@ -1828,9 +1831,9 @@ command_answers() {
 
 # --- reconcile: verify latest state, then close with evidence or annotate ----
 #
-# The semantics are owned by docs/captain-hold-lifecycle.md; this section owns
+# The semantics are owned by docs/person-hold-lifecycle.md; this section owns
 # the durable record and the two terminal operations that retire it. Nothing
-# here closes a captain call on the strength of a reconcile alone: `close`
+# here closes a person call on the strength of a reconcile alone: `close`
 # demands the evidence that made the call moot, and `note` leaves it open.
 
 RECONCILE_DIR="$STATE/reconcile-requests"
@@ -1918,7 +1921,7 @@ command_reconcile_requests() {
       printf 'refused: %s (already closed)\n' "$id"
       skipped=$((skipped + 1))
     elif [ "$(show_field_value "$show" hold_kind)" != captain ]; then
-      printf 'refused: %s (not held for the captain)\n' "$id"
+      printf 'refused: %s (not held for the person)\n' "$id"
       skipped=$((skipped + 1))
     else
       provenance=$source
@@ -1966,7 +1969,7 @@ reconcile_list() {
 }
 
 # The moot outcome. The evidence is what closes the call, and the `reconciled`
-# resolution mode is what keeps the record from claiming the captain answered.
+# resolution mode is what keeps the record from claiming the person answered.
 reconcile_close() {
   local id=${1:-} evidence_file='' show state hold_kind body recorded_mode
   [ "$#" -ge 1 ] || { usage >&2; exit 2; }
@@ -2004,7 +2007,7 @@ reconcile_close() {
     return 0
   fi
   [ "$hold_kind" = captain ] \
-    || fail "task $id is not held for the captain; there is no captain call to reconcile"
+    || fail "task $id is not held for the person; there is no person call to reconcile"
   if body_has_resolution_record "$body" \
     && [ "$(recorded_decision_digest "$body" || true)" = "$DECISION_DIGEST" ]; then
     recorded_mode=$(recorded_resolution_mode "$body" || true)
@@ -2047,7 +2050,7 @@ reconcile_note() {
     || fail "task $id has no pending board-created reconcile request"
   require_tasks_axi
   command_open "$id" \
-    || fail "task $id is not an open captain call; a note cannot keep a closed call open"
+    || fail "task $id is not an open person call; a note cannot keep a closed call open"
   task_show_or_fail "$id" "captain-held task $id is absent from this home's configured backlog (data directory $DATA)"
   body=$(decode_shown_value "$(show_field "$show" body)") \
     || fail "could not decode the existing body for $id"
@@ -2132,7 +2135,7 @@ EOF
   status_file="$STATE/$origin.status"
   open=$(status_open_decisions "$status_file")
   if [ -n "$open" ] && [ -z "$keys" ]; then
-    fail "origin $origin still has open captain decisions in its status stream; hold a captain task for what remains, or answer them, before attesting --none"
+    fail "origin $origin still has open person decisions in its status stream; hold a person task for what remains, or answer them, before attesting --none"
   fi
 
   if [ "$has_meta" = 1 ]; then
@@ -2172,7 +2175,7 @@ EOF
       fi
     fi
   fi
-  printf 'complete: %s captain-call inventory reviewed%s%s%s\n' "$origin" "${keys:+ ($keys)}" \
+  printf 'complete: %s person-call inventory reviewed%s%s%s\n' "$origin" "${keys:+ ($keys)}" \
     "${attested_by_prefix:+ [attested through the configured prefix: $attested_by_prefix]}" \
     "${unrecorded_origin:+ [no recorded origin on: $unrecorded_origin; not checked against $origin]}"
 }
@@ -2187,7 +2190,7 @@ command_verify() {
   [ -f "$meta" ] || fail "origin metadata is absent: $meta"
   require_tasks_axi
   reviewed=$(meta_value "$meta" decisions_reviewed)
-  [ "$reviewed" = 1 ] || fail "origin $origin has no completed captain-call inventory"
+  [ "$reviewed" = 1 ] || fail "origin $origin has no completed person-call inventory"
   keys=$(meta_value "$meta" decision_keys)
   if [ -n "$keys" ]; then
     while IFS= read -r entry; do
@@ -2208,16 +2211,16 @@ EOF
   open=$(status_open_decisions "$STATE/$origin.status")
   while IFS=$'\t' read -r key _verb _summary; do
     [ -n "$key" ] || continue
-    fail "open captain decision $origin/$key is not transferred to the captain-held inventory; re-run complete"
+    fail "open person decision $origin/$key is not transferred to the captain-held inventory; re-run complete"
   done <<EOF
 $open
 EOF
-  printf 'verified: %s captain-call inventory\n' "$origin"
+  printf 'verified: %s person-call inventory\n' "$origin"
 }
 
 # --- record divergence ------------------------------------------------------
 #
-# A captain call can be written down twice, and until now nothing said when
+# A person call can be written down twice, and until now nothing said when
 # those two records disagreed. A `resolved [key=...]` line closes the status-log
 # fold outright; the structured captain-held task is closed by a SEPARATE act
 # (`answer` above). Closing only on the status side therefore looks complete
@@ -2225,7 +2228,7 @@ EOF
 # keeps resurfacing it. The defect was never the separation; it was the silence.
 #
 # `diverged` is a read-only report of that contradiction and nothing else. It
-# closes NOTHING. A captain call closed wrongly disappears without review, which
+# closes NOTHING. A person call closed wrongly disappears without review, which
 # is strictly worse than the noise this prints, so reconciling a divergence stays
 # a human-owned act - and it runs in either direction: record what the captain
 # actually said with `answer`, or re-open the status decision when that
@@ -2339,7 +2342,7 @@ EOF
   done
 }
 
-# Still an open captain call? Exit 0 yes, 1 no, 2 cannot tell (see the header).
+# Still an open person call? Exit 0 yes, 1 no, 2 cannot tell (see the header).
 # A row this home does not carry is 3 when the caller requests the distinction,
 # and so is a home with no backlog file at all, because a backlog that does not
 # exist holds nothing. Every read failure over a record that DOES exist is a 2,
@@ -2377,7 +2380,7 @@ command_open() {  # <task-id> [--identity] [--distinguish-absent]
     file=$(fm_backlog_file "$data") \
       || { printf 'fm-captain-hold: %s\n' "$FM_BACKLOG_TRANSITION_ERROR" >&2; exit 2; }
     if [ ! -e "$file" ] && [ ! -L "$file" ]; then
-      # No backlog file at all: this home records no captain calls, so the task
+      # No backlog file at all: this home records no person calls, so the task
       # is absent from it rather than held. A record that EXISTS but cannot be
       # read is a different state and still leaves by the exit 2 paths below,
       # because that one may hide a live hold.
@@ -2393,7 +2396,7 @@ command_open() {  # <task-id> [--identity] [--distinguish-absent]
     if [ "$state" != "done" ] && [ "$FM_BACKLOG_ROW_HOLD_KIND" = captain ]; then
       if [ "$identity" -eq 1 ]; then
         task_show "$id" || {
-          printf 'fm-captain-hold: captain call %s is open but its record could not be read\n' "$id" >&2
+          printf 'fm-captain-hold: person call %s is open but its record could not be read\n' "$id" >&2
           exit 2
         }
         show=$TASK_SHOW_OUTPUT
