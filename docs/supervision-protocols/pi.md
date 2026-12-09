@@ -39,6 +39,8 @@ Where that persisted entry is in this transcript it is already the captain-visib
 Regression example - keep verbatim and never condense away: `[seq 41] claude-mod: implementation complete, ready for review` requires relaying a captain-facing outcome response, not just `Nothing to report.`.
 A merge ask with no URL that leans on the dim anchor violates `AGENTS.md` section 9.
 Before MAIN steers, controls lifecycle, or cleans up a task, claim its lease with `bin/fm-lease.sh claim <task>` and release it afterwards; a refused claim means the branch is acting on that task right now.
+A claim nobody released, such as one whose tool call timed out, goes stale after `FM_LEASE_TTL_SECONDS` and the next claim takes it, and the default is 1800 seconds.
+Claim again to renew a lease for handling that runs longer.
 This conversation still receives every other home-wide or unresolvable wake, the branch's wakes when it is unavailable, and every watcher-failure alarm regardless of posture, so the arm and repair contract above is unchanged.
 Treat the merged fleet event as already handled for fleet operations: MAIN must not re-drain, re-run, or acknowledge it.
 Separately, MAIN applies judgment about whether and how to surface, summarize, reference, or incorporate a settled routine outcome in the user conversation.

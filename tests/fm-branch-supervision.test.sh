@@ -742,6 +742,37 @@ test_outcome_processed_marker_is_sequence_bound() {
 
 # --- lease contract -----------------------------------------------------------
 
+test_a_claim_whose_holder_timed_out_before_release_still_blocks_the_other_actor() {
+  local home out status now
+  local -x PI_CODING_AGENT=true
+  home="$TMP_ROOT/lease-ttl-home"
+  mkdir -p "$home/state"
+  printf '%s\n' "$$" > "$home/state/.lock"
+  now=$(date +%s)
+
+  FM_HOME="$home" FM_SUPERVISION_ACTOR=branch FM_LEASE_HOLDER_PID=$$ "$ROOT/bin/fm-lease.sh" claim task-ttl --actor branch \
+    || fail "fixture claim failed"
+  out=$(FM_HOME="$home" FM_SUPERVISION_ACTOR=main FM_LEASE_HOLDER_PID=$$ "$ROOT/bin/fm-lease.sh" claim task-ttl 2>&1) && status=0 || status=$?
+  [ "$status" -eq 6 ] || fail "a fresh claim did not hold against the other actor: $status: $out"
+
+  printf 'branch\t%s\t%s\n' "$$" "$((now - 1801))" > "$home/state/.lease-task-ttl"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-lease.sh" check task-ttl)
+  case "$out" in *" stale") ;; *) fail "a claim older than the 1800 second limit read as: $out" ;; esac
+  FM_HOME="$home" FM_SUPERVISION_ACTOR=main FM_LEASE_HOLDER_PID=$$ "$ROOT/bin/fm-lease.sh" claim task-ttl \
+    || fail "an unreleased claim older than FM_LEASE_TTL_SECONDS still refused the other actor"
+
+  printf 'branch\t%s\t%s\n' "$$" "$((now - 61))" > "$home/state/.lease-task-ttl-env"
+  out=$(FM_LEASE_TTL_SECONDS=60 FM_HOME="$home" "$ROOT/bin/fm-lease.sh" check task-ttl-env)
+  case "$out" in *" stale") ;; *) fail "FM_LEASE_TTL_SECONDS=60 ignored for a 61 second old claim: $out" ;; esac
+  FM_LEASE_TTL_SECONDS=60 FM_HOME="$home" "$ROOT/bin/fm-lease.sh" sweep || fail "sweep failed"
+  [ ! -e "$home/state/.lease-task-ttl-env" ] || fail "sweep kept a claim older than FM_LEASE_TTL_SECONDS"
+
+  printf 'branch\t%s\t%s\n' "$$" "$((now - 1700))" > "$home/state/.lease-task-ttl-young"
+  FM_HOME="$home" "$ROOT/bin/fm-lease.sh" sweep || fail "sweep failed"
+  [ -e "$home/state/.lease-task-ttl-young" ] || fail "sweep removed a claim inside the limit"
+  pass "a claim older than FM_LEASE_TTL_SECONDS is stale and a younger one holds"
+}
+
 test_lease_exclusivity_release_stale_and_sweep() {
   local home out status
   local -x PI_CODING_AGENT=true
@@ -1596,6 +1627,7 @@ test_outcome_processed_marker_is_sequence_bound
 test_outcome_present_reads_without_advancing
 test_outcome_rows_carry_their_recorded_age
 test_lease_exclusivity_release_stale_and_sweep
+test_a_claim_whose_holder_timed_out_before_release_still_blocks_the_other_actor
 test_mutating_scripts_refuse_the_other_actors_lease
 test_main_owned_actions_refuse_the_branch_actor
 test_home_without_branch_is_untouched

@@ -228,6 +228,9 @@ The next reconciliation only advances the cursor.
   That threat model was captain-decided; adversarial-grade separation is out of scope and tracked as follow-up design work.
 
 `bin/fm-lease.sh` is the command surface.
+A lease whose claim is older than `FM_LEASE_TTL_SECONDS` is stale for every reader, and the default is 1800 seconds.
+A holder whose tool call timed out before it released therefore frees the task by itself.
+A holder still working renews the lease by claiming again.
 
 The guards are wired into these scripts:
 
