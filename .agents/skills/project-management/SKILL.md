@@ -18,7 +18,7 @@ This skill is the single owner of Firstmate's project-management procedure.
 
 Projects live flat under `projects/`, and `data/projects.md` is the private workers registry.
 Use the registry format and parser contract owned by the header of `bin/fm-project-mode.sh`.
-Keep each registry description useful for identifying the project, but keep delivery posture, user-private state, and detailed project knowledge in their existing designated instances.
+Keep each registry description useful for identifying the project, but keep delivery posture, person-private state, and detailed project knowledge in their existing designated instances.
 Do not turn the registry into project documentation.
 
 Check the project ownership record before filing work for a project not registered here.

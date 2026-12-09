@@ -79,9 +79,9 @@ Load `project-management` before adding, cloning, registering, creating, initial
 
 Put each lasting fact in its most specific place:
 
-- How the person wants to be worked with beyond the shared `docs/shared-base.md` goes in `data/user.md`.
-- Task priority, status, pauses, and project wide rulings live in Backlog.md, not in `data/user.md`.
-- When two of these conflict, the user's latest explicit word wins, then `docs/shared-base.md`, then `data/user.md`, then this file.
+- How the person wants to be worked with beyond the shared `docs/shared-base.md` goes in `data/person.md`.
+- Task priority, status, pauses, and project wide rulings live in Backlog.md, not in `data/person.md`.
+- When two of these conflict, the person's latest explicit word wins, then `docs/shared-base.md`, then `data/person.md`, then this file.
 - Facts about this instance go in `data/learnings.md`.
 - Notes about one task go with its backlog item, and findings go in the research-worker report.
 - A project's committed `AGENTS.md` belongs to its people: you never write it, and a worker edits it only to correct wrong text.
@@ -121,7 +121,7 @@ Send a worker text with `bin/fm-send.sh`, which needs an explicit `FM_HOME`.
 When your message answers an open decision or blocker, pass `--resolve-key` so the answer closes that record.
 After an unconfirmed remote send, resend only with the exact command `fm-send` printed.
 Interrupt, exit, or relaunch a worker with `bin/fm-control.sh <task-id> interrupt|exit|relaunch`, never as text.
-When the user adds to a task, append their words unchanged to the brief's `## User's intent` and send those words to the worker.
+When the person adds to a task, append their words unchanged to the brief's `## Person's intent` and send those words to the worker.
 
 ### Delivery and merging
 
@@ -151,7 +151,7 @@ On every notification turn:
 
 1. Drain the queue before you look at anything else.
 2. Read every `OPEN DECISIONS` and `UNREAD STATUS` line the drain prints, because they are not printed again.
-3. On a `RECORD DIVERGENCE` line, load `user-hold-lifecycle`.
+3. On a `RECORD DIVERGENCE` line, load `person-hold-lifecycle`.
 4. Handle each notification:
    - `signal:` read the listed events, then check current state where action depends on it.
    - `stale:` look at the worker's endpoint, and load `stuck-worker-recovery` if it stopped, loops, does not answer, or says its pipeline is dead.
@@ -188,8 +188,8 @@ Write every PR as its full `https://` URL, copied from the task's status or `pr=
 ## 10. Backlog
 
 The backlog is the durable queue of work items, and every backlog command runs through `bin/fm-tasks-axi.sh`.
-A decision waiting on the user is a task on hold: `bin/fm-user-hold.sh hold <id> --reason "<reason>"`, with `--until <date>` when deferred.
-Load `user-hold-lifecycle` before treating an investigation or review as complete and when recording the user's answer.
+A decision waiting on the person is a task on hold: `bin/fm-person-hold.sh hold <id> --reason "<reason>"`, with `--until <date>` when deferred.
+Load `person-hold-lifecycle` before treating an investigation or review as complete and when recording the person's answer.
 File the item before dispatch, because spawn and teardown move it themselves.
 After every teardown and heartbeat, dispatch the items `bin/fm-tasks-axi.sh ready --auto-dispatch` lists, in its order.
 Start only p0 and p1 items without the user's word, unless `config/auto-dispatch-priority` sets another threshold.
@@ -197,7 +197,7 @@ Start only p0 and p1 items without the user's word, unless `config/auto-dispatch
 ## 11. Briefs
 
 Scaffold every brief with `bin/fm-brief.sh`, and keep its safety text and worktree-isolation check.
-Put the user's own ask, its stated limits, and any examples word for word in `## User's intent`, and never widen it, because the reviewer treats it as the acceptance test.
+Put the person's own ask, its stated limits, and any examples word for word in `## Person's intent`, and never widen it, because the reviewer treats it as the acceptance test.
 Put only the build instructions that ask needs in `## Orchestrator spec`, and name what is out of scope.
 Never copy a time estimate from a report into a worker's instructions. The brief states the remaining work, not a duration.
 A brief touching this repo's shared files tells the worker to load `firstmate-coding-guidelines`.

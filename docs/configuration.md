@@ -98,7 +98,7 @@ Each effective `FM_HOME` contains private operational directories.
 `config/` holds local gitignored operating choices, including explicit extension bindings under `config/extensions.d/`.
 
 `projects/` holds local project clones.
-Firstmate reads these clones, but changes them only through the narrow guarded and concrete user-approved exceptions in `AGENTS.md`.
+Firstmate reads these clones, but changes them only through the narrow guarded and concrete person-approved exceptions in `AGENTS.md`.
 Untracked files and directories whose names begin with `scratchpad` are also gitignored.
 
 ### Format and lifecycle references
@@ -239,21 +239,21 @@ Current installed-harness evidence is recorded in [runtime backend verification]
 ## Pi supervision branch
 
 On a Pi primary, an in-process supervision branch handles eligible task-local wake rows and selected heartbeat reviews.
-Main-only rows stay on the user-facing path.
+Main-only rows stay on the person-facing path.
 [docs/pi-supervision-branch.md](pi-supervision-branch.md) defines its conversation lifecycle, row eligibility, mixed-queue dispatch, heartbeat routing, and pre-drain recheck.
 Supervision is default-on: once a Pi primary session owns this instance's workers lock, the branch is eligible for every task with no user grant file required.
 
 Bash absorbs a genuinely no-op heartbeat before it reaches Pi.
-Every watcher-failure alarm stays on the user-facing main path.
+Every watcher-failure alarm stays on the person-facing main path.
 If the branch breaks, wakes fall back to main.
 The branch cannot merge, land local work, start a task, or answer a decision.
 
 ### Outcome delivery and acknowledgement
 
-While attended, a user-facing branch outcome (verdict `captain`) is saved as one exact visible transcript entry keyed by sequence.
+While attended, a person-facing branch outcome (verdict `captain`) is saved as one exact visible transcript entry keyed by sequence.
 It then opens one processing turn on main for that sequence.
 The turn stays open until main acknowledges the sequence through its `fm_branch_processed` tool.
-The branch prompt's "Verdict: routine or user" section owns the distinction between user-facing, unsolicited routine, and unchanged-review outcomes.
+The branch prompt's "Verdict: routine or person" section owns the distinction between person-facing, unsolicited routine, and unchanged-review outcomes.
 
 The generated [Pi supervision protocol](supervision-protocols/pi.md) owns main's event ownership, acknowledgement duty, and conversational treatment for merged outcomes, while the persisted entry itself owns user visibility.
 A task-level routine no-change outcome or a no-change heartbeat explicitly reported with `silent=true` is delivered without a rendered note; the branch prompt owns task-level eligibility, and every other routine outcome still appends a rendered, sailboat-prefixed note.
@@ -315,7 +315,7 @@ This preserves the behavior from before the file existed.
 Model choice never loses the wake.
 If main's model could not be applied, the command reports that failure instead of reporting a change that did not take effect.
 If a pin names a model Pi cannot return because it is unknown or has no configured credentials, the branch refuses to build.
-It sends the accepted wake back to the watcher's user-facing main path, as any other unreachable branch does.
+It sends the accepted wake back to the watcher's person-facing main path, as any other unreachable branch does.
 It never silently falls back to main's model.
 
 Picking also releases the live branch so the next wake reopens this session's own branch conversation under the new model without waiting for a session replacement.
@@ -410,10 +410,10 @@ Keep both source copies if an import stops partway through, and retry in a fresh
 
 ### User holds on Beads
 
-User-hold row creation is owned by [`bin/fm-user-hold.sh`](../bin/fm-user-hold.sh) `hold`: when no work item exists, it creates an ordinary backlog row (`--kind user` metadata; Beads native type `task`) and then applies the user hold.
+Person-hold row creation is owned by [`bin/fm-person-hold.sh`](../bin/fm-person-hold.sh) `hold`: when no work item exists, it creates an ordinary backlog row (`--kind person` metadata; Beads native type `task`) and then applies the person hold.
 User rows have no Beads due semantics, so that create path waives a Beads `due.required` setting rather than passing a synthetic `--due`; `--until` remains the optional hold deferral.
 
-Do not register a Beads `types.custom` `user` type for this: user is a hold kind, and the workers Beads `due.required` policy for ordinary work stays in the federated beads config.
+Do not register a Beads `types.custom` `person` type for this: person is a hold kind, and the workers Beads `due.required` policy for ordinary work stays in the federated beads config.
 
 ### Add numbered tasks
 
@@ -431,7 +431,7 @@ The name is stored in the brief so later title edits do not rename a worker or i
 Use the original ID for every task command and for the brief and state directories.
 Treehouse chooses the directory of the leased worktree.
 For a pooled worktree, `<instance>/worktrees/<worker name>` links to that directory until teardown.
-The task record retains the physical path, and remote workers create the link in their runner.
+The task record retains the physical path, and remote workers create the link in their machine.
 
 ### Automatic dispatch and completion
 
@@ -469,7 +469,7 @@ A file that does not hold one priority, or cannot be read, makes `ready --auto-d
 Dispatch and steering share one rule, `fm_backlog_item_gate` in [`bin/fm-backlog-transition-lib.sh`](../bin/fm-backlog-transition-lib.sh).
 In an instance that keeps a backlog, `bin/fm-spawn.sh` and `bin/fm-send.sh` refuse a task id with no item there, and nothing is created or sent.
 The rule holds in a `manual` instance too.
-It does not apply in a runner, whose supervising instance owns the item, or in an instance with no backlog file.
+It does not apply in a machine, whose supervising instance owns the item, or in an instance with no backlog file.
 
 Each text message `bin/fm-send.sh` delivers is appended to the `## Messages` section of the task's item, with the UTC time and the sender.
 The sender is `user` when `--resolve-key` answers a decision and `firstmate` otherwise.
@@ -793,8 +793,8 @@ Optional lines follow, one key and its value per line, with `#` starting a comme
 min-avail-gb 5         # keep this much memory available; a 1 GB lane must fit above it
 min-disk-gb 60         # every disk row must stay above this many GB
 pressure-file ~/.cache/lookout-beat/beat.json      # repeatable; a lookout.beat 1.x document
-reserve-flag /var/run/fm-reserved.flag host reserved by the user   # repeatable; admit nothing while the file exists
-captain-idle 300       # opt-in, macOS: the user counts as present when input was idle under 300 s
+reserve-flag /var/run/fm-reserved.flag host reserved by the person   # repeatable; admit nothing while the file exists
+captain-idle 300       # opt-in, macOS: the person counts as present when input was idle under 300 s
 quota-provider claude  # opt-in: publish that provider's quota runway
 max-load1 20           # keep a raw 1-minute load rule while beats replace it
 ```
@@ -896,7 +896,7 @@ The optional local, gitignored `config/wedge-defer-parked-gate` presence flag op
 ### When a waiting gate defers an alarm
 
 With it present, a provably-working pane about to escalate is also deferred to the `FM_PAUSE_RESURFACE_SECS` recheck cadence when its worker's own current state is a validation gate whose answer is owed to the supervisor and whose decision for that run is still open, and the recheck names the supervisor and the action that clears the lane instead of reporting a suspected wedge.
-It stays opt-in because the other evidence is a written record of the lane's silence - the worker's own declaration or firstmate's backlog user hold - while this is derived from a pipeline's gate state, so which lanes give up the escalation ladder for it is an instance's choice.
+It stays opt-in because the other evidence is a written record of the lane's silence - the worker's own declaration or firstmate's backlog person hold - while this is derived from a pipeline's gate state, so which lanes give up the escalation ladder for it is an instance's choice.
 
 With the flag absent the wedge timer spends no fold or current-state read for it, writes no record, and keeps the unchanged escalation schedule, reasons, and `demand-deep-inspection` wording.
 The flag is a home-local supervision-noise preference, which supervise their own worker and own that trade separately.
@@ -1006,11 +1006,11 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the firstmate-specific local test 
 
 `bin/fm-test-run.sh --help` owns portable shard composition and coverage rules; [herdr-backend.md](herdr-backend.md#destructive-lab-safety) owns the real-Herdr lane's isolation boundary, and [runtime-backends.md](verification/runtime-backends.md#herdr) owns active evidence.
 
-## User preferences (data/user.md)
+## Person preferences (data/person.md)
 
-Each instance's gitignored `data/user.md` holds only how the person wants to be worked with beyond the shared `docs/shared-base.md`.
-When two rules about working with the user conflict, the user's latest explicit word wins, then the shared base `docs/shared-base.md`, then this instance's `data/user.md`, then `AGENTS.md`.
-So `data/user.md` adds to the shared base and never overrides it.
+Each instance's gitignored `data/person.md` holds only how the person wants to be worked with beyond the shared `docs/shared-base.md`.
+When two rules about working with the person conflict, the person's latest explicit word wins, then the shared base `docs/shared-base.md`, then this instance's `data/person.md`, then `AGENTS.md`.
+So `data/person.md` adds to the shared base and never overrides it.
 Before changing it, inspect the current file and curate the matching bullet in place under the internal [`stow` skill's](../.agents/skills/stow/SKILL.md) tiering and archive contract.
 Add a new bullet only for a genuinely new durable preference.
 A task priority lives in its Backlog.md priority field.
@@ -1018,13 +1018,13 @@ A task status lives in its status field.
 A pause lives in its hold_reason field.
 A project wide order or ruling lives in a Backlog.md decision record under `data/backlog/decisions`.
 
-When the instance holds a decisions clone at `projects/decisions`, the context digest closes with an Unfiled rulings subsection listing dated `data/user.md` bullets no record there cites yet.
+When the instance holds a decisions clone at `projects/decisions`, the context digest closes with an Unfiled rulings subsection listing dated `data/person.md` bullets no record there cites yet.
 `bin/fm-decisions-unfiled.sh --help` owns the cite rule.
 The subsection stays silent when the clone is absent or every ruling is cited.
 
 ## Operational learnings (data/learnings.md)
 
-Instance-local operational facts and gotchas live locally in `data/learnings.md`; it is gitignored and printed after the user-preference files in the session-start context digest.
+Instance-local operational facts and gotchas live locally in `data/learnings.md`; it is gitignored and printed after the person-preference files in the session-start context digest.
 The file is created lazily on first learning and follows the internal [`stow` skill's](../.agents/skills/stow/SKILL.md) aging-tier and cold-archive contract: inspect the current file first and curate it instead of appending forever.
 
 `bin/fm-learnings-check.sh` refuses an entry that holds an IPv4 address or a secret identifier, names a task id without a perishable marker, notes a tool bug without being perishable and naming the fixing task, or duplicates an earlier entry.
@@ -1133,7 +1133,7 @@ It holds one line, `<remote> <branch>`, for example `fork carry`, naming a remot
 When the file is absent, the checkout follows the default branch on `origin`.
 
 When it is present, [`bin/fm-update.sh`](../bin/fm-update.sh) fetches only that branch and fast-forwards the primary to it under the same guards as the origin path: a dirty, off-default, or diverged primary is skipped and left untouched, so the named branch must only ever move forward.
-This setting does not change the sources used by a [routed runner update](remote-workers.md#update-a-runner).
+This setting does not change the sources used by a [routed machine update](remote-workers.md#update-a-machine).
 Worker spawns, review diffs, the cleanup landed-work test, lint, and default-branch detection keep using `origin`, so work started in this instance still branches from, and is judged against, upstream.
 An unreadable or malformed file, an unknown remote, or an invalid branch name stops the whole update before anything moves and names the file; it never falls back to `origin`.
 The file is per instance.
@@ -1351,9 +1351,9 @@ When the person approves one specific heavy command for one task, firstmate reco
 A grant never covers tests unless it was recorded with `--tests`.
 The worker cannot disable the guard with a command flag or environment variable.
 
-When the source file exists, [execution-home seeding](remote-workers.md) copies it to the runner's `config/remote-only-tests`.
-A missing source leaves the runner's copy alone.
-An empty source replaces the runner's list with an empty list.
+When the source file exists, [execution-home seeding](remote-workers.md) copies it to the machine's `config/remote-only-tests`.
+A missing source leaves the machine's copy alone.
+An empty source replaces the machine's list with an empty list.
 Update the execution host's Firstmate code and reseed or set the file on that host before launching or relaunching its workers.
 The project repositories need no changes.
 
@@ -1426,7 +1426,7 @@ Before creating a worker, `fm-spawn.sh --claude-account <name>` requires a mappe
 The map selects the login, and the sign-in check does not compare its identity to the subquo account ID.
 That check runs with the same cleared environment as the worker account pin check.
 The spawn prints and records `claude_account=<name>`.
-A PR worker or research worker for a project placed on an [runner](remote-workers.md) runs that check on the host, against the host's own `config/claude-accounts`, and refuses before this instance records the task when the host does not map the account or runs code too old to apply it.
+A PR worker or research worker for a project placed on an [machine](remote-workers.md) runs that check on the host, against the host's own `config/claude-accounts`, and refuses before this instance records the task when the host does not map the account or runs code too old to apply it.
 A PR worker or research worker spawn or relaunch on a Pi `claude-bridge/<id>` model that names no account refuses, whether or not the map declares one, before any of those exist, or before the running worker stops, and names `--claude-account` and the declared accounts.
 A relaunch that keeps the same harness and model, or lands on a Pi `claude-bridge/<id>` model, keeps the account under the same check before the running worker stops, and a relaunch onto another profile drops it.
 `fm-control.sh <id> relaunch --claude-account <name>` sets or replaces the account for the replacement.
@@ -1440,22 +1440,22 @@ The optional local, gitignored `config/lavish-axi-host` contains one non-empty a
 
 Once a board exists, the process-event adapter derives the polling address from that board's own saved Lavish session instead; its header owns the lookup contract.
 When the file is absent, worker launches do not add a board address and retain the existing ambient-environment behavior.
-Outside a runner, research worker briefs carry the board address that reaches a board served on the worker's own machine: the configured server address, or loopback when no address is configured, on the ambient `LAVISH_AXI_PORT` or the server's own `4387` default.
-A runner's briefs follow [Supervisor Lavish address](#supervisor-lavish-address-configlavish-axi-supervisor-address) instead.
+Outside a machine, research worker briefs carry the board address that reaches a board served on the worker's own machine: the configured server address, or loopback when no address is configured, on the ambient `LAVISH_AXI_PORT` or the server's own `4387` default.
+A machine's briefs follow [Supervisor Lavish address](#supervisor-lavish-address-configlavish-axi-supervisor-address) instead.
 
 Malformed or unreadable values refuse the launch before the worker starts.
 The address selects the existing shared server; it does not authorize starting or stopping the server, and the Lavish startup crash remains a vendor-tool concern.
 
 ## Supervisor Lavish address (config/lavish-axi-supervisor-address)
 
-A board on a runner is served by that host's own Lavish server, usually on its `127.0.0.1:4387`.
+A board on a machine is served by that host's own Lavish server, usually on its `127.0.0.1:4387`.
 The supervising instance's machine cannot open that address, so a board URL handed back to the supervisor must name an address it can reach, such as a forwarded port.
 
-The optional local, gitignored `config/lavish-axi-supervisor-address` in a runner holds that one `host:port` address, for example `127.0.0.1:14387`.
+The optional local, gitignored `config/lavish-axi-supervisor-address` in a machine holds that one `host:port` address, for example `127.0.0.1:14387`.
 Write it with `bin/fm-remote-home-seed.sh --exec --lavish-address HOST:PORT`; a later seed without the flag leaves the file as it is.
 Only an instance with `.fm-exec-home` reads the file.
 
-| Runner state | Research worker brief board address | `fm-procevent-lavish.sh arm` output |
+| Machine state | Research worker brief board address | `fm-procevent-lavish.sh arm` output |
 | --- | --- | --- |
 | File present | The configured address | `board-url:` on the configured address, keeping the session path and query |
 | File absent | The host's own address, with a statement that the supervisor's machine may not reach it | `board-url:` unchanged, plus a `note:` line saying the same |
@@ -1584,15 +1584,15 @@ The hooks directory is read-only, so a hook manager run inside a workers pane (l
 ## Heavy queue on the worker PATH
 
 When orc is installed, every PR worker and research worker launch runs `orc heavy path` on the machine that hosts the worker and puts the folder it prints first on the worker's PATH, so the worker's test, build, and browser tools wait their turn in that machine's heavy queue.
-A worker on a runner gets that host's own folder, because the launch runs there.
+A worker on a machine gets that host's own folder, because the launch runs there.
 When orc is missing, or the worker is sandboxed or in the cloud, the worker launches with its PATH unchanged and the spawn prints one note saying why.
 When `orc heavy path` fails, prints no folder, or runs past `FM_HEAVY_PATH_TIMEOUT` seconds, 20 by default, a local launch does the same.
-On a runner, the spawn or relaunch stops instead and prints orc's own error, so a remote worker never starts without the stand-ins.
+On a machine, the spawn or relaunch stops instead and prints orc's own error, so a remote worker never starts without the stand-ins.
 `bin/fm-capacity.sh` adds the machine's running and queued heavy calls to its report, read fresh from `orc heavy check --json` each time and never stored.
 
 ## Supervised worker limit
 
-A instance supervises at most 8 live workers at once, counted across every runner: its local machine and every runner it routes work to.
+A instance supervises at most 8 live workers at once, counted across every runner: its local machine and every machine it routes work to.
 The 8 PR workers in git, in [`bin/fm-worker-limit-lib.sh`](../bin/fm-worker-limit-lib.sh), so every instance gets it without local setup.
 The optional local, gitignored `config/worker-limit` overrides it for one instance with a single positive integer:
 
@@ -1608,7 +1608,7 @@ A worker holds a place from launch until its latest status is done or failed, or
 A worker waiting on a decision, a blocker, or a set time still holds its place, because the instance still supervises it.
 At the limit, `bin/fm-spawn.sh` stops before it contacts any runner or moves the backlog item: it launches nothing, prints one `deferred:` line naming the limit, the live count, and the live workers, and exits 75, so the item stays queued.
 A relaunch takes no new place and is not checked.
-A runner does not apply the limit to the workers it runs for other instances, because the supervising instance already counts them.
+A machine does not apply the limit to the workers it runs for other instances, because the supervising instance already counts them.
 The ready-capacity check leaves the next ready item queued at the limit and shows the live count against the limit when it hands an item to dispatch.
 The session-start digest shows the same count under its machine worker limits.
 
@@ -1775,7 +1775,7 @@ This section is the single owner of the canonical schema and its per-field seman
   "rules": [
     {
       "when": "<natural-language condition describing a kind of task>",
-      "approval": "user",
+      "approval": "person",
       "min_confidence": 0.85,
       "floor": { "scope": "<quota scope>", "min_percent": 20, "provider": "<subquo provider>" },
       "use": [
@@ -1835,7 +1835,7 @@ The declared value must be a boolean; anything else is an actionable configurati
 Rule `approval`, `min_confidence`, and `floor`, and profile `provider`, `quota_scope`, and `floor` are optional declarations that only [typed dispatch resolution](#typed-dispatch-resolution-env-fm_dispatch_provider-fm_dispatch_model) applies in code; without that opt-in they are inert, and firstmate's own intake reads them as ordinary hints.
 The resolver supplies the fixed neutral Choice option `No listed rule applies to this task.` for work that matches no listed rule.
 
-- `approval` accepts only `"user"` and means a task the rule matches is never dispatched from the tool's answer alone.
+- `approval` accepts only `"person"` and means a task the rule matches is never dispatched from the tool's answer alone.
 
 `min_confidence` is a number from 0 through 1.
 The rule's own probability in the answer must reach it, replacing the resolver's global 0.6 floor on the answer's confidence.
@@ -1962,7 +1962,7 @@ The model never sees quota, catalogs, `why`, `use`, approvals, or confidence flo
 OpenRouter's Decisions API and a `systemone` host accept the same Choice request shape and return the same typed answer, including confidence and a probability per option.
 For OpenAI's Decisions API the resolver rewrites that request into OpenAI's shape - the state as JSON text `input` and one `choice` question named `rule` whose `choices` are the same options - and maps the answer's per-option probability array back; a refusal, a missing or duplicated rule answer, or duplicated option values is rejected as malformed.
 Every provider then uses the same response validation and post-model gates.
-The task-specific text is the brief's `## User's intent` and `## Firstmate spec` sections under `# Task` that `bin/fm-brief.sh` scaffolds, read by the same parser that feeds `fm-spawn.sh` validation and the no-mistakes `--intent` contract; a brief with neither section is sent whole.
+The task-specific text is the brief's `## Person's intent` and `## Firstmate spec` sections under `# Task` that `bin/fm-brief.sh` scaffolds, read by the same parser that feeds `fm-spawn.sh` validation and the no-mistakes `--intent` contract; a brief with neither section is sent whole.
 
 When the sections are sent from a research worker brief, the line `Brief kind: research worker (report only)` comes first, taken from the scaffold's research worker contract line; PR worker briefs and briefs sent whole get no kind line.
 A PR worker brief's delivery mode is deliberately not sent, because in live runs naming it pushed a routine PR worker brief toward the hardest tier (see [the verification record](verification/dispatch-resolve.md)).
@@ -2075,7 +2075,7 @@ Every result above exits 0.
 
 **Firstmate retains the dispatch decision**
 
-The tool never replaces firstmate's judgment, `quota-array-dispatch`, the user-approval gate, or `fm-spawn.sh` validation; `AGENTS.md` section 4 owns what firstmate does with each outcome.
+The tool never replaces firstmate's judgment, `quota-array-dispatch`, the person-approval gate, or `fm-spawn.sh` validation; `AGENTS.md` section 4 owns what firstmate does with each outcome.
 By accepted design, a `clear` result does not enforce catalog/authentication, reasoning-class, or completion-runway gates.
 Firstmate still applies those gates before dispatch, including when `preferred_provider` is present.
 Explicit user overrides retain precedence over the resolver's suggestion.
@@ -2692,7 +2692,7 @@ bin/fm-extension.sh verify org.firstmate.example.file-signal
 
 Use an absent destination for the copy so the source identity remains inspectable and reproducible.
 
-**Bind on a remote runner**
+**Bind on a remote machine**
 
 For a configured remote route, keep the package at the controller and transfer it through the authenticated `fm-on` route:
 
@@ -2705,7 +2705,7 @@ bin/fm-extension.sh pack-transfer /absolute/controller/path/to/file-signal \
 ```
 
 `pack-transfer` serializes only the validated extension package.
-The receiver stages it below the addressed runner's fixed extension staging root, binds it there, and prints transfer and binding digests.
+The receiver stages it below the addressed machine's fixed extension staging root, binds it there, and prints transfer and binding digests.
 Registration uses `bin/fm-on.sh <route> fm-procevent.sh ...`.
 
 **Retire a binding**
@@ -2772,13 +2772,13 @@ For a remote task, it copies the named HTML page from the task's data directory 
 If the route prohibits HTML reads, supply a local copy and pass `--local-copy`.
 Before the handoff opens the page, it runs `bin/board-sections/check-sections.py` on the page it will show.
 A page that breaks the section set in `bin/board-sections/presets.json` is refused before it opens.
-The refusal and the check output go back to the worker's steering inbox, never to the user.
-For a remote task the handoff fetches the page's local sibling files next to the copy first, so the check sees what the user would see.
+The refusal and the check output go back to the worker's steering inbox, never to the person.
+For a remote task the handoff fetches the page's local sibling files next to the copy first, so the check sees what the person would see.
 Briefs for work that produces a page carry that page type's section list from `bin/fm-board-section-template.sh`, set with `bin/fm-brief.sh --report-type <type>`.
 After opening the artifact as required above, the worker arms it with `bin/fm-procevent-lavish.sh arm <artifact.html> --for <task-id>` and never runs `lavish-axi poll` itself.
 
 `arm` prints `armed` only after the process-event owner confirms this registration generation's listener is running, and otherwise returns nonzero without that line.
-With `armed` or `still-listening` it prints `board-url:`, the board URL to hand the user; in a runner it follows [Supervisor Lavish address](#supervisor-lavish-address-configlavish-axi-supervisor-address).
+With `armed` or `still-listening` it prints `board-url:`, the board URL to hand the person; in a machine it follows [Supervisor Lavish address](#supervisor-lavish-address-configlavish-axi-supervisor-address).
 
 - The confirmation is a live claim, or a launch stamp that advanced without its run ending with no result, judged when the window bounded by `FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS` closes, and a failed confirmation retires a source that never started unless `retire` refuses because something may still own it, in which case the registration stays for `reconcile` or a human.
 - An earlier registration's listener that releases the board inside the confirm window lets the new registration start, and `arm` then reports `armed` as usual.
@@ -2877,7 +2877,7 @@ On every cycle, the watcher's `reconcile`:
 
 - Republishes every captured result without a durable handled acknowledgement, regardless of earlier publication.
 - Restarts a source whose owner is gone.
-- Stops this instance's runner if its registration disappeared unexpectedly.
+- Stops this instance's machine if its registration disappeared unexpectedly.
 
 In supported steady state, an instance with no registered source runs nothing, generates no state, and keeps its ordinary cadence.
 
@@ -2937,15 +2937,15 @@ The built-in `bin/fm-procevent-<adapter>.sh self-announcing` command declares an
 **Feed keyed user answers**
 
 Keyed user answers from built-in adapters use one more seam of the same kind, and the runner still decides nothing about them.
-Some built-in sources carry the user's answer to a user-held task, and what such an answer means is owned once by `bin/fm-user-hold.sh`'s keyed-answer intake rather than by any channel.
+Some built-in sources carry the person's answer to a person-held task, and what such an answer means is owned once by `bin/fm-person-hold.sh`'s keyed-answer intake rather than by any channel.
 
-- A built-in source bound with `bin/fm-user-hold.sh bind` therefore has each captured result passed to `bin/fm-procevent-<adapter>.sh answers <result-file>`, and whatever that prints is piped straight into that intake.
+- A built-in source bound with `bin/fm-person-hold.sh bind` therefore has each captured result passed to `bin/fm-procevent-<adapter>.sh answers <result-file>`, and whatever that prints is piped straight into that intake.
 - A binding can select one decision origin or the script's cross-origin mode; the command header owns the exact forms and key interpretation.
 - The built-in adapter reports only what the user chose; the intake owns every rule about what happens next, so the runner names no adapter, parses no result, and carries no decision rule, and a future built-in answer source needs nothing here beyond an `answers` command and a binding.
 
 **Reconcile selections and handling boundaries**
 
-- The reserved Reconcile selection uses the parallel optional `reconciles` adapter command and binding-verified `reconcile-requests` intake rather than entering keyed answers; [`user-hold-lifecycle.md`](user-hold-lifecycle.md#reconcile-re-check-reality-never-a-blind-close) owns those semantics.
+- The reserved Reconcile selection uses the parallel optional `reconciles` adapter command and binding-verified `reconcile-requests` intake rather than entering keyed answers; [`person-hold-lifecycle.md`](person-hold-lifecycle.md#reconcile-re-check-reality-never-a-blind-close) owns those semantics.
 - Feeding is independent of handling: it never acknowledges a result and never suppresses a wake, because recording the answer or request is transcription while acting on it is firstmate's judgement.
 - An unbound built-in source, a built-in adapter without the corresponding command, and a failure on either side all leave the capture untouched and still announced.
 - External binding responses never enter either authority-bearing intake.
@@ -3069,7 +3069,7 @@ The group signal reaches the blocking child and everything under it exactly as r
 **Prevent accidental self-refresh**
 
 - A runner exports the inherited `FM_PROCEVENT_IN_RUNNER` marker and every lease refresh is skipped under it, so a runner and its ordinary children do not certify their own owner, and the next reconcile in a live instance simply starts a replacement runner.
-- That no-self-refresh rule is CONFUSED-AGENT-GRADE, the same deliberate user-decided grade `bin/fm-lease-lib.sh` documents: it stops the accidental case this boundary exists for, an orphaned or test-scaffolding source tree that would otherwise keep its own owner alive.
+- That no-self-refresh rule is CONFUSED-AGENT-GRADE, the same deliberate person-decided grade `bin/fm-lease-lib.sh` documents: it stops the accidental case this boundary exists for, an orphaned or test-scaffolding source tree that would otherwise keep its own owner alive.
 - A source that DELIBERATELY strips the marker from its environment can still refresh the lease, so adversarial-grade unforgeability is explicitly out of scope here and tracked as separate follow-up design work.
 - Scope is the owning state root and one runner generation, never a script or process name, so a live source in another instance is untouched: that instance refreshes its own lease.
 
@@ -3194,7 +3194,7 @@ FM_BACKEND_HERDR_SUBMIT_MIN_SLEEP=0.6  # herdr-only: minimum per-Enter confirmat
 FM_SESSION_START_QUEUED_LIMIT=10   # separate digest limits for blocked queued, ready queued, and Backlog.md drafts; held rows are not bounded, and done rows and in-flight rows with a state/<id>.meta are omitted; each bound gives a count and a command to list the rest
 FM_SESSION_START_ENDPOINT_TIMEOUT=10   # seconds bounding each per-task endpoint liveness read in the session-start digest (bin/fm-session-start.sh); nonpositive or invalid values fall back to 10; a read that hits the bound or dies becomes that task's own `endpoint: error` line and the digest continues
 FM_SESSION_START_REMOTE_TIMEOUT=20   # seconds of one deadline shared by every remote limit and endpoint read in the session-start digest, counted from the start of its fleet-state stage; nonpositive or invalid values fall back to 20; a read still unanswered at the deadline prints as that row's `unknown` verdict (`launch unconfirmed` for a pending launch) and the digest continues
-FM_BACKLOG_ROW_TIMEOUT_SECS=10   # seconds bounding each backlog row read (bin/fm-backlog-transition-lib.sh) and the tasks-axi replay of each user-hold Done-archive row (bin/fm-user-hold.sh, which stops with 124 on a replay timeout); the archive scan itself is not bounded; nonpositive or invalid values fall back to 10; the first backlog read bound hit latches the sweep so later reads return immediately, each still naming its own item
+FM_BACKLOG_ROW_TIMEOUT_SECS=10   # seconds bounding each backlog row read (bin/fm-backlog-transition-lib.sh) and the tasks-axi replay of each person-hold Done-archive row (bin/fm-person-hold.sh, which stops with 124 on a replay timeout); the archive scan itself is not bounded; nonpositive or invalid values fall back to 10; the first backlog read bound hit latches the sweep so later reads return immediately, each still naming its own item
 FM_BOOTSTRAP_DETECT_ONLY=0   # internal/read-only session-start mode: skip bootstrap's mutating sweeps and print advisory TANGLE wording
 FM_BOOTSTRAP_NETWORK=all   # internal session-start phase split: all, skip (local steps only), or only (network steps only); see bin/fm-bootstrap.sh
 FM_STARTUP_NETWORK_TIMEOUT=120   # seconds bounding the deferred inactive-outcome scan plus network checks, including the lock waits the worker makes before them; hitting it prints an actionable NETWORK_CHECKS line, and a lock a live process still holds at the deadline ends the worker with a failed-rerun record (publication and delivery are bounded by FM_SESSION_START_TIMEOUT the same way)
@@ -3205,7 +3205,7 @@ FM_GUARD_CONTINUE_LINE='This is a supervision warning only; the guarded operatio
 FM_POLL=15              # seconds between watcher poll cycles
 FM_SNAPSHOT_CREW_STATE_TIMEOUT=10   # seconds bounding each local per-task current-state read inside bin/fm-fleet-snapshot.sh; remote endpoint liveness is not probed on the snapshot path
 FM_SNAPSHOT_LOCAL_READ_CONCURRENCY=8   # maximum local tasks whose current-state and endpoint observations are collected concurrently during snapshot composition
-FM_SNAPSHOT_UNDATED_HOLD_AGE_DAYS=14  # floored elapsed-day threshold at which an undated user hold (no hold-until; age from its UTC hold-set timestamp, falling back to since for legacy unstamped holds) is projected as a Charted Next gate instead of a live User's Call; 0 applies once the computed age is non-negative
+FM_SNAPSHOT_UNDATED_HOLD_AGE_DAYS=14  # floored elapsed-day threshold at which an undated person hold (no hold-until; age from its UTC hold-set timestamp, falling back to since for legacy unstamped holds) is projected as a Charted Next gate instead of a live Person's Call; 0 applies once the computed age is non-negative
 FM_HEARTBEAT=600        # base seconds between heartbeat scans; no-change heartbeats are absorbed while idle
 FM_HEARTBEAT_MAX=7200   # heartbeat backoff cap
 FM_INACTIVE_RECONCILE_SECS=900  # 60..1800-second watcher cadence and inactivity threshold; locked session start also requests an immediate scan in the deferred worker
@@ -3263,8 +3263,8 @@ FM_CAPTAIN_RE='done:|needs-decision:|blocked:|failed:|PR ready|checks green|read
 FM_CLASSIFY_PAUSED_VERB=paused     # leading declared-wait status verb; bin/fm-classify-lib.sh owns its meaning and legacy external-wait label; excluded from FM_CAPTAIN_RE and distinct from blocked
 FM_PAUSE_AGENT_RECHECK_SECS=1200   # seconds after first sight that a paused line owned by no-mistakes, the pipeline or the worker is raised whatever recheck it names, with the branch's no-mistakes state sent to the worker and the wake; a CI-owned wait naming its run id keeps its own recheck; zero or invalid values use 1200
 FM_WAIT_CI_PR_GRACE_SECS=300   # 60..3600 seconds a CI-owned wait stands before a head with no runs ends it with a rebase step; a CONFLICTING PR ends it at once; scan owner: bin/fm-classify-lib.sh; zero or invalid values use 300
-FM_STALE_ESCALATE_SECS=240         # idle seconds before a provably-working stale pane escalates, unless that pane's own worker declared a wait that has not elapsed, its task is held for the user in the backlog, or, where config/wedge-defer-worker-wait arms it, its worker's own newest line is a still-open `blocked:` or `needs-decision:` line, or, where config/wedge-defer-parked-gate arms it, that pane's worker is parked at a validation gate awaiting the supervisor's decision on it that the worker raised under that run's key and nobody has answered yet, or, where config/wedge-defer-validating arms it, that pane's worker has an attributed no-mistakes run whose step is running or fixing, any of which takes the FM_PAUSE_RESURFACE_SECS recheck below instead; stale panes whose worker is not provably working surface immediately unless admitted directly to the declared-wait cadence, while a live idle declared wait still surfaces once before that cadence bounds repeats; at that same escalation moment a recovery-grade agent-state probe (docs/architecture.md owns that dead-record contract) reports a pane whose endpoint is proven `dead` or `missing` once and stops re-escalating it while it stays that way
-FM_BUSY_TURN_MAX_SECS=3600         # maximum age without a completed turn, explicit native-harness progress, or opted-in model progress (see the stream option above; bin/fm-watch.sh owns marker selection), before the same wedge escalation used for a provably-working non-busy stale takes over; inspection-only, never an automatic interrupt or restart; a declared external wait, an attended verified user-held transfer, an attended backlog user hold on the worker's task, or - where config/wedge-defer-worker-wait or config/wedge-defer-parked-gate arms it - the worker's own still-open newest `blocked:` or `needs-decision:` line or a validation gate of the worker's own awaiting the supervisor's still-unanswered decision, or - where config/wedge-defer-validating arms it - an attributed validation run that is running or fixing, takes the FM_PAUSE_RESURFACE_SECS recheck below instead
+FM_STALE_ESCALATE_SECS=240         # idle seconds before a provably-working stale pane escalates, unless that pane's own worker declared a wait that has not elapsed, its task is held for the person in the backlog, or, where config/wedge-defer-worker-wait arms it, its worker's own newest line is a still-open `blocked:` or `needs-decision:` line, or, where config/wedge-defer-parked-gate arms it, that pane's worker is parked at a validation gate awaiting the supervisor's decision on it that the worker raised under that run's key and nobody has answered yet, or, where config/wedge-defer-validating arms it, that pane's worker has an attributed no-mistakes run whose step is running or fixing, any of which takes the FM_PAUSE_RESURFACE_SECS recheck below instead; stale panes whose worker is not provably working surface immediately unless admitted directly to the declared-wait cadence, while a live idle declared wait still surfaces once before that cadence bounds repeats; at that same escalation moment a recovery-grade agent-state probe (docs/architecture.md owns that dead-record contract) reports a pane whose endpoint is proven `dead` or `missing` once and stops re-escalating it while it stays that way
+FM_BUSY_TURN_MAX_SECS=3600         # maximum age without a completed turn, explicit native-harness progress, or opted-in model progress (see the stream option above; bin/fm-watch.sh owns marker selection), before the same wedge escalation used for a provably-working non-busy stale takes over; inspection-only, never an automatic interrupt or restart; a declared external wait, an attended verified person-held transfer, an attended backlog person hold on the worker's task, or - where config/wedge-defer-worker-wait or config/wedge-defer-parked-gate arms it - the worker's own still-open newest `blocked:` or `needs-decision:` line or a validation gate of the worker's own awaiting the supervisor's still-unanswered decision, or - where config/wedge-defer-validating arms it - an attributed validation run that is running or fixing, takes the FM_PAUSE_RESURFACE_SECS recheck below instead
 FM_STREAM_SILENT_MAX_SECS=         # opt-in Pi worker foreground model-stream silence threshold; off by default; see the option above and bin/fm-busy-lib.sh
 FM_WEDGE_DEMAND_INSPECT_COUNT=3    # consecutive provably-working stale escalations on the same unchanged pane before demand-deep-inspection is added
 FM_WEDGE_GUARD_TIMEOUT_SECS=5      # seconds one guard from config/wedge-evidence-guards may run before it counts as no answer; zero or invalid values use 5
@@ -3305,7 +3305,7 @@ It does not cover the first-sight stale surfaces, so a pane that renders a new h
 That re-classification is itself an episode end, so it also releases the markers: a hash-churning pane is not capped across its own churn either, because every first sight after the cap fired re-opens that window.
 The consecutive-escalation count the ceiling is computed from is written before the escalation it counts is published, except for an opted-in foreground model-stream observation, which writes its count only after that guarded publication attempt resolves, so a close, progress, or replacement during the publication lock wait is never counted; where a configured state dir refuses that write, the wedge path rolls back and silences itself through `FM_ROLLBACK_SENTINEL_TTL_SECS` instead of leaving an unenforceable ceiling that restarts at 1 on every poll; with the cap off the count is only what the wake reason reports, so the failure is logged and the unconfigured schedule is unchanged.
 The three cap settings are all bounded above at 999999999999999999, the largest value the watcher's own comparisons can carry, so a value that is not a whole number in range takes that setting's documented default instead: an out-of-range ceiling reads as unset and leaves the ladder uncapped rather than gaining a ceiling the watcher cannot enforce, while an out-of-range horizon or sentinel TTL falls back to its own default.
-Apart from a first-sight classification, only a pane that leaves the stale path, an opted-in model-stream episode whose evidence changes, a declared wait (`paused:` or a verified user-held transfer) as it starts or is lifted, and the turn-end churn absorb clear the markers, and all of them clear them through the one episode-ending reset, which drops the wedge timer and, wherever a cap is configured, the escalation count the cap was counting in the same call.
+Apart from a first-sight classification, only a pane that leaves the stale path, an opted-in model-stream episode whose evidence changes, a declared wait (`paused:` or a verified person-held transfer) as it starts or is lifted, and the turn-end churn absorb clear the markers, and all of them clear them through the one episode-ending reset, which drops the wedge timer and, wherever a cap is configured, the escalation count the cap was counting in the same call.
 That shared reset is what makes the release structural rather than a list of sites to keep in step.
 At the first-sight routes the reset is also opt-in per site: under a configured cap the count restarts with the released episode, while with the cap at its default 0 the count survives those routes exactly as the pre-cap watcher's did - the timer dropped and re-armed (or dropped alone), the escalation count standing - so an instance that has not set anything keeps today's ladder, including the `demand-deep-inspection` prompt for a stuck pane.
 An operator can re-engage a capped window at once by deleting its `state/.wedge-permanent-<key>` marker, and a window silenced by a failed cap-state write by deleting its `state/.wedge-rollback-failed-<key>` sentinel; both files are safe to delete, and the window then escalates on the ordinary schedule again.

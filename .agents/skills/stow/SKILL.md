@@ -126,11 +126,11 @@ Every `/stow` invocation performs this complete pass, even when the session cont
    Finish at or below the effective budget, or open a concrete user decision before ending the pass.
    Route that constraint to the primary owner and open one concrete user decision at the primary owning level that names the shortfall, with exactly these options: raise the affected instance's effective budget, or explicitly approve the primary owner trimming or offloading each named shared-file entry.
    When the convergence precondition skipped eviction, report the exempt pinned and pending-capture floor and the remaining shortfall as that concrete inability rather than archiving eligible knowledge that could not close the gap.
-   Only after every safe non-pinned archival, consolidation, offload, and eligible eviction action is exhausted may a remaining excess be attributed to pinned safety, authority, or genuine user-preference entries.
-   In that last-resort case, create one user-held decision that names the shortfall and each relevant pinned entry, with exactly these options: raise the effective budget, or explicitly approve offloading or trimming a named pinned entry.
+   Only after every safe non-pinned archival, consolidation, offload, and eligible eviction action is exhausted may a remaining excess be attributed to pinned safety, authority, or genuine person-preference entries.
+   In that last-resort case, create one person-held decision that names the shortfall and each relevant pinned entry, with exactly these options: raise the effective budget, or explicitly approve offloading or trimming a named pinned entry.
    Route a read-only ownership constraint to its primary owner, and make every other unresolved excess a concrete user decision that names the safe action still required.
    Never end a pass over budget as an accepted exception.
-9. Run `bin/fm-user-check.sh` and `bin/fm-learnings-check.sh` last.
+9. Run `bin/fm-person-check.sh` and `bin/fm-learnings-check.sh` last.
    The pass does not finish while either prints a refusal.
    Fix each refused entry under the rules above, such as moving a task fact to its backlog item, archiving a duplicate, or replacing an address or secret identifier with what it names, then run both again.
    A check that exits 2 is an exception to report, never a pass.
@@ -170,7 +170,7 @@ Every test must hold for a candidate:
 
 - Editable source: this instance owns the memory file and may relocate the entry; a read-only shared entry is routed to its primary owner instead.
 - Durable: not `perishable`, not stale, and expected to remain true for months.
-- Eligible by authority: only a non-pinned, dated `aging` entry that is not pending offload or pending capture may be autonomously relocated to an already-existing allowed owner, while a `pinned` entry may be proposed only for explicit, per-item user-approved relocation and can never be archived or autonomously offloaded for budget relief.
+- Eligible by authority: only a non-pinned, dated `aging` entry that is not pending offload or pending capture may be autonomously relocated to an already-existing allowed owner, while a `pinned` entry may be proposed only for explicit, per-item person-approved relocation and can never be archived or autonomously offloaded for budget relief.
 - Conditional: a one-line nameable trigger exists, and a session that never touches that trigger runs no risk from omitting the fact.
 - Fat enough to matter: roughly 50 estimated tokens or more, handled largest-first, because consolidation handles smaller entries.
 - A destination below fits the entry's privacy and visibility.
@@ -205,7 +205,7 @@ Forbidden destinations: any firstmate-repo-tracked skill per the hard rule; firs
    For a pinned candidate, append a `proposed-offload` section with the same fields to the completion receipt.
    [File a numbered backlog item](../../../docs/configuration.md#add-numbered-tasks) if none exists.
    If an item already exists, inspect it with `bin/fm-tasks-axi.sh show <id> --full` and refresh it with `bin/fm-tasks-axi.sh update <id> --body-file <path>`.
-   Hold the item through `bin/fm-user-hold.sh hold`.
+   Hold the item through `bin/fm-person-hold.sh hold`.
    Preserve each candidate's approval state in that item, and require explicit plain-chat approval for that named item before any migration.
    If the user never answers, nothing migrates and the held item persists, but it is never treated as budget relief.
 3. Migrate an approved pinned candidate outside this pass.
@@ -235,16 +235,16 @@ Forbidden destinations: any firstmate-repo-tracked skill per the hard rule; firs
      Create `data/learnings.md` only for a genuinely new local learning with no stronger owner.
    - In a primary instance, curate shared user preferences only under the existing primary-authoritative shared-preference contract.
    - Project-intrinsic knowledge never goes into a project's `AGENTS.md` through this workers: a worker edits those files only to correct factually wrong information (AGENTS.md section 6), so no PR worker task carries an addition.
-     Keep the candidate in `data/learnings.md` or surface it in the completion receipt so the user can extend the file by hand.
-   - Knowledge general to every Firstmate user belongs in this repo's shared tracked material through the normal branch, no-mistakes, PR, and user-merge path, which exists only under this instance's firstmate-repository publication authority (`AGENTS.md` section 1's role boundary).
-     A user/operator instance instead keeps the lesson in `data/learnings.md` and may leave a sanitized local draft for the user to carry upstream.
+     Keep the candidate in `data/learnings.md` or surface it in the completion receipt so the person can extend the file by hand.
+   - Knowledge general to every Firstmate person belongs in this repo's shared tracked material through the normal branch, no-mistakes, PR, and person-merge path, which exists only under this instance's firstmate-repository publication authority (`AGENTS.md` section 1's role boundary).
+     A person/operator instance instead keeps the lesson in `data/learnings.md` and may leave a sanitized local draft for the person to carry upstream.
    - For task-scoped notes, inspect the item with `bin/fm-tasks-axi.sh show <id> --full`, classify the change as new, duplicate, superseding, or obsolete, then use a considered replacement body through `bin/fm-tasks-axi.sh update <id> --body-file <path>`, or `bin/fm-tasks-axi.sh update <id> --note <text>` when the note only adds to the body.
      Use `--archive-body` when recoverability matters.
      Never append.
    - File each undone next step as a queued backlog item with a genuine `blocked-by` dependency when applicable.
 4. **Use inspect-then-update.**
    For every retained fact, ask which current statement it supersedes, whether it can be a one-sentence rewrite, and whether a stale entry should be refreshed, archived, or routed to an existing stronger owner.
-   The only graduation moves are promotion to tracked shared material through a PR, folding a learning into the user-preference destination selected by AGENTS.md, archiving a stale entry to `data/memory-archive.md`, autonomous offload of an eligible non-pinned conditional entry to an already-existing allowed owner through the reduce flow above, user-approved offload of a pinned durable conditional entry to a JIT-loaded owner executed through the migration step above, or deletion of an entry that is a duplicate or already preserved through a stronger existing owner.
+   The only graduation moves are promotion to tracked shared material through a PR, folding a learning into the person-preference destination selected by AGENTS.md, archiving a stale entry to `data/memory-archive.md`, autonomous offload of an eligible non-pinned conditional entry to an already-existing allowed owner through the reduce flow above, person-approved offload of a pinned durable conditional entry to a JIT-loaded owner executed through the migration step above, or deletion of an entry that is a duplicate or already preserved through a stronger existing owner.
    A stale unique fact is never deleted, only archived.
    Do not invent another graduation path.
 
@@ -271,7 +271,7 @@ The first pass after adoption performs a one-time revalidation sweep of editable
 
 ## Completion receipt
 
-Report the outcome in plain user-facing language with all of these facts:
+Report the outcome in plain person-facing language with all of these facts:
 
 - effective startup-memory budget and total estimated tokens before and after;
 - each durable finding filed outside memory and its authoritative owner, including every capture to a declared memory tier;
@@ -288,7 +288,7 @@ In a primary instance the receipt is written after the cascade below, not instea
 ## Scope exclusion: no skill storage by the pass
 
 The stow pass itself must never store, create, or edit a skill as a destination for any finding.
-The exclusion binds the pass as a writer: proposing an offload and letting the migration step execute a user-approved candidate later is not the pass storing a skill.
+The exclusion binds the pass as a writer: proposing an offload and letting the migration step execute a person-approved candidate later is not the pass storing a skill.
 Every Firstmate-instance skill that migration produces is user-owned and local under the destinations hard rule, while an approved project-level destination is produced and shipped through that project's registered delivery path, never by stow.
 Changing firstmate's tracked `.agents/skills/` or public `skills/` remains a deliberately scoped Firstmate repository task through its pipeline, gated by this instance's firstmate-repository publication authority, never a stow product.
-Outside a user-approved offload, generalizable knowledge still routes to shared tracked material through its pipeline where that authority exists and to `data/` otherwise, and instance-local knowledge to `data/` or to the declared memory tier that owns its class.
+Outside a person-approved offload, generalizable knowledge still routes to shared tracked material through its pipeline where that authority exists and to `data/` otherwise, and instance-local knowledge to `data/` or to the declared memory tier that owns its class.

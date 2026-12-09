@@ -12,7 +12,7 @@ The script refused any pull request that no task owned, because every merge path
 
 `fm-pr-merge.sh --release <pr-url>` merges a GitHub pull request when its title starts with `chore: release` and no task metadata in the instance names its URL.
 Every forge guard a task pull request passes still applies at the live head, and so does the merge hold on the URL.
-The task-bound steps are skipped because no task exists: the user hold, the metadata record, the recorded-identity check, and the authority persistence.
+The task-bound steps are skipped because no task exists: the person hold, the metadata record, the recorded-identity check, and the authority persistence.
 The merge is recorded with `fm_merge_outcome_report` under the id `release-<number>`, so the outcome line matches a task merge's.
 
 The release route reads the same away-posture authority as a task merge and does not read `yolo`: the caller decides approval, as it does for a task pull request.
@@ -97,7 +97,7 @@ own view still proves a landed merge, and every outcome it cannot prove
 refuses, reporting the failed gh read and naming both failed reads when the
 gh-axi view could not prove the outcome either.
 A source-branch update is only a substep of an already-authorized merge
-request: fm-pr-merge resolves the merge authority, passes the user-hold
+request: fm-pr-merge resolves the merge authority, passes the person-hold
 check and full live preflight, then re-resolves authority under the merge
 locks before it updates. This helper has no standalone branch-update path;
 any refused pre-update guard stops before the update.
@@ -194,16 +194,16 @@ because there is no established translation from a gh/glab-style flag into
 a Forgejo API field yet.
 
 Before either forge merge, the task's existing per-task control lock
-serializes the user-hold check through the forge command. A still-held or
-unreadable row refuses before that command, so a user approval must be
+serializes the person-hold check through the forge command. A still-held or
+unreadable row refuses before that command, so a person approval must be
 recorded as an `answer --release` before this entrypoint is invoked. While
-an away record exists (a quiet-mode record is a present user, so its
+an away record exists (a quiet-mode record is a present person, so its
 merges stay attended: bin/fm-afk-contract.sh mode) any green merge may
 proceed under away authority:
 the record's presence is the whole mechanical fact, and which merge the
-user's away words meant is the supervision session's reading
+person's away words meant is the supervision session's reading
 (bin/fm-branch-prompt.sh "Postures"). An unreadable record refuses rather
-than being skipped, neither posture releases a user hold, and away
+than being skipped, neither posture releases a person hold, and away
 authority lapses when the record is archived.
 The authority read and synchronous forge command share the away record's
 cross-subsystem lock, which bin/fm-afk-contract.sh owns, closing the common
@@ -212,7 +212,7 @@ queued paths are refused while away. Two confused-agent-grade limitations are
 accepted rather than hidden: queue or base changes after GitHub's preflight can
 still enqueue, and killing this shell can orphan a forge child after stale-lock
 recovery. docs/architecture.md owns those away-merge limits, while
-docs/user-hold-lifecycle.md owns the separate merge-to-cleanup residual.
+docs/person-hold-lifecycle.md owns the separate merge-to-cleanup residual.
 A failed forge command releases the lock after it returns. A successful one
 retains the lock until the accepted merge authority is persisted against the
 still-matching task metadata.
@@ -230,8 +230,8 @@ different URL is refused. Auto-merge (--auto), a protection bypass
 deletion (--delete-branch, -d and short-flag clusters, and GitLab's
 --remove-source-branch) are refused by default; --attended-override, parsed
 before the optional -- separator, re-enables those forge flags for an
-explicit user instruction and never skips the live green check, the
-away-record read, or a user hold.
+explicit person instruction and never skips the live green check, the
+away-record read, or a person hold.
 
 Usage: fm-pr-merge.sh <task-id> <pr-url> [--attended-override] [--update-branch] [--expected-head <full-sha>] [--allow-red <check-name>] [--allow-missing <check-name>] [--allow-no-pipeline] [-- <extra forge merge args>]
 

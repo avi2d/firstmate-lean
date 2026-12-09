@@ -1,13 +1,13 @@
 # Remote workers
 
 A remote worker is an individual PR worker or research worker worker that runs on another host while this instance keeps supervising it.
-Operators who place projects on a runner use this reference, and so does anyone checking the remote worker lifecycle.
+Operators who place projects on a machine use this reference, and so does anyone checking the remote worker lifecycle.
 
-A runner is an agentless Firstmate instance on an SSH-reachable host.
+A machine is an agentless Firstmate instance on an SSH-reachable host.
 It holds project clones, worker worktrees, and the Herdr panes the workers run in.
 This instance keeps the backlog, the task records, the status stream, and every decision for the user.
 
-## Set up a runner
+## Set up a machine
 
 1. Configure an SSH alias with public-key authentication and strict host-key verification.
    Do not enable agent forwarding.
@@ -28,19 +28,19 @@ This instance keeps the backlog, the task records, the status stream, and every 
    Without it, a board URL a remote worker hands back names the host's own Lavish address, which this machine may not open.
    [Supervisor Lavish address](configuration.md#supervisor-lavish-address-configlavish-axi-supervisor-address) describes the file and what it changes.
 
-## Update a runner
+## Update a machine
 
 [Automatic checkout updates](configuration.md#firstmate-checkout-updates) include each registered route.
 To check a route on demand, run `bin/fm-update.sh --remote <route-id>` from the supervisor's instance.
 The route's code root must point its `origin` at the published Firstmate repository it follows.
-The command fast-forwards that root from its origin, then fast-forwards the seeded runner from the root.
-Even when the checkout is current, the update sets the runner's `data/`, `state/`, `config/`, and `projects/` directories to mode `0700`.
+The command fast-forwards that root from its origin, then fast-forwards the seeded machine from the root.
+Even when the checkout is current, the update sets the machine's `data/`, `state/`, `config/`, and `projects/` directories to mode `0700`.
 It does not change permissions on their contents.
 It leaves the supervisor's checkout, project clones, task worktrees, and local settings alone.
 
 A dirty checkout, a checkout off its default branch, or a history that cannot fast-forward stops the update at that checkout.
 The seed marker alone does not count as local work.
-If the code root advances but the runner refuses, keep its work and rerun the same command when the instance is ready.
+If the code root advances but the machine refuses, keep its work and rerun the same command when the instance is ready.
 An exit of 124 or 255 means completion is unknown, so rerun the same command to reconcile.
 
 The restricted agents key below cannot update code.
@@ -50,7 +50,7 @@ To run the remote update, the registered route must use an SSH alias with write 
 
 On the execution host, use a dedicated unprivileged account and a separate key for the supervisor.
 Keep the code checkout, wrapper, and their parent directories owned by root and unwritable by the worker account.
-Keep the runner separate from the code checkout.
+Keep the machine separate from the code checkout.
 
 Install the wrapper as root from the protected checkout:
 
@@ -70,8 +70,8 @@ If the server uses `/etc/ssh/authorized_keys/agent` for this account, add this l
 restrict,command="/usr/local/libexec/fm-agents-ssh /opt/firstmate-agents /home/agent/firstmate-exec" ssh-ed25519 <supervisor-public-key>
 ```
 
-Use the same canonical code root and runner in the supervisor's route.
-The runner's parent must exist, but provisioning can create the instance itself.
+Use the same canonical code root and machine in the supervisor's route.
+The machine's parent must exist, but provisioning can create the instance itself.
 The wrapper accepts doctor, provisioning, worker control, status polling, and task report reads.
 It rejects interactive SSH, other Firstmate commands, and arguments outside the route's allowlist.
 This restricts the SSH key, not the worker's access to files or credentials within its own account.
@@ -96,7 +96,7 @@ Firstmate leaves a shared runner owned by a different root alone.
 | Step | Command | What happens on the host |
 | --- | --- | --- |
 | Launch | `fm-spawn.sh` for a placed project | The host admits the task, creates its worktree, and opens one pane in the runner's Herdr session |
-| Status | Automatic | One feed per runner mirrors every task's status lines into this instance's `state/<task>.status`, and copies the reports and review-question files those lines name into this instance's `data/<task>/` |
+| Status | Automatic | One feed per machine mirrors every task's status lines into this instance's `state/<task>.status`, and copies the reports and review-question files those lines name into this instance's `data/<task>/` |
 | Inputs and brief | `fm-spawn.sh` before launch and relaunch, or `fm-remote-sync.sh <task>` | This instance's `data/<task>/inputs/` and the brief's intent and spec are copied to the host's `data/<task>/`, as [Inputs and brief updates](#inputs-and-brief-updates) describes |
 | Steer | `fm-send.sh <task> ...`, with `--resolve-key` when it answers a decision | The steer lands in the task's durable inbox on the host and rings the pane. An answered key closes in the host's status stream as well as this instance's |
 | Lifecycle | `fm-control.sh <task> interrupt\|exit\|relaunch` | The host acts on its own pane and reports the endpoint back |
@@ -111,7 +111,7 @@ Firstmate puts the result in the worker's inbox when the run finishes.
 If the doorbell is deferred or fails, the watcher retries it and names the task in a wake if the retries run out.
 Update both instances to use this notification.
 
-A project with `host=<route>` starts on that runner, even when a local clone exists.
+A project with `host=<route>` starts on that machine, even when a local clone exists.
 When the host has no clone of the project yet, `fm-spawn.sh` has the host clone it from this instance's clone origin and register it before anything is published, so a project newly annotated with `host=<route>` needs no seed or manual clone first.
 The launch is refused, with nothing published, when the host cannot do that, such as a local clone with no `origin` remote.
 A project with `host=<first>,<second>,local` tries `first`, then `second`, then the local machine.
@@ -128,7 +128,7 @@ A project tagged `+own` must list the order without its rented routes.
 [Machine order](configuration.md#machine-order) owns the file format, the `+own` tag, and the refusals.
 
 The execution host rebuilds the scaffold with its own instance, code root, and project clone.
-It carries over the user's intent and Firstmate spec as written, so paths in either section must already refer to the execution host.
+It carries over the person's intent and Firstmate spec as written, so paths in either section must already refer to the execution host.
 
 A host at capacity answers a launch with exit 75.
 The host can read only its own files.
@@ -155,13 +155,13 @@ Only a trailing `local` entry starts a local worker.
 
 ## Cleanup
 
-`fm-teardown.sh <task>` on a remote worker first asks the runner to clean up its side.
+`fm-teardown.sh <task>` on a remote worker first asks the machine to clean up its side.
 That host-side teardown applies the ordinary landed-work test, so unlanded work is refused there exactly as it is for a local worker.
 Only after the host confirms does this instance archive the status stream, clear its task records, and retire the task's feed cursor.
 Teardown moves a task with a confirmed launch to Done with its PR link or research worker report, unless it is still held for a decision.
 If the launch was never confirmed and its target is still `pending`, teardown returns the item to Queued instead.
-A research worker with a confirmed launch must have sent its report through the status feed and passed this instance's waiting-on-you gate, `fm-user-hold.sh verify`, before the host is asked to clean up.
-The runner holds no backlog or decision inventory, so it skips that gate and relies on this instance's verdict.
+A research worker with a confirmed launch must have sent its report through the status feed and passed this instance's waiting-on-you gate, `fm-person-hold.sh verify`, before the host is asked to clean up.
+The machine holds no backlog or decision inventory, so it skips that gate and relies on this instance's verdict.
 
 An SSH exit 255 or a budget timeout means the host's completion is unknown.
 Every local record then stays as it was, and running the same teardown again reconciles it.

@@ -15,7 +15,7 @@ This document stays the owner and the contract.
 | What the branch handles and what stays on main | [Overview](#overview) |
 | Which file owns each part of the design | [Components and their owners](#components-and-their-owners) |
 | Why delivery never freezes the user's terminal | [Off-thread delivery](#off-thread-delivery) |
-| How a user-facing event whose wake was lost still surfaces | [Lost-wake outcome backstop](#lost-wake-outcome-backstop) |
+| How a person-facing event whose wake was lost still surfaces | [Lost-wake outcome backstop](#lost-wake-outcome-backstop) |
 | What the branch sees of the user's conversation | [How the branch knows what the user said](#how-the-branch-knows-what-the-user-said) |
 | How outcomes are classified, shown, and acknowledged | [Two-stage noise filter](#two-stage-noise-filter) |
 | How instance-wide heartbeat reviews are routed | [Heartbeat routing](#heartbeat-routing) |
@@ -51,8 +51,8 @@ They then open one sequence-keyed processing turn on main, which stays open unti
 
 ### Design source
 
-The design source is the user-approved forked-supervision architecture board.
-That board is a user-private workers record: a self-contained HTML explainer with the measured cache and judgment evidence.
+The design source is the person-approved forked-supervision architecture board.
+That board is a person-private workers record: a self-contained HTML explainer with the measured cache and judgment evidence.
 This document records the shape it landed as, and the delivering PR cites the board artifact itself.
 
 ### Pi-only scope
@@ -225,7 +225,7 @@ The next reconciliation only advances the cursor.
 - The per-task lease contract.
 - The main-only role partition.
 - The deliberate CONFUSED-AGENT-GRADE threat model these guards target.
-  That threat model was user-decided; adversarial-grade separation is out of scope and tracked as follow-up design work.
+  That threat model was person-decided; adversarial-grade separation is out of scope and tracked as follow-up design work.
 
 `bin/fm-lease.sh` is the command surface.
 A lease whose claim is older than `FM_LEASE_TTL_SECONDS` is stale for every reader, and the default is 1800 seconds.
@@ -409,9 +409,9 @@ The other half is processing, because a blocker, a decision, or a ready PR needs
    When a row is marked terminal, main supplies a typed handoff for that sequence with an exact excerpt of its captain-facing reply.
    For `reported` or `blocker-routed`, write the visible report before the tool call in the same assistant message, including when calling through codemode.
    If the report is a separate final reply, wait for the next processing request and use `already-reported` to quote that reply without repeating it.
-   The tool checks assistant text on the current session branch, not a future final reply, the contents of a tool call, or thinking, which the user never sees.
+   The tool checks assistant text on the current session branch, not a future final reply, the contents of a tool call, or thinking, which the person never sees.
    It compares the text as rendered, so a quote may keep or drop emphasis, strikethrough and inline-code markers, heading, list and quote markers, and a link's address, and may join paragraphs and list items with one space.
-   A quote that does not match a visible report in the same assistant message is refused as a mismatch, not as a misplaced report: copy a passage as the user sees it instead of resending the report.
+   A quote that does not match a visible report in the same assistant message is refused as a mismatch, not as a misplaced report: copy a passage as the person sees it instead of resending the report.
    Omit handoffs for rows not marked terminal.
    The branch note and a closed backlog item are not evidence of main's reply.
 
@@ -537,7 +537,7 @@ That is why `bin/fm-branch-prompt.sh`'s header is the contract's single owner an
 ## Cleanup after task completion
 
 Ordinary cleanup of landed PR workers and completed research workers needs no authority relocation; [`bin/fm-branch-prompt.sh`](../bin/fm-branch-prompt.sh) owns the branch's cleanup instructions, including lease acquisition and refusal reporting.
-The generated prompt includes the [research-completion](../.agents/skills/research-completion/SKILL.md) and [user-hold-lifecycle](../.agents/skills/user-hold-lifecycle/SKILL.md) policies verbatim so their completion gate reaches hosts without automatic skill loading.
+The generated prompt includes the [research-completion](../.agents/skills/research-completion/SKILL.md) and [person-hold-lifecycle](../.agents/skills/person-hold-lifecycle/SKILL.md) policies verbatim so their completion gate reaches hosts without automatic skill loading.
 
 ## Verification
 

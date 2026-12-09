@@ -40,16 +40,16 @@ If the claim's recorded pid is alive under a different identity, `bin/fm-proceve
 If the runner itself died and its process group survives, `start` reports `already owned` and takes nothing back: verify whether the dead runner's polling child is still attached to the source, and once that group is empty the next reconcile reclaims the source on its own.
 Nothing signals that group automatically.
 
-When a source carries user answers to user-held tasks, bind it BEFORE arming it, so it can never produce an answer that has nowhere to go:
+When a source carries person answers to person-held tasks, bind it BEFORE arming it, so it can never produce an answer that has nowhere to go:
 
 ```sh
-bin/fm-user-hold.sh bind <source-id>
+bin/fm-person-hold.sh bind <source-id>
 ```
 
-The runner then passes each captured result to that source's own adapter `answers` command and pipes the keyed answers it prints into the one keyed-answer intake, which owns every rule about what they mean; the keys are user-held task ids.
+The runner then passes each captured result to that source's own adapter `answers` command and pipes the keyed answers it prints into the one keyed-answer intake, which owns every rule about what they mean; the keys are person-held task ids.
 This is generic across built-in adapters with an `answers` command, and the runner still wakes you to act on the result.
-External process-event bindings intentionally expose no answer operation and cannot feed the user-answer intake.
-`user-hold-lifecycle` owns when a binding is required and what the keys must be.
+External process-event bindings intentionally expose no answer operation and cannot feed the person-answer intake.
+`person-hold-lifecycle` owns when a binding is required and what the keys must be.
 
 For a recurring mid-task quota check, arm the quota adapter:
 

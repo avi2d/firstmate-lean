@@ -5,7 +5,7 @@ Status: accepted.
 
 ## Context
 
-Standing auto-merge merged a pull request ten seconds after it went green although the supervisor had told that worker instance to hold the merge for the user.
+Standing auto-merge merged a pull request ten seconds after it went green although the supervisor had told that worker instance to hold the merge for the person.
 The only hold the merge paths read was the task hold, and answering or releasing that hold for any other reason reopened the merge.
 A steered instruction to hold lives in chat, and the merge program never reads chat.
 

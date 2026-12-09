@@ -4,7 +4,7 @@ Audience: maintainer verification.
 
 This record supports the opt-in `bin/fm-dispatch-resolve.sh` contract owned by [`../configuration.md`](../configuration.md) ("Typed dispatch resolution") and the declared rule and profile fields owned there under "Worker dispatch profiles".
 It records only facts that must be re-established when a decision provider, its API, or firstmate's dispatch rules change.
-Task chronology, the user's rules, and the briefs themselves stay in the private research worker report.
+Task chronology, the person's rules, and the briefs themselves stay in the private research worker report.
 
 ## The API the tool depends on
 
@@ -46,7 +46,7 @@ Rules, briefs, hand labels, and the constant quota snapshot are the same as the 
 | Output tokens | 0 on every response |
 | HTTP errors and malformed answers | 0 / 0 |
 
-The four escalations were the hardest-tier briefs, picked at confidence 0.86 to 0.94 and escalated by the rule's `approval: user` as designed.
+The four escalations were the hardest-tier briefs, picked at confidence 0.86 to 0.94 and escalated by the rule's `approval: person` as designed.
 All three ambiguous results fell below the 0.6 floor, and two of them had a top pick other than the label, so the floor withheld both misses.
 The on-call scheduling brief, labeled `default`, led with the trivial-edit rule at probability 0.67 and confidence 0.41.
 The copywriting brief, labeled `default`, led with `default` at probability 0.30 and confidence 0.11.
@@ -64,7 +64,7 @@ Request for the bug-fix brief, as the resolver sent it (the relay forwarded it u
   "state": {
     "task": {
       "project": "web-app",
-      "brief": "## User's intent\nFix the pagination bug on the orders list: the last page repeats the first item of the previous page. Root cause: the offset is computed with <= instead of < in orders_query.go.\n\n## Firstmate spec\nChange the comparison, add a regression test for the last page, and do not refactor the query builder.\n"
+      "brief": "## Person's intent\nFix the pagination bug on the orders list: the last page repeats the first item of the previous page. Root cause: the offset is computed with <= instead of < in orders_query.go.\n\n## Firstmate spec\nChange the comparison, add a regression test for the last page, and do not refactor the query builder.\n"
     }
   },
   "questions": {
@@ -124,7 +124,7 @@ Run 2026-10-23 (17:18 UTC) against `https://api.openai.com/v1/decisions` with mo
 The key came only from `OPENAI_API_KEY` in the environment and reached `curl` only on file descriptor 3; a capturing `curl` wrapper recorded each request body, response headers, and response body, and a post-run scan found neither the key nor a bearer header in any captured file.
 Quota came from one fixed quota fixture, as in the 2026-09-17 run.
 
-Rules: a generic five-rule file - an `approval: user` hardest-tier rule that excludes routine builds, ports, and installers; routine feature, port, or installer work with one `all_models` floor; bug fixes with a stated root cause; trivial mechanical edits; and read-only investigations or audits - plus the shipped neutral none option.
+Rules: a generic five-rule file - an `approval: person` hardest-tier rule that excludes routine builds, ports, and installers; routine feature, port, or installer work with one `all_models` floor; bug fixes with a stated root cause; trivial mechanical edits; and read-only investigations or audits - plus the shipped neutral none option.
 Briefs: 25 synthetic briefs in the scaffold's task-section shape, hand-labeled before the run: four per rule, four of them research workers carrying the research worker contract line, two that match no rule, and three borderline ones (a large file split, a rounding fix, and a routine signed Linux installer).
 The 25 real and synthetic briefs of the Jev run are not reproduced here, so these runs compare with it in shape only.
 
@@ -139,7 +139,7 @@ The 25 real and synthetic briefs of the Jev run are not reproduced here, so thes
 | Output tokens | 0 on every response |
 | HTTP errors, refusals, malformed answers | 0 / 0 / 0 |
 
-The four escalations were the hardest-tier briefs, each picked at 0.99 and escalated by the rule's `approval: user` as designed.
+The four escalations were the hardest-tier briefs, each picked at 0.99 and escalated by the rule's `approval: person` as designed.
 The one `ambiguous` result was the large-file-split brief: `rule_2` led at probability 0.56 with `default` at 0.22, and confidence 0.47 fell below the 0.6 floor, so firstmate keeps that call, as with Jev's split fixture on 2026-09-23.
 The first request was the slowest (918 ms with 344 ms on the server); every other request took at most 502 ms end to end.
 
@@ -156,7 +156,7 @@ Request for the bug-fix brief, as sent:
 ```json
 {
   "model": "gpt-6-luna",
-  "input": "{\"task\":{\"project\":\"web-app\",\"brief\":\"## User's intent\\nFix the pagination bug on the orders list: the last page repeats the first item of the previous page. Root cause: the offset is computed with <= instead of < in orders_query.go.\\n\\n## Firstmate spec\\nChange the comparison, add a regression test for the last page, and do not refactor the query builder.\\n\"}}",
+  "input": "{\"task\":{\"project\":\"web-app\",\"brief\":\"## Person's intent\\nFix the pagination bug on the orders list: the last page repeats the first item of the previous page. Root cause: the offset is computed with <= instead of < in orders_query.go.\\n\\n## Firstmate spec\\nChange the comparison, add a regression test for the last page, and do not refactor the query builder.\\n\"}}",
   "questions": [
     {
       "type": "choice",
@@ -211,7 +211,7 @@ The resolver mapped it to `status: clear`, `rule: rule_3` at confidence 0.94, an
 ## Live rule match against real briefs
 
 Run 2026-09-16 with the key injected for the one command through the vault (`av inject +TYPESAFE_API_KEY -- ...`), model `jev-latest`, confidence floor 0.6, timeout 5 s, one quota snapshot for the whole run.
-Rules: the user's five-rule file with a captain-authored none option, one `approval: user` rule, two rule floors on `model:fable`, and declared `provider` on the Pi profiles.
+Rules: the person's five-rule file with a captain-authored none option, one `approval: person` rule, two rule floors on `model:fable`, and declared `provider` on the Pi profiles.
 Briefs: 15 real briefs from this instance's recent work plus 10 synthetic ones written to hit each rule.
 
 | Measure | Result |
@@ -226,7 +226,7 @@ Briefs: 15 real briefs from this instance's recent work plus 10 synthetic ones w
 | Output tokens | 150 to 152 |
 | API errors | 0 |
 
-Of the five disagreements, one was a wrong hand label (the brief quoted the bug-fix rule's wording verbatim), three were real briefs the model read as the approval-gated design rule at 0.66 to 0.86 confidence and escalated by design, each of which the user had in fact dispatched at the strongest-reasoning class, and one was a synthetic tweak that came back ambiguous at 0.41 confidence and was handed back to firstmate.
+Of the five disagreements, one was a wrong hand label (the brief quoted the bug-fix rule's wording verbatim), three were real briefs the model read as the approval-gated design rule at 0.66 to 0.86 confidence and escalated by design, each of which the person had in fact dispatched at the strongest-reasoning class, and one was a synthetic tweak that came back ambiguous at 0.41 confidence and was handed back to firstmate.
 A lean request that asks only the rule Choice matched the full request (rule, profile, and status) on all 25 briefs, which is why the shipped tool asks one question and keeps every gate in code.
 That table records the 2026-09-16 run with the captain-authored none option.
 A second live run on 2026-09-17 used the same 25 briefs, held one quota snapshot constant through a fake quota reader, and exercised a copy of this branch with the shipped neutral `No listed rule applies to this task.` option and option-free interface.
@@ -248,7 +248,7 @@ Two default-labeled briefs became ambiguous.
 
 ## Task sections and per-rule confidence floors
 
-Run 2026-09-23 against `jev-latest` (answering as `jev-1.13.0`), comparing the resolver before this change (whole brief as state) with the resolver after it (only `## User's intent` and `## Firstmate spec`).
+Run 2026-09-23 against `jev-latest` (answering as `jev-1.13.0`), comparing the resolver before this change (whole brief as state) with the resolver after it (only `## Person's intent` and `## Firstmate spec`).
 Each fixture brief was scaffolded with `bin/fm-brief.sh` (PR worker `--mode no-mistakes` or `--scout`), its two placeholders filled, and both resolvers run on the same file against the same rules.
 
 Generic rules: a hardest-tier rule that requires the brief itself to call the work unusually difficult or high-risk and excludes routine builds, ports, and installers; routine feature, port, or installer builds; bug fixes with a stated root cause; trivial mechanical edits; and read-only investigations or audits.

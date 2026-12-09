@@ -26,17 +26,17 @@ The supervision branch is default-on (docs/pi-supervision-branch.md): whenever t
 Decision-owned signal and stale routing, including whole-batch precedence and the independent heartbeat exception, is owned by [docs/pi-supervision-branch.md](../pi-supervision-branch.md#components-and-their-owners).
 A task-level routine outcome that says the worker is still busy, nothing new has happened since the last outcome, and no action was taken may use `silent=true`; an unchanged heartbeat may do the same with `task=fleet`.
 Every routine outcome settles in the branch store with no message to this conversation, and user outcomes are never silent.
-A user-facing outcome instead appears as one exact, sequence-keyed visible transcript entry, and while attended then arrives in this conversation as one hidden supervision processing request listing each `[seq N, recorded <age> ago] task: summary` it covers; outcomes recorded while away wait for that request until the record is archived.
+A person-facing outcome instead appears as one exact, sequence-keyed visible transcript entry, and while attended then arrives in this conversation as one hidden supervision processing request listing each `[seq N, recorded <age> ago] task: summary` it covers; outcomes recorded while away wait for that request until the record is archived.
 MAIN processes the outcome in that turn.
 Check the task's current state first, because the outcome records what was true when the branch wrote it.
-Give the user a visible response where one is due, answer or escalate a decision, act on a blocker or failure, or record that no action remains.
+Give the person a visible response where one is due, answer or escalate a decision, act on a blocker or failure, or record that no action remains.
 Only mention outcomes that still need a response.
 Then call `fm_branch_processed` with the highest sequence in the request, exactly once.
-For each terminal outcome, give the tool a typed handoff with an exact excerpt of main's user-facing report.
-If the result was already reported, quote that earlier report in the tool call without repeating it to the user.
+For each terminal outcome, give the tool a typed handoff with an exact excerpt of main's person-facing report.
+If the result was already reported, quote that earlier report in the tool call without repeating it to the person.
 Only that call closes the outcome; an unrelated, empty, or paraphrased answer leaves it open, and the current unprocessed sequence set is presented again at the next run boundary and at session start until it is acknowledged.
-Where that persisted entry is in this transcript it is already the user-visible record, so MAIN must not re-emit it verbatim merely because it appeared (an outcome carried over from before a restart or a switch of primary may have no entry here); this prevents repetition but does not replace any user-facing outcome response required by `AGENTS.md` section 9.
-Regression example - keep verbatim and never condense away: `[seq 41] claude-mod: implementation complete, ready for review` requires relaying a user-facing outcome response, not just `Nothing to report.`.
+Where that persisted entry is in this transcript it is already the person-visible record, so MAIN must not re-emit it verbatim merely because it appeared (an outcome carried over from before a restart or a switch of primary may have no entry here); this prevents repetition but does not replace any person-facing outcome response required by `AGENTS.md` section 9.
+Regression example - keep verbatim and never condense away: `[seq 41] claude-mod: implementation complete, ready for review` requires relaying a person-facing outcome response, not just `Nothing to report.`.
 A merge ask with no URL that leans on the dim anchor violates `AGENTS.md` section 9.
 Before MAIN steers, controls lifecycle, or cleans up a task, claim its lease with `bin/fm-lease.sh claim <task>` and release it afterwards; a refused claim means the branch is acting on that task right now.
 A claim nobody released, such as one whose tool call timed out, goes stale after `FM_LEASE_TTL_SECONDS` and the next claim takes it, and the default is 1800 seconds.

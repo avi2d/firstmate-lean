@@ -13,22 +13,22 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-operational-input.sh` | Construct and parse the canonical cross-language operational-input protocol |
 | `fm-bootstrap.sh`        | Detect toolchain and workers problems, run the locked session-start sweeps, and install approved tools |
 | `fm-startup-network.sh`  | Run session start's network checks and inactive-outcome scan off its blocking path, retaining reports and durable findings |
-| [`fm-fleet-sync.sh`](fleet-sync.md) | Refresh project clones with safe fast-forwards, self-heals, `STUCK:` reports, branch pruning, and bounded recovery from an orphaned `.git/packed-refs.lock`. `--remote` refreshes a runner's clone |
+| [`fm-fleet-sync.sh`](fleet-sync.md) | Refresh project clones with safe fast-forwards, self-heals, `STUCK:` reports, branch pruning, and bounded recovery from an orphaned `.git/packed-refs.lock`. `--remote` refreshes a machine's clone |
 | `fm-fleet-snapshot.sh`   | Print structured workers snapshot JSON and refresh only its parent-side remote-ledger cache (schema `fm-fleet-snapshot.v1`) |
 | `fm-fleet-ledger.sh`     | Append the opt-in workers activity ledger's records ([contract](fleet-ledger.md))      |
 | `fm-fleet-view.sh`       | Render the workers snapshot as a human Markdown view                                   |
 | `fm-workers-status.sh`   | Render one compact terminal row per worker from the workers snapshot                   |
-| `fm-update.sh`           | Update the local Firstmate checkout or a [registered runner](remote-workers.md#update-a-runner) |
-| `fm-on.sh`               | Execute one tracked Firstmate command in a configured remote runner, using its job worker except for the doctor bootstrap |
+| `fm-update.sh`           | Update the local Firstmate checkout or a [registered machine](remote-workers.md#update-a-machine) |
+| `fm-on.sh`               | Execute one tracked Firstmate command in a configured remote machine, using its job worker except for the doctor bootstrap |
 | `fm-remote-job-lib.sh`   | Shared bounded remote job queue, worker readiness, LaunchAgent contract, and filesystem-composed PATH |
 | `fm-remote-job-worker.sh` | Long-lived remote queue worker for tracked `fm-*.sh` commands in the account runtime |
 | `fm-remote-job-reap-orphans.sh` | Stop remote job workers left running by a pruned code root, never one whose checkout still exists |
 | `fm-remote-doctor.sh`    | Check and optionally repair remote worker readiness |
-| [`fm-remote-sync.sh`](remote-workers.md#inputs-and-brief-updates) | Copy a remote worker's `data/<task>/inputs/` and current brief text to its runner |
+| [`fm-remote-sync.sh`](remote-workers.md#inputs-and-brief-updates) | Copy a remote worker's `data/<task>/inputs/` and current brief text to its machine |
 | `fm-remote-sync-lib.sh`  | Parent-side archive, path rewrite, and unreadable-path warning that `fm-spawn.sh` and `fm-remote-sync.sh` share |
-| `fm-user-hold.sh`     | Hold tasks for the user, record the user's answers, gate investigation completion, and report record divergence between the status log and the backlog |
-| `fm-decision-hold.sh`    | One-release compatibility shim mapping the retired decision commands onto fm-user-hold.sh |
-| `fm-brief.sh`            | Scaffold PR worker (explicit `--mode`, plus the project's registered `--forge` and `--pr`), research worker and Herdr-lab briefs, with User's intent and Firstmate spec subsections on PR worker/scout |
+| `fm-person-hold.sh`     | Hold tasks for the person, record the person's answers, gate investigation completion, and report record divergence between the status log and the backlog |
+| `fm-decision-hold.sh`    | One-release compatibility shim mapping the retired decision commands onto fm-person-hold.sh |
+| `fm-brief.sh`            | Scaffold PR worker (explicit `--mode`, plus the project's registered `--forge` and `--pr`), research worker and Herdr-lab briefs, with Person's intent and Firstmate spec subsections on PR worker/scout |
 | [`fm-dod-lib.sh`](../bin/fm-dod-lib.sh) | Own PR worker/scout worker role scope, PR worker definitions of done, the named-head reachability gate on PR worker `done:` acceptance, and the no-mistakes `--intent` contract |
 | `fm-brief-heading-lib.sh` | Single owner of reading a brief's sections, shared by the `--intent` contract, spawn and promotion validation, and `fm-dispatch-resolve.sh`; a heading line inside the task text does not end the `# Task` section or a subsection |
 | `fm-herdr-lab.sh`        | Provision and guardedly operate an isolated, never-default Herdr lab session         |
@@ -51,7 +51,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-supervision-instructions.sh` | Render the session-start primary-harness supervision block or the one-line repair instruction |
 | `fm-remote-readiness-lib.sh` | Shared execution-home readiness gate: check and, when needed, repair then re-check through `fm-remote-doctor.sh` |
 | [`fm-project-origin-lib.sh`](../bin/fm-project-origin-lib.sh) | Accepted origin-form owner shared by both remote provisioning boundaries |
-| `fm-lavish-address-lib.sh` | Lavish `host:port` validation and a runner's supervisor-reachable board URL |
+| `fm-lavish-address-lib.sh` | Lavish `host:port` validation and a machine's supervisor-reachable board URL |
 | `fm-spawn.sh`            | Spawn PR worker and research worker workers, including `id=repo` batches on the resolved harness and runtime backend. The project is a path, a bare name, or `projects/<name>` |
 | `fm-git-strip-ai-trailers.sh` | Strip known AI commit trailers at commit-msg time and install that hook, plus any forge=external push guard, for a workers launch |
 | `fm-home-write-diff.sh` | Record `~/.claude` and `~/.pi/agent` at spawn and report what changed there at cleanup, read-only |

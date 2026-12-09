@@ -11,7 +11,7 @@ Spawn already publishes the remote route record, and the reply channel already p
 
 ## Decision
 
-Each runner gets one multiplexed feed instead of one poll per task.
+Each machine gets one multiplexed feed instead of one poll per task.
 The host-side reader polls every listed state/<task>.status through the single-log delta reader with a zero wait, so per-task snapshot, continuity, whole-line, and bound behavior stay unchanged.
 The feed frames whole per-task delta blocks behind a small envelope and returns as soon as any task has news.
 An empty window exits with the same status the single-log reader uses, and the feed command is preemptible like that reader.

@@ -476,7 +476,7 @@ Any of these preserves the candidate and lets session startup continue with at m
 | Test | What it covers |
 | --- | --- |
 | `tests/fm-backend-herdr-presentation-e2e.test.sh` | Multi-home ordering, concurrency, lock contention, legacy coexistence, focus preservation, exact same-identity restart replacement, ambiguous bindings and tokens, and exact-pane cleanup through the guarded lab path. |
-| `tests/fm-remote-home-header-herdr-e2e.test.sh` | Proves through the real remote launch path that a runner creates only its worker rows, that a pre-existing labeled workspace heads them and stays, and that a header recorded by an earlier release goes with its last row. |
+| `tests/fm-remote-home-header-herdr-e2e.test.sh` | Proves through the real remote launch path that a machine creates only its worker rows, that a pre-existing labeled workspace heads them and stays, and that a header recorded by an earlier release goes with its last row. |
 | `tests/fm-herdr-session-cleanup.test.sh` | Every discovery, ownership, topology, process, locking, revalidation, focus, retirement, and continue-on-error boundary. |
 | `tests/fm-herdr-session-cleanup-e2e.test.sh` | The restored-shell cleanup in a guarded non-default named lab. |
 | `tests/fm-backend-herdr-focus-flash-e2e.test.sh` | Reproduces the raw explicit-close focus steal on the installed release, and proves the focus-safe emptying-close plan removes a doomed workspace with no wrong-focus interval. |
@@ -550,7 +550,7 @@ The display status comes from the task's status log through the shared classifie
 
 | Rank | `fm_state` | Status log |
 | --- | --- | --- |
-| 1 | `needs-captain` | An open decision, or a user-held transfer. |
+| 1 | `needs-captain` | An open decision, or a person-held transfer. |
 | 2 | `problem` | `blocked` or `failed`. |
 | 3 | `running` | Anything else, including `working`, `paused`, and no status yet. |
 | 4 | `done` | `done`. |
@@ -614,7 +614,7 @@ Immediately before close, Firstmate rechecks the exact tab, expected seed label,
 A working seed pane is never closed.
 
 This created-versus-adopted gate is a destructive safety boundary.
-A prior label heuristic could adopt a user-owned workspace named `firstmate` and close its live seed-shaped tab.
+A prior label heuristic could adopt a person-owned workspace named `firstmate` and close its live seed-shaped tab.
 The current structural gate removes label inference from cleanup authority.
 `tests/fm-backend-herdr-prune-safety-e2e.test.sh` reproduces the collision in an isolated named session and proves the adopted pane remains untouched.
 

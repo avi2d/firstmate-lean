@@ -108,7 +108,7 @@ Notification never consumes rows; sequence-bound, per-actor acknowledgement rema
 While main streams, a wake Pi accepts waits in Pi's follow-up queue, and a later wake joins that accepted record instead of being sent again.
 An interrupt moves Pi's queued follow-ups into the editor without a turn, so an accepted wake can leave Pi's queue unconsumed.
 When main is idle with nothing queued, the extension treats the accepted wake as dropped and sends the next wake afresh, carrying the dropped records with it.
-A user prompt that contains a wake's text, such as the editor's restored wake plus the user's own words, consumes that wake.
+A person prompt that contains a wake's text, such as the editor's restored wake plus the person's own words, consumes that wake.
 
 ### Overdue queued wakes
 
@@ -234,7 +234,7 @@ Each entry names its row and the next check.
 
 Record a typed disposition with the command and generation printed by the drain.
 Use `endpoint-reconciled` after checking the endpoint and reconciling its state, `already-handled` with proof of prior handling, or `blocker-routed` with proof of the handoff.
-For a terminal row, name what main told the user with `report:`, or give the sequence of the matching user outcome with `branch:`.
+For a terminal row, name what main told the person with `report:`, or give the sequence of the matching person outcome with `branch:`.
 The branch-outcome dispositions `reported` and `already-reported` belong to the Pi branch protocol and are not accepted here.
 A refused type exits 2 and names the three accepted types.
 A silent branch report and a done backlog item do not count.
@@ -389,7 +389,7 @@ The same suite covers ordinary same-process session replacement for `/new`, `/re
 - A mid-restore marker advance that delivers the wake with no rejection appendix, offers it to an accepting supervision branch like a confirmed delivery, and records the attempt and the confirm result in the bounded extension log when opted in.
 - A failed confirmation for a stale successor that spares a newer arm started by a repair.
 - A repair, a scheduled retry, and a deferred close over a dead-but-unclosed arm child that each start a fresh arm instead of stalling.
-- A wake an interrupt moved out of Pi's queue, after which the next wake is sent afresh, and a user prompt carrying a restored wake consumes it.
+- A wake an interrupt moved out of Pi's queue, after which the next wake is sent afresh, and a person prompt carrying a restored wake consumes it.
 
 The guard and session-start suites prove that active generation evidence tolerates a fresh-beacon handoff.
 They also prove that a legacy or handoff-phase watcher marker from an absent replacement extension still raises the outage diagnostic.

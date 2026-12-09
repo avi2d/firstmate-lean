@@ -5,7 +5,7 @@ Status: accepted.
 
 ## Context
 
-The user reported the TUI freezing on every supervision outcome arrival.
+The person reported the TUI freezing on every supervision outcome arrival.
 Subprocess work in the delivery path stopped Pi's single thread, blocking repaint and key echo.
 The portable regression pins the mechanism with real processes and no harness.
 This guard measures the symptom against the installed Pi by typing into the pane and timing keystroke echo.
@@ -15,7 +15,7 @@ This guard measures the symptom against the installed Pi by typing into the pane
 Type markers into a live Pi TUI in three arms in one run and compare worst keystroke-echo delay.
 The floor arm runs Pi without the supervision extension.
 The idle arm runs Pi with the extension loaded and nothing to deliver.
-The delivery arm runs Pi with the extension loaded and two user-facing outcomes arriving.
+The delivery arm runs Pi with the extension loaded and two person-facing outcomes arriving.
 The floor is what Pi itself costs on that machine, and the loaded arms must stay in its class.
 The margin is wide on purpose, since the guarded regression was an order of magnitude.
 

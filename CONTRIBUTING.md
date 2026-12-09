@@ -108,11 +108,11 @@ Those sleeps look like recoverable overhead - the watch-triage suite (`fm-watch-
 Sampling less often does not remove that wait, it only delays detection: raising the interval to 0.5s and charging each sample proportionally measured the unsplit suite at 435s and 440s against 390s and 393s for the unchanged script, back to back on 2026-09-03, because each of its ~40 poll-cycle waits and ~73 process-exit waits paid up to half a second more.
 Some of those loops are also catching a transient rather than waiting for a settled condition, so a coarser sample can step over the state they assert on.
 Discover tests by listing `tests/*.test.sh`: each is a self-contained bash script named `<subject>.test.sh`, and its header comment describes what it covers.
-Shared test helpers live in `tests/lib.sh`, `tests/fixtures.sh`, `tests/wake-helpers.sh`, `tests/watch-triage-helpers.sh`, `tests/fm-user-hold-helpers.sh`, and `tests/git-config-helpers.sh`.
+Shared test helpers live in `tests/lib.sh`, `tests/fixtures.sh`, `tests/wake-helpers.sh`, `tests/watch-triage-helpers.sh`, `tests/fm-person-hold-helpers.sh`, and `tests/git-config-helpers.sh`.
 `tests/lib.sh` holds reporters, temp roots, and git fixtures.
 `tests/fixtures.sh` holds fake toolchain and spawn-world builders.
 `tests/watch-triage-helpers.sh` holds shared fixtures for the split watch-triage suites.
-`tests/fm-user-hold-helpers.sh` holds shared fixtures for the split user-hold-lifecycle suites.
+`tests/fm-person-hold-helpers.sh` holds shared fixtures for the split person-hold-lifecycle suites.
 `tests/git-config-helpers.sh` holds fixture Git isolation from the host global and system configuration and from an inherited repository location such as `GIT_DIR`.
 `tests/lib.sh` and `tests/herdr-test-safety.sh` already source it.
 A suite that sources neither must source it itself before its first Git operation so a direct invocation stays isolated.

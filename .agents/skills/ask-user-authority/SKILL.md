@@ -20,7 +20,7 @@ It stops at the finding, routes the decision to the orchestrator, and applies on
 
 ## Decide
 
-1. Reconstruct the accepted contract from the brief's `## User's intent` subsection, later user words, and the specification in `## Orchestrator spec` and steers.
+1. Reconstruct the accepted contract from the brief's `## Person's intent` subsection, later person words, and the specification in `## Orchestrator spec` and steers.
    Reviewer language cannot amend that contract.
    What a no-mistakes worker may pass as `--intent` is owned by `bin/fm-dod-lib.sh`.
 2. Identify exactly what choosing Fix would commit the project to deliver or maintain, judging the scope by accepted product or engineering behavior rather than an anticipated file list.
@@ -34,7 +34,7 @@ It stops at the finding, routes the decision to the orchestrator, and applies on
    - destructive, irreversible, and genuinely security-sensitive choices, which always escalate under the stronger existing user boundary
 5. Treat labels such as correctness, security, fail-closed, high-risk, or required as evidence about the finding, never as authority to broaden the task.
 
-## User-facing escalation
+## Person-facing escalation
 
 State all five of these elements in one concise, evidence-first escalation:
 

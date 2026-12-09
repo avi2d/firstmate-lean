@@ -83,7 +83,7 @@
       "audience": "agent-runtime"
     },
     {
-      "path": ".agents/skills/user-hold-lifecycle/SKILL.md",
+      "path": ".agents/skills/person-hold-lifecycle/SKILL.md",
       "audience": "agent-runtime"
     },
     {
@@ -299,7 +299,7 @@
       "audience": "maintainer-architecture"
     },
     {
-      "path": "docs/user-hold-lifecycle.md",
+      "path": "docs/person-hold-lifecycle.md",
       "audience": "maintainer-architecture"
     },
     {

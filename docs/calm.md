@@ -19,7 +19,7 @@ Calm hides such a block only in the first case below:
 | Settled block | Result |
 | --- | --- |
 | Raw text contains no newline, and trimmed length is below `CALM_PRESERVE_MIN_CHARS` (240) | Hidden. |
-| Raw text contains a newline, or trimmed length is at least 240 | Preserved as substantive user-facing content. |
+| Raw text contains a newline, or trimmed length is at least 240 | Preserved as substantive person-facing content. |
 
 Streaming text and the genuine reply that ends a response remain visible.
 

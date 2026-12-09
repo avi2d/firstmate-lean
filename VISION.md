@@ -12,11 +12,11 @@ It owns exactly one thing: the layer between the user's intent and the agents th
 Without a supervisor, parallel agent sessions force constant context-switching: the user juggles a long list of sessions, relearns what each one was about and what the right next step should be, and watches coding's focus, flow, and peace replaced by non-stop tab-juggling.
 Most harnesses and orchestrator apps make it easier to see those sessions and jump between them, but the context switch remains the user's burden.
 The user talks to the supervisor and to nobody else; every worker reports through the supervisor and never addresses the user directly.
-User-facing language is outcomes, consequences, and decisions; the machinery that produced them stays below deck.
+Person-facing language is outcomes, consequences, and decisions; the machinery that produced them stays below deck.
 An escalation exists for a decision only a human can make; progress, retries, and internal mechanics are never news.
 The interface must stay honest under load: batching and silence are presentation choices, and never hide a failure, a decision, or a risk.
 Peace of mind is the purpose of this interface, not a garnish on top of it.
-Presentation and convenience features that serve that experience are welcome when they compose with the workflows the user already has: opt-in, and never in the way of the user's own command.
+Presentation and convenience features that serve that experience are welcome when they compose with the workflows the person already has: opt-in, and never in the way of the person's own command.
 
 ## Authority is explicit and never inferred
 
@@ -64,14 +64,14 @@ Harness adapters earn trust through verification, and the workers keeps sailing 
 Contracts bind to semantics a vendor actually exposes.
 Where a vendor exposes none, the workers may read the rendered surface, but only as a named, quarantined, version-pinned adapter that carries its own verification and is expected to break on that vendor's next release.
 Such a reading is a standing debt, recorded as one, and never hardens into a shared contract.
-Quota, model, and effort choices stay inspectable and user-owned; the supervisor never downgrades the intelligence doing the work without the user's standing, explicit permission.
+Quota, model, and effort choices stay inspectable and person-owned; the supervisor never downgrades the intelligence doing the work without the person's standing, explicit permission.
 
 ## Scope
 
 firstmate is the command layer, not the workshop: validation belongs to no-mistakes, CI belongs to the forge, and merge policy belongs to the configured authority.
 It is not a general agent framework, not a hosted service, and not a prepackaged product; it is a template one person clones, owns, deeply customizes, and operates under their own identity.
 Setup stays that simple by design: clone the repo, run your agent in it, and that is it.
-The shared surface is generic and user-agnostic; everything personal - preferences, projects, records, credentials - stays private to the instance that owns it.
+The shared surface is generic and person-agnostic; everything personal - preferences, projects, records, credentials - stays private to the instance that owns it.
 This repository PR workers through its own discipline: firstmate work is validated like any other project's, and field incidents become regression coverage.
 
 A change aligns when it deepens the user's peace of mind, confidence, and ease of looking away, gives more shipped outcomes per unit of attention and tokens, makes delegation safer or more legible, strengthens a refusal path, keeps the system introspectable, hot-modifiable, and self-evolving, or lets the workers survive another failure mode.

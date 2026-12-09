@@ -5,7 +5,7 @@ Status: accepted.
 
 ## Context
 
-The user wants an evening board at 21:00 Moscow time with where time and API price went, quality signals, and advice that the next evening checks.
+The person wants an evening board at 21:00 Moscow time with where time and API price went, quality signals, and advice that the next evening checks.
 The workers already runs one daily job, the session reset, as a registered watcher check.
 
 ## Decision

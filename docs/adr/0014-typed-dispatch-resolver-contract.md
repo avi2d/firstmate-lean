@@ -10,7 +10,7 @@ With no provider set, retain the original typesafe.ai/jev-latest key gate exactl
 OpenRouter requires both its provider selection and a model.
 The selected key lives in a non-exported shell variable and reaches curl through fd 3, never argv, logs, or child environments.
 
-What it does when on with at least one rule: one POST with the project name and the brief's `## User's intent` and `## Firstmate spec` sections, tagged when it is a research worker brief (the whole brief when it has neither section), as state and ONE Choice question whose options are every rule's `when` from config/worker-dispatch.json plus one fixed generic none option.
+What it does when on with at least one rule: one POST with the project name and the brief's `## Person's intent` and `## Firstmate spec` sections, tagged when it is a research worker brief (the whole brief when it has neither section), as state and ONE Choice question whose options are every rule's `when` from config/worker-dispatch.json plus one fixed generic none option.
 The provider returns the matched rule, a probability per option, and a confidence.
 After classification, jq applies the confidence floor, rule approval, rule floor, and candidate gates.
 The current quota and selection policy lives under [Typed dispatch resolution](../configuration.md#typed-dispatch-resolution-env-fm_dispatch_provider-fm_dispatch_model).
@@ -22,4 +22,4 @@ Never-send check: when the optional $FM_HOME/config/dispatch-never-send list exi
 Each non-blank, non-# line is a literal matched case-insensitively, with surrounding whitespace trimmed and every run of whitespace, on both sides, treated as one space.
 A match, or a list that is not a readable regular file, prints one "dispatch-resolve: off (...; nothing sent)" line on stderr naming at most the list line number, never its value, prints nothing on stdout, and exits 0 with no network or quota call, exactly like the absent-key off path.
 
-Authority: this tool never replaces firstmate's judgment, quota-array-dispatch, the user-approval gate, or fm-spawn.sh validation; it publishes one inspectable answer plus every candidate's evidence, in code.
+Authority: this tool never replaces firstmate's judgment, quota-array-dispatch, the person-approval gate, or fm-spawn.sh validation; it publishes one inspectable answer plus every candidate's evidence, in code.

@@ -47,7 +47,7 @@ CONTRACT.
     generation-activation cleanup), which also recovers a lease held by the live
     session but an abandoned branch conversation.
 
-THREAT MODEL (deliberate, user-decided): these guards are
+THREAT MODEL (deliberate, person-decided): these guards are
 CONFUSED-AGENT-GRADE, the same grade bin/fm-gate-refuse-lib.sh documents
 for the gate refusal. They stop non-deliberate misuse - the injected actor
 identity, the loud refusals, and the session-bound staleness make every

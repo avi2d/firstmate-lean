@@ -41,7 +41,7 @@ An acknowledged record drops its retry marker.
 
 The parent watcher uses the existing remote worker ladder with a separate count for remote CI completions, so an unread ordinary steer cannot block them.
 It checks the latest CI result first, so an older exhausted result cannot block a newer run.
-An `until-rung` record remains eligible until the worker acknowledges it or the runner records a successful doorbell.
+An `until-rung` record remains eligible until the worker acknowledges it or the machine records a successful doorbell.
 A remote retry names the record so a stale workers read cannot re-ring an acknowledged or already rung record.
 A doorbell with confirmed pending text has not finished and remains eligible.
 Keep the durable message in the inbox regardless of the doorbell result.

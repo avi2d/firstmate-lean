@@ -1,6 +1,6 @@
 ---
 name: updatefirstmate
-description: Update Firstmate when the user invokes /updatefirstmate or asks to update this checkout or a registered runner.
+description: Update Firstmate when the user invokes /updatefirstmate or asks to update this checkout or a registered machine.
 user-invocable: true
 metadata:
   internal: true
@@ -8,7 +8,7 @@ metadata:
 
 # Update Firstmate
 
-For a named runner, follow [Update a runner](../../../docs/remote-workers.md#update-a-runner).
+For a named machine, follow [Update a machine](../../../docs/remote-workers.md#update-a-machine).
 Otherwise run `bin/fm-update.sh` from this instance.
 It fast-forwards the code from `origin` or from the branch named in `config/self-update-source`.
 It does not update project clones or task worktrees.
