@@ -30,7 +30,8 @@ fi
 for runtime in node bun; do
   if command -v "$runtime" >/dev/null 2>&1; then
     status=0
-    FM_MERGE_POLICY_OWNERS="$owners" "$runtime" "$SCRIPT_DIR/fm-merge-command-policy.mjs" "${context[@]}" "$2" || status=$?
+    FM_MERGE_POLICY_OWNERS="$owners" FM_MERGE_POLICY_DRAFT_BASE="${FM_MERGE_POLICY_DRAFT_BASE:-}" \
+      "$runtime" "$SCRIPT_DIR/fm-merge-command-policy.mjs" "${context[@]}" "$2" || status=$?
     case "$status" in 0|2) exit "$status" ;; esac
     break
   fi

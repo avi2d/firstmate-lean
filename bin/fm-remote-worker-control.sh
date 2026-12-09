@@ -511,7 +511,14 @@ remote_launch_finish() {
 launch() (
   local id=$1 project=$2 kind=$3 mode=$4 yolo=$5 prefix=$6 base=$7 harness=$8 model=$9
   shift 9
-  local effort=$1 backend=$2 account=${3:-} temp session out rc first_error contract token forge=none shape='' pr=auto data_existed=0
+  local effort=$1 backend=$2 account='' draft_head='' extra temp session out rc first_error contract token forge=none shape='' pr=auto data_existed=0
+  shift 2
+  for extra in "$@"; do
+    case "$extra" in
+      draft-head=*) draft_head=${extra#draft-head=} ;;
+      *) account=$extra ;;
+    esac
+  done
   local worker_name task_data meta journal path project_clone spawn_attempted=0 dispatch_file='' marker=''
   local -a brief_args spawn_args contract_fields
   validate_home
@@ -561,6 +568,10 @@ launch() (
   fi
   if fm_brief_has_herdr_lab "$temp/input"; then brief_args+=(--herdr-lab); fi
   if [ "$base" != - ]; then brief_args+=(--base-branch "$base"); spawn_args+=(--base-branch "$base"); fi
+  if [ -n "$draft_head" ]; then
+    [ "$draft_head" = "$base" ] || die "draft head does not match the task base branch"
+    spawn_args+=(--base-draft-pr-head)
+  fi
   spawn_args+=(--harness "$harness" --backend "$backend" --dispatch-override 'selected by the parent home')
   [ "$model" = - ] || spawn_args+=(--model "$model")
   [ "$effort" = - ] || spawn_args+=(--effort "$effort")

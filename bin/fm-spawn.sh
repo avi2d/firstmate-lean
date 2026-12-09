@@ -224,6 +224,7 @@ YOLO_SET=0
 BRANCH_PREFIX_SET=0
 BASE_BRANCH=
 BASE_BRANCH_SET=0
+BASE_DRAFT_PR_HEAD=0
 UPSTREAM_CONSENT=
 UPSTREAM_CONSENT_SET=0
 CLAUDE_ACCOUNT=
@@ -364,6 +365,7 @@ for a in "$@"; do
     BASE_BRANCH=${a#--base-branch=}
     BASE_BRANCH_SET=1
     ;;
+  --base-draft-pr-head) BASE_DRAFT_PR_HEAD=1 ;;
   --upstream-consent) want_value="upstream-consent" ;;
   --upstream-consent=*)
     UPSTREAM_CONSENT=${a#--upstream-consent=}
@@ -459,6 +461,10 @@ heavy | light) ;;
   ;;
 esac
 
+[ "$BASE_DRAFT_PR_HEAD" -eq 0 ] || [ "$RELAUNCH" -eq 1 ] || [ "$BASE_BRANCH_SET" -eq 1 ] || {
+  echo "error: --base-draft-pr-head requires --base-branch" >&2
+  exit 1
+}
 # --relaunch reuses an existing task's endpoint, worktree, project, and kind,
 # so every axis this block resolves for a fresh spawn instead comes from that
 # task's own durable record below. Contradicting it on the command line is a
@@ -486,6 +492,10 @@ if [ "$RELAUNCH" -eq 1 ]; then
   }
   [ "$BASE_BRANCH_SET" -eq 0 ] || {
     echo "error: --relaunch reuses the task's recorded base branch; --base-branch cannot override it" >&2
+    exit 1
+  }
+  [ "$BASE_DRAFT_PR_HEAD" -eq 0 ] || {
+    echo "error: --relaunch reuses the task's recorded draft head attestation; --base-draft-pr-head cannot override it" >&2
     exit 1
   }
   [ "$UPSTREAM_CONSENT_SET" -eq 0 ] || {
@@ -747,6 +757,7 @@ spawn_remote_worker() {
     [ -z "$BASE_BRANCH" ] || printf 'base_branch=%s\n' "$BASE_BRANCH"
     [ -z "$DISPATCH_OVERRIDE" ] || printf 'dispatch_override=%s\n' "$DISPATCH_OVERRIDE"
     [ -z "$CLAUDE_ACCOUNT" ] || printf 'claude_account=%s\n' "$CLAUDE_ACCOUNT"
+    [ "$BASE_DRAFT_PR_HEAD" -eq 0 ] || printf 'base_draft_pr_head=%s\n' "$BASE_BRANCH"
     printf 'remote_host=%s\nremote_route=%s\nremote_root=%s\nremote_backend=%s\nremote_target=pending\nremote_pending_reason=awaiting-launch-result\n' "$host" "$route" "$root" "$backend"
   } > "$tmp"
   launch_report=$(mktemp -d "$DATA/$ID/remote-launch.XXXXXX") || return 1
@@ -764,6 +775,7 @@ spawn_remote_worker() {
   rc=0
   launch_args=("$ID" "$project" "$KIND" "$mode_arg" "$yolo_arg" "$BRANCH_PREFIX" "$base_arg" "$harness" "$model_arg" "$effort_arg" "$backend")
   [ -z "$CLAUDE_ACCOUNT" ] || launch_args+=("$CLAUDE_ACCOUNT")
+  [ "$BASE_DRAFT_PR_HEAD" -eq 0 ] || launch_args+=("draft-head=$BASE_BRANCH")
   out=$("$SCRIPT_DIR/fm-on.sh" --stdin "$route" fm-remote-worker-control.sh launch "${launch_args[@]}" < <(fm_remote_sync_rewrite "$DATA/$ID" "$home/data/$ID" < "$brief") 2>"$launch_report/stderr") || rc=$?
   if [ "$rc" -ne 0 ]; then
     printf '%s\n' "$rc" > "$launch_report/exit-code" || echo "warning: could not save the remote launch exit code" >&2
@@ -821,6 +833,7 @@ spawn_remote_worker() {
     [ -z "$BASE_BRANCH" ] || printf 'base_branch=%s\n' "$BASE_BRANCH"
     [ -z "$DISPATCH_OVERRIDE" ] || printf 'dispatch_override=%s\n' "$DISPATCH_OVERRIDE"
     [ -z "$CLAUDE_ACCOUNT" ] || printf 'claude_account=%s\n' "$CLAUDE_ACCOUNT"
+    [ "$BASE_DRAFT_PR_HEAD" -eq 0 ] || printf 'base_draft_pr_head=%s\n' "$BASE_BRANCH"
     printf 'remote_host=%s\nremote_route=%s\nremote_root=%s\nremote_backend=%s\nremote_target=%s\nremote_herdr_session=%s\n' "$host" "$route" "$root" "$backend" "$target" "$session"
   } > "$tmp"
   if ! fm_backend_validate_task_endpoint "$tmp" "$ID"; then
@@ -1256,6 +1269,7 @@ if [ "${#POS[@]}" -gt 0 ] && [ "${POS[0]}" != "$idpart" ] && case "$idpart" in *
   [ "$YOLO_SET" -eq 0 ] || shared_args+=(--yolo "$YOLO")
   [ "$BRANCH_PREFIX_SET" -eq 0 ] || shared_args+=(--branch-prefix "$BRANCH_PREFIX")
   [ "$BASE_BRANCH_SET" -eq 0 ] || shared_args+=(--base-branch "$BASE_BRANCH")
+  [ "$BASE_DRAFT_PR_HEAD" -eq 0 ] || shared_args+=(--base-draft-pr-head)
   [ "$HERDR_RESUME_LOCK_WAIT" -eq 0 ] || shared_args+=(--herdr-resume-lock-wait)
   for pair in "${POS[@]}"; do
     case "$pair" in
@@ -3304,9 +3318,11 @@ esac
     # shellcheck source=bin/fm-merge-denied-owners-lib.sh
     . "$SCRIPT_DIR/fm-merge-denied-owners-lib.sh"
     merge_policy_owners=$(fm_merge_denied_owners "$CONFIG") || exit 1
+    merge_policy_draft_base=
+    [ "$BASE_DRAFT_PR_HEAD" -eq 0 ] || merge_policy_draft_base=$BASE_BRANCH
     merge_guard_import=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$FM_ROOT/.pi/extensions/lib/fm-merge-guard.ts")
     merge_guard_setup=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print join ", ", map { encode_json(decode_utf8($_)) } @ARGV' -- "$FM_ROOT" "$CONFIG")
-    merge_guard_scope=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json({ kind => "worker", project => decode_utf8($ARGV[0]), base => decode_utf8($ARGV[1]), owners => $ARGV[2] })' -- "$WT" "$BASE_BRANCH" "$merge_policy_owners")
+    merge_guard_scope=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json({ kind => "worker", project => decode_utf8($ARGV[0]), base => decode_utf8($ARGV[1]), owners => $ARGV[2], draftBase => decode_utf8($ARGV[3]) })' -- "$WT" "$BASE_BRANCH" "$merge_policy_owners" "$merge_policy_draft_base")
     remote_only_import=
     remote_only_install=
     if [ -n "$REMOTE_ONLY_SCOPE" ] && [ "$RAW_LAUNCH" = 0 ]; then
@@ -3605,6 +3621,7 @@ preserve_relaunch_meta() {
   [ -z "${BRANCH:-}" ] || echo "branch=$BRANCH"
   echo "tasktmp=$TASK_TMP"
   [ -z "$BASE_BRANCH" ] || echo "base_branch=$BASE_BRANCH"
+  [ "$BASE_DRAFT_PR_HEAD" -eq 0 ] || echo "base_draft_pr_head=$BASE_BRANCH"
   [ -z "$UPSTREAM_CONSENT" ] || echo "upstream_consent=$UPSTREAM_CONSENT"
   # Read by bin/fm-dod-lib.sh's ready-report gate; absent on every other forge.
   [ "$EXTERNAL_REVIEW" = 0 ] || echo "forge=external"

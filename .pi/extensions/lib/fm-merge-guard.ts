@@ -5,7 +5,7 @@ import { firstmateShellInvocation } from "./fm-operational-input.ts";
 
 type Scope =
   | { kind: "home"; state: string }
-  | { kind: "worker"; project: string; base: string; owners: string };
+  | { kind: "worker"; project: string; base: string; owners: string; draftBase: string };
 
 function policyExists(file: string): boolean {
   try {
@@ -27,7 +27,9 @@ export function installMergeGuard(pi: ExtensionAPI, root: string, config: string
       ? ["--worker-command", command, config, ctx.cwd, scope.project, scope.base]
       : ["--command", command, config, scope.state, ctx.cwd];
     const invocation = firstmateShellInvocation(`${root}/bin/fm-merge-pretool-check.sh`, args);
-    const env = scope.kind === "worker" ? { ...process.env, FM_MERGE_POLICY_OWNERS: scope.owners } : process.env;
+    const env = scope.kind === "worker"
+      ? { ...process.env, FM_MERGE_POLICY_OWNERS: scope.owners, FM_MERGE_POLICY_DRAFT_BASE: scope.draftBase ?? "" }
+      : process.env;
     return new Promise((resolve) => {
       execFile(invocation.command, invocation.args, { env, timeout: 8000, encoding: "utf8" }, (error, _stdout, stderr) => {
         if (!error) return resolve(undefined);

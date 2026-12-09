@@ -8,6 +8,7 @@ import {
 
 const [config, state, cwd, workerProject, workerBase, command] = process.argv.slice(2);
 const owners = new Set((process.env.FM_MERGE_POLICY_OWNERS || "").split("\n").filter(Boolean));
+const workerDraftBase = (process.env.FM_MERGE_POLICY_DRAFT_BASE || "").split("\n").filter(Boolean);
 
 function git(cwd, args) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", timeout: 2000 });
@@ -42,6 +43,16 @@ function apiOwner(value) {
   return /^(?:(?:https?:\/\/[^/]+)?\/(?:[^/]+\/)*)?repos\/([a-z\d-]+|\{owner\})\/[^/]+\/pulls\/\d+\/merge\/?$/i.exec(route)?.[1];
 }
 
+function apiReadyOwner(value) {
+  let route;
+  try {
+    route = decodeURIComponent(value.split(/[?#]/, 1)[0]);
+  } catch {
+    return undefined;
+  }
+  return /^(?:(?:https?:\/\/[^/]+)?\/(?:[^/]+\/)*)?repos\/([a-z\d-]+|\{owner\})\/[^/]+\/pulls\/\d+\/ready_for_review\/?$/i.exec(route)?.[1];
+}
+
 function ghDefaultOwner(cwd) {
   const readGit = (args) => git(cwd, args);
   const remotes = readGit(["remote"]).split("\n").filter(Boolean);
@@ -65,6 +76,7 @@ function ownerDenied(owner, action) {
 function githubCommand(cwd, args, env) {
   let repo;
   let isMerge = false;
+  let isReady = false;
   let isApi = false;
   const operands = [];
   for (let i = 0; i < args.length; i += 1) {
@@ -74,11 +86,12 @@ function githubCommand(cwd, args, env) {
     else if (arg.startsWith("-R") && arg.length > 2) repo = arg.slice(2).replace(/^=/, "");
     else if (arg === "api" && operands.length === 0) isApi = true;
     else if (!isApi && arg === "merge" && operands[0] === "pr") isMerge = true;
+    else if (!isApi && arg === "ready" && operands[0] === "pr") isReady = true;
     else if (["--hostname", "--method", "-X", "--header", "-H", "--field", "-F", "--raw-field", "-f", "--input",
       "--body", "-b", "--body-file", "--subject", "-t", "--match-head-commit"].includes(arg)) i += 1;
     else operands.push(arg);
   }
-  if (!isMerge && !isApi) return false;
+  if (!isMerge && !isReady && !isApi) return false;
   const explicitRepo = repo || env.GH_REPO;
   const configuredOwner = () => explicitRepo
     ? repository(explicitRepo)?.owner || githubOwner(explicitRepo)
@@ -88,16 +101,22 @@ function githubCommand(cwd, args, env) {
       const owner = apiOwner(operand);
       const reason = ownerDenied(owner === "{owner}" ? configuredOwner() : owner, "request to the pull request merge endpoint");
       if (reason) return reason;
+      const readyOwner = apiReadyOwner(operand);
+      const readyReason = ownerDenied(readyOwner === "{owner}" ? configuredOwner() : readyOwner, "request to mark the pull request ready for review");
+      if (readyReason) return readyReason;
     }
     return false;
   }
+  // A ready mark undrafts the pull request, so it is refused like a merge.
+  // The --undo form also flips draft state, and an agent must not flip it either way.
+  const action = isMerge ? "pull request merge" : "marking the pull request ready for review";
   for (const operand of operands) {
     const owner = /^https?:\/\/[^/]+\/([a-z\d-]+)\/[^/]+\/pull\/\d+(?:[/?#]|$)/i.exec(operand)?.[1];
-    const reason = ownerDenied(owner, "pull request merge");
+    const reason = ownerDenied(owner, action);
     if (reason) return reason;
   }
   const hasExplicitPullUrl = operands.some((operand) => /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+(?:[/?#]|$)/i.test(operand));
-  return !repo && hasExplicitPullUrl ? false : ownerDenied(configuredOwner(), "pull request merge");
+  return !repo && hasExplicitPullUrl ? false : ownerDenied(configuredOwner(), action);
 }
 
 function httpCommand(name, args) {
@@ -144,6 +163,36 @@ function* taskBases(identity) {
   }
 }
 
+function* draftPrHeads(identity) {
+  if (workerProject) {
+    if (workerBase && workerDraftBase.includes(workerBase) &&
+      repository(git(workerProject, ["remote", "get-url", "origin"]))?.identity === identity) yield workerBase;
+    return;
+  }
+  let records;
+  try {
+    records = readdirSync(state, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  for (const entry of records) {
+    if (!entry.isFile() || !entry.name.endsWith(".meta")) continue;
+    let record;
+    try {
+      record = readFileSync(path.join(state, entry.name), "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    const base = /^base_branch=(.+)$/m.exec(record)?.[1];
+    const draft = /^base_draft_pr_head=(.+)$/m.exec(record)?.[1];
+    const project = /^project=(.+)$/m.exec(record)?.[1];
+    if (!base || !draft || draft !== base || !project || !path.isAbsolute(project)) continue;
+    if (repository(git(project, ["remote", "get-url", "origin"]))?.identity === identity) yield draft;
+  }
+}
+
 function branchName(ref) {
   if (ref.startsWith("refs/") && !ref.startsWith("refs/heads/")) return "";
   return ref.replace(/^refs\/heads\//, "");
@@ -175,6 +224,7 @@ function pushCommand(start, args) {
   let all = false;
   let tagsOnly = false;
   let deleteRefs = false;
+  let forcePush = false;
   const operands = [];
   for (; i < args.length; i += 1) {
     const arg = args[i];
@@ -183,6 +233,8 @@ function pushCommand(start, args) {
     else if (arg === "--repo") remote = args[++i] || "";
     else if (arg.startsWith("--repo=")) remote = arg.slice("--repo=".length);
     else if (["--all", "--branches", "--mirror"].includes(arg)) all = true;
+    else if (arg === "-f" || arg === "--force" || arg === "--force-with-lease" || arg === "--force-if-includes" ||
+      arg.startsWith("--force-with-lease=") || arg.startsWith("--force-if-includes=")) forcePush = true;
     else if (arg === "--tags") tagsOnly = true;
     else if (arg === "--delete" || arg === "-d") deleteRefs = true;
     else if (["--receive-pack", "--exec", "--push-option", "-o"].includes(arg)) i += 1;
@@ -204,6 +256,7 @@ function pushCommand(start, args) {
     };
     const defaultBranch = remoteHead(remote) || (project?.identity === target.identity ? remoteHead("origin") : "");
     const protectedBranches = new Set(["main", defaultBranch || "master", ...taskBases(target.identity)]);
+    const draftHeads = new Set(draftPrHeads(target.identity));
     const configured = gitConfig(readGit, `remote.${remote}.push`, true).split("\n").filter(Boolean);
     const refspecs = operands.length ? operands : configured;
     const pushDefault = gitConfig(readGit, "push.default") || "simple";
@@ -217,13 +270,19 @@ function pushCommand(start, args) {
       refspecs.push(pushDefault === "upstream" && upstream ? upstream : current);
     }
     for (let ref of refspecs) {
+      const refForced = ref.startsWith("+");
       ref = ref.replace(/^\+/, "");
       const colon = ref.indexOf(":");
       const source = colon < 0 ? ref : ref.slice(0, colon);
       if (colon >= 0 && !source && colon === ref.length - 1) return ownerDenied(target.owner, "push of matching branches");
       const destination = colon < 0 ? (source === "HEAD" && !deleteRefs ? current : source) : ref.slice(colon + 1);
       const branch = branchName(destination);
+      const refDeletes = deleteRefs || (colon >= 0 && !source);
       if (protectedBranches.has(branch) || branch.includes("*")) {
+        // A fast forward push to the recorded head of an open draft pull request
+        // is the way commits reach that pull request, so only it passes here.
+        if (!branch.includes("*") && !forcePush && !refForced && !refDeletes &&
+          branch !== "main" && branch !== (defaultBranch || "master") && draftHeads.has(branch)) continue;
         return ownerDenied(target.owner, `push to protected branch ${branch}`);
       }
     }
