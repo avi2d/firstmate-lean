@@ -130,7 +130,7 @@ fm_project_owner_check() {  # <action> <project> <self-home>
   [ -n "$FM_PROJECT_OWNERS" ] || return 0
   fm_project_owner_foreign "$project" "$self" || return 0
   key=$(fm_project_owner_key "$project")
-  printf "error: %s refused: project %s is owned by the Firstmate home at %s (%s); hand the task to that home with: bin/fm-handoff.sh '%s' '<title>' --body-file <file>\n" \
+  printf "error: %s refused: project %s is owned by the Firstmate instance at %s (%s); hand the task to that home with: bin/fm-handoff.sh '%s' '<title>' --body-file <file>\n" \
     "$action" "$key" "$FM_PROJECT_OWNER_HOME" "$FM_PROJECT_OWNERS_FILE" "$key" >&2
   return 1
 }
@@ -179,7 +179,7 @@ fm_project_owners_filter_ready() {
         print "ready: 0 unblocked queued tasks this home owns"
       }
       if (refused) {
-        print "refused_other_home[" refused "]{id,repo,owner_home}: owned by another Firstmate home - hand each to its owner with bin/fm-handoff.sh, never dispatch it here"
+        print "refused_other_home[" refused "]{id,repo,owner_home}: owned by another Firstmate instance - hand each to its owner with bin/fm-handoff.sh, never dispatch it here"
         for (i = 1; i <= refused; i++) print refuse[i]
       }
       rows = 0; kept = 0; refused = 0; count_line = 0

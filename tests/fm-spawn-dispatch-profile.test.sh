@@ -74,7 +74,7 @@ make_batch_copies() {
 enable_dispatch_profile() {
   local home=$1
   printf '%s\n' '{"rules":[{"when":"current events","use":{"harness":"pi-signed","model":"openai-codex/gpt-5.6-sol","effort":"high"}}],"default":{"harness":"pi","model":"openai-codex/gpt-5.6-sol","effort":"medium"}}' \
-    > "$home/config/crew-dispatch.json"
+    > "$home/config/worker-dispatch.json"
 }
 
 # Writes the task record bin/fm-dispatch-resolve.sh leaves in data/<id>/ (its
@@ -166,7 +166,7 @@ auto_test_dispatch_proof() {
   esac
   [ -n "$harness" ] || return 0
   [ "${#ids[@]}" -gt 0 ] || return 0
-  [ -f "$home/config/crew-dispatch.json" ] || return 0
+  [ -f "$home/config/worker-dispatch.json" ] || return 0
   [ -n "${FM_TEST_NO_DISPATCH_RECORD:-}" ] || for id in "${ids[@]}"; do
     [ -d "$home/data/$id" ] && [ ! -e "$home/data/$id/dispatch-resolution.json" ] || continue
     record_dispatch "$home" "$id" ambiguous
@@ -181,12 +181,12 @@ auto_test_dispatch_proof() {
     | (($r | map(select(.e | index($hm))) | first | .ref)
       // ($r | map(select(.e | map(split(":")[0]) | index($h))) | first | .ref)
       // ($r | first | .ref)
-      // empty)' "$home/config/crew-dispatch.json") || return 0
+      // empty)' "$home/config/worker-dispatch.json") || return 0
   [ -n "$ref" ] || return 0
   if [ "$ref" = "default" ]; then
-    entries=$(jq -r '.default | (if type == "array" then . elif type == "object" then [.] else [] end) | .[] | "\(.harness):\(.model // "")"' "$home/config/crew-dispatch.json") || return 0
+    entries=$(jq -r '.default | (if type == "array" then . elif type == "object" then [.] else [] end) | .[] | "\(.harness):\(.model // "")"' "$home/config/worker-dispatch.json") || return 0
   else
-    entries=$(jq -r --argjson n "${ref#rule_}" '((.rules // [])[$n - 1].use // null) | (if type == "array" then . elif type == "object" then [.] else [] end) | .[] | "\(.harness):\(.model // "")"' "$home/config/crew-dispatch.json") || return 0
+    entries=$(jq -r --argjson n "${ref#rule_}" '((.rules // [])[$n - 1].use // null) | (if type == "array" then . elif type == "object" then [.] else [] end) | .[] | "\(.harness):\(.model // "")"' "$home/config/worker-dispatch.json") || return 0
   fi
   [ -n "$entries" ] || return 0
   chosen="chosen: --harness $harness"
@@ -259,7 +259,7 @@ test_quota_gate_refuses_profile_below_floor_with_reset() {
   id=quota-floor-z1
   rec=$(make_spawn_case quota-floor pi "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/crew-dispatch.json"
+  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/worker-dispatch.json"
   make_subquo_fixture
 
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
@@ -281,7 +281,7 @@ spawn_floor_reset_case() {
   fi
   FLOOR_RESET_ID="quota-$name-z11"
   read_case_record "$(make_spawn_case "quota-$name" pi "$FLOOR_RESET_ID")"
-  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/crew-dispatch.json"
+  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/worker-dispatch.json"
   make_subquo_fixture
   FLOOR_RESET_OUT=$(FM_FAKE_QUOTA_REMAINING=$remaining FM_FAKE_QUOTA_WEEKLY_RESET_JSON=$reset_json run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$FLOOR_RESET_ID" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
   FLOOR_RESET_STATUS=$?
@@ -317,7 +317,7 @@ test_quota_gate_uses_strictest_matching_floor() {
   id=quota-strict-floor-z2
   rec=$(make_spawn_case quota-strict-floor pi "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"rules":[{"when":"first","use":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}},{"when":"second","use":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":30}}}]}' > "$HOME_DIR/config/crew-dispatch.json"
+  printf '%s\n' '{"rules":[{"when":"first","use":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}},{"when":"second","use":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":30}}}]}' > "$HOME_DIR/config/worker-dispatch.json"
   make_subquo_fixture
   out=$(FM_FAKE_QUOTA_REMAINING=25 run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
   status=$?
@@ -331,7 +331,7 @@ test_quota_gate_refuses_exhausted_now() {
   id=quota-exhausted-z3
   rec=$(make_spawn_case quota-exhausted pi "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol"}}' > "$HOME_DIR/config/crew-dispatch.json"
+  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol"}}' > "$HOME_DIR/config/worker-dispatch.json"
   make_subquo_fixture
   out=$(FM_FAKE_QUOTA_REMAINING=0 run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
   status=$?
@@ -345,7 +345,7 @@ test_quota_gate_refuses_exhausted_now() {
 test_subquo_gate_rejects_exhaustion_with_the_latest_blocking_reset() {
   local id=quota-subquo-reset-z12 out status reset
   read_case_record "$(make_spawn_case quota-subquo-reset pi "$id")"
-  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol"}}' > "$HOME_DIR/config/crew-dispatch.json"
+  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol"}}' > "$HOME_DIR/config/worker-dispatch.json"
   jq -n '
     def iso: todateiso8601 | sub("Z$"; ".000Z");
     (now | floor) as $now |
@@ -377,7 +377,7 @@ test_quota_gate_records_override_and_unmatched_skip() {
   id=quota-override-z4
   rec=$(make_spawn_case quota-override pi "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/crew-dispatch.json"
+  printf '%s\n' '{"default":{"harness":"pi","provider":"codex","model":"openai-codex/gpt-5.6-sol","floor":{"scope":"all_models","min_percent":20}}}' > "$HOME_DIR/config/worker-dispatch.json"
   make_subquo_fixture
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol --quota-override-reason 'usage feed misses purchased credits')
   status=$?
@@ -387,11 +387,11 @@ test_quota_gate_records_override_and_unmatched_skip() {
   id=quota-unmatched-z5
   rec=$(make_spawn_case quota-unmatched pi "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"default":{"harness":"pi","model":"openai-codex/gpt-5.4"}}' > "$HOME_DIR/config/crew-dispatch.json"
+  printf '%s\n' '{"default":{"harness":"pi","model":"openai-codex/gpt-5.4"}}' > "$HOME_DIR/config/worker-dispatch.json"
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
   status=$?
   expect_code 0 "$status" "unmatched profile should skip the quota gate: $out"
-  assert_contains "$out" 'warning: this launch was not quota-checked: no profile in config/crew-dispatch.json matches harness=pi model=openai-codex/gpt-5.6-sol effort=default; report it to the captain' "unmatched launch should warn that it ran unchecked"
+  assert_contains "$out" 'warning: this launch was not quota-checked: no profile in config/worker-dispatch.json matches harness=pi model=openai-codex/gpt-5.6-sol effort=default; report it to the captain' "unmatched launch should warn that it ran unchecked"
   assert_grep 'quota_gate=skipped:no matching dispatch profile' "$HOME_DIR/state/$id.meta" "skip reason must be recorded in task metadata"
 
   id=quota-config-absent-z7
@@ -400,7 +400,7 @@ test_quota_gate_records_override_and_unmatched_skip() {
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol)
   status=$?
   expect_code 0 "$status" "a missing dispatch config should skip the quota gate: $out"
-  assert_contains "$out" 'quota gate skipped: config/crew-dispatch.json is absent' "missing config should explain the skip"
+  assert_contains "$out" 'quota gate skipped: config/worker-dispatch.json is absent' "missing config should explain the skip"
   assert_grep 'quota_gate=skipped:no dispatch profile file' "$HOME_DIR/state/$id.meta" "missing config skip must be recorded in task metadata"
   pass "quota override is recorded, and unmatched or unconfigured launches explain and record their skips"
 }
@@ -563,10 +563,10 @@ test_active_dispatch_profile_requires_explicit_harness_for_ship() {
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
   status=$?
   expect_code 1 "$status" "ship spawn without explicit harness should fail when dispatch profiles are active"
-  assert_contains "$out" "config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules" \
+  assert_contains "$out" "config/worker-dispatch.json is active - pass an explicit harness resolved from the dispatch rules" \
     "spawn did not explain the dispatch-profile backstop"
   assert_absent "$HOME_DIR/state/$id.meta" "ship refusal should happen before meta is written"
-  pass "active crew-dispatch profile requires an explicit harness for ship spawns"
+  pass "active worker-dispatch profile requires an explicit harness for ship spawns"
 }
 
 test_active_dispatch_profile_requires_explicit_harness_for_scout() {
@@ -579,10 +579,10 @@ test_active_dispatch_profile_requires_explicit_harness_for_scout() {
   out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)
   status=$?
   expect_code 1 "$status" "scout spawn without explicit harness should fail when dispatch profiles are active"
-  assert_contains "$out" "config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules" \
+  assert_contains "$out" "config/worker-dispatch.json is active - pass an explicit harness resolved from the dispatch rules" \
     "scout refusal did not explain the dispatch-profile backstop"
   assert_absent "$HOME_DIR/state/$id.meta" "scout refusal should happen before meta is written"
-  pass "active crew-dispatch profile requires an explicit harness for scout spawns"
+  pass "active worker-dispatch profile requires an explicit harness for scout spawns"
 }
 
 test_active_dispatch_profile_allows_explicit_harness() {
@@ -591,8 +591,8 @@ test_active_dispatch_profile_allows_explicit_harness() {
   rec=$(make_spawn_case profile-explicit pi "$id")
   read_case_record "$rec"
   enable_dispatch_profile "$HOME_DIR"
-  jq '.preferred_provider = "codex"' "$HOME_DIR/config/crew-dispatch.json" > "$HOME_DIR/config/preferred.json"
-  mv "$HOME_DIR/config/preferred.json" "$HOME_DIR/config/crew-dispatch.json"
+  jq '.preferred_provider = "codex"' "$HOME_DIR/config/worker-dispatch.json" > "$HOME_DIR/config/preferred.json"
+  mv "$HOME_DIR/config/preferred.json" "$HOME_DIR/config/worker-dispatch.json"
   record_dispatch "$HOME_DIR" "$id" ambiguous
 
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
@@ -799,7 +799,7 @@ test_active_dispatch_profile_allows_positional_harness() {
   expect_code 0 "$status" "positional harness should satisfy active dispatch-profile requirement"
   assert_contains "$out" "spawned $id harness=pi" "spawn did not report positional pi harness"
   assert_meta_profile "$HOME_DIR/state/$id.meta" pi openai-codex/gpt-5.6-sol high
-  pass "active crew-dispatch profile allows the legacy positional harness form"
+  pass "active worker-dispatch profile allows the legacy positional harness form"
 }
 
 # Replacing inherited config rather than appending the hooks entry loses the
@@ -913,7 +913,7 @@ test_active_dispatch_profile_allows_raw_launch_command() {
   # so it carries the compact-adviser floor and the AI-trailer strip; nothing
   # else may rewrite the captain's own command.
   [ "$launch" = "export COMPACT_ADVISER_DISABLE=1; $(task_inbox_export "$HOME_DIR" "$id")$(fm_test_launch_git_prefix "$launch")custom-agent --flag" ] || fail "raw launch command changed"$'\n'"actual: $launch"
-  pass "active crew-dispatch profile allows the raw launch-command escape hatch"
+  pass "active worker-dispatch profile allows the raw launch-command escape hatch"
 }
 
 test_chained_raw_launch_strips_ai_trailer_in_every_step() {
@@ -1185,11 +1185,11 @@ test_pi_approve_probe_omits_unsupported_flag() {
   pass "Pi approve probing omits --approve when help does not advertise it"
 }
 
-# config/crew-exclude-tools: per-home worker tool exclusions (fm-spawn header).
+# config/worker-exclude-tools: per-home worker tool exclusions (fm-spawn header).
 write_exclude_file() {  # <home> <line>...
   local home=$1
   shift
-  printf '%s\n' "$@" > "$home/config/crew-exclude-tools"
+  printf '%s\n' "$@" > "$home/config/worker-exclude-tools"
 }
 
 test_pi_exclude_tools_reach_ship_and_scout_launches() {
@@ -1278,7 +1278,7 @@ test_pi_exclude_tools_worker_registry_reports() {
         fi
         expect_code 0 "$?" "$harness $kindflag registry-report spawn should succeed: $out"
         out=$(EXT_PATH="$HOME_DIR/state/$id.pi-ext.ts" STATUS_FILE="$HOME_DIR/state/$id.status" \
-          EXCLUDE_FILE="$HOME_DIR/config/crew-exclude-tools" TURNEND="$HOME_DIR/state/$id.turn-ended" \
+          EXCLUDE_FILE="$HOME_DIR/config/worker-exclude-tools" TURNEND="$HOME_DIR/state/$id.turn-ended" \
           TASK_ID="$id" BUSY_EVENT="$ROOT/bin/fm-busy-event.sh" \
           SCENARIO="$scenario" node --input-type=module 2>&1 <<'JS'
 import assert from "node:assert/strict";
@@ -1369,7 +1369,7 @@ JS
           report=$(bash -c '. "$1/bin/fm-classify-lib.sh"; scan_unread_surface_lines "$2"' \
             _ "$ROOT" "$HOME_DIR/state")
           expect_code 0 "$?" "the supervisor's unread-status consumer should succeed"
-          assert_contains "$report" "$HOME_DIR/config/crew-exclude-tools" "the supervisor must see the exclusion warning even after done"
+          assert_contains "$report" "$HOME_DIR/config/worker-exclude-tools" "the supervisor must see the exclusion warning even after done"
           assert_contains "$report" "unverified" "the supervisor must see that exclusions remain unverified"
         fi
       done
@@ -1418,7 +1418,7 @@ test_raw_launch_cannot_bypass_excluded_tools() {
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" "pi Verify this adapter")
   status=$?
   expect_code 1 "$status" "a raw launch with a non-empty exclusion list must refuse"
-  assert_contains "$out" "config/crew-exclude-tools" "the raw-launch refusal must name the config file"
+  assert_contains "$out" "config/worker-exclude-tools" "the raw-launch refusal must name the config file"
   [ ! -s "$LAUNCH_LOG" ] || fail "a raw launch ignored the exclusion list"
   pass "an explicit launch command cannot bypass the configured exclusion list"
 }
@@ -1449,7 +1449,7 @@ test_pi_exclude_tools_malformed_entry_refuses_before_endpoint() {
     out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
     status=$?
     expect_code 1 "$status" "malformed entry '$bad' must refuse the spawn"
-    assert_contains "$out" "config/crew-exclude-tools has a malformed entry '$bad'" \
+    assert_contains "$out" "config/worker-exclude-tools has a malformed entry '$bad'" \
       "the refusal must name the malformed entry '$bad'"
     [ ! -s "$LAUNCH_LOG" ] || fail "a malformed exclusion entry '$bad' still launched a worker"
     [ ! -e "$HOME_DIR/state/$id.meta" ] || fail "a malformed exclusion entry '$bad' still wrote a task record"
@@ -1474,7 +1474,7 @@ function [ {
   builtin test "${@:1:$#-1}" || status=$?
   if builtin [ "$#" -eq 4 ] && builtin [ "$1" = '!' ] &&
     builtin [ "$2" = -r ] &&
-    builtin [ "$3" = "${FM_CONFIG_OVERRIDE:-}/crew-exclude-tools" ]; then
+    builtin [ "$3" = "${FM_CONFIG_OVERRIDE:-}/worker-exclude-tools" ]; then
     rm -f -- "$3"
   fi
   return "$status"
@@ -1486,9 +1486,9 @@ SH
         out=$(BASH_ENV="$bash_env" run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
       fi
       status=$?
-      [ ! -e "$HOME_DIR/config/crew-exclude-tools" ] || fail "the read-failure injection did not remove the list"
+      [ ! -e "$HOME_DIR/config/worker-exclude-tools" ] || fail "the read-failure injection did not remove the list"
       expect_code 1 "$status" "$harness $kind must refuse when the checked exclusion file cannot be opened"
-      assert_contains "$out" "error: cannot read config/crew-exclude-tools" "the refusal must explain the read failure"
+      assert_contains "$out" "error: cannot read config/worker-exclude-tools" "the refusal must explain the read failure"
       [ ! -s "$LAUNCH_LOG" ] || fail "$harness $kind launched despite the unreadable exclusion list"
       [ ! -e "$HOME_DIR/state/$id.meta" ] || fail "$harness $kind read failure still wrote a task record"
     done
@@ -1596,7 +1596,7 @@ VALUE
     rec=$(make_spawn_case "$id" pi "$id")
     read_case_record "$rec"
     case "$setting" in
-      missing-config) rm "$HOME_DIR/config/crew-harness" ;;
+      missing-config) rm "$HOME_DIR/config/worker-harness" ;;
       enabled) printf '# Synthetic credential name\nFM_TEST_ALLOWED\nFM_TEST_EMPTY\nFM_TEST_UNSET\n' > "$HOME_DIR/config/launch-env-allowlist" ;;
       empty) : > "$HOME_DIR/config/launch-env-allowlist" ;;
     esac
@@ -1715,7 +1715,7 @@ test_worker_launch_delivers_role_scope() {
       brief="$HOME_DIR/data/$id/brief.md"
       content=$(cat "$brief")
       content=${content//'{TASK}'/brief for $id}
-      content=${content//'{FIRSTMATE_SPEC}'/Exercise the spawn behavior under test.}
+      content=${content//'{ORCHESTRATOR_SPEC}'/Exercise the spawn behavior under test.}
       printf '%s\n' "$content" > "$brief"
     fi
     cp "$HOME_DIR/data/$id/brief.md" "$CASE_DIR/brief-before"
@@ -1748,7 +1748,7 @@ SH
     task_line=$(grep -n '^# Task$' "$prompt" | head -1 | cut -d: -f1)
     [ "$role_line" -lt "$task_line" ] || fail "$brief_kind $kind put the worker identity after the task"
     assert_grep 'follow this brief instead of that supervisor contract' "$prompt" "$kind command did not deliver the role correction"
-    assert_grep 'You are a crewmate: an autonomous worker agent managed by firstmate' "$prompt" "$kind command did not establish the worker identity directly"
+    assert_grep 'You are a worker: an autonomous worker agent managed by the orchestrator' "$prompt" "$kind command did not establish the worker identity directly"
     inbox="$HOME_DIR/state/$id.inbox"
     assert_grep "$inbox" "$prompt" "$kind command did not name the worker's own steering inbox"
     assert_grep "do not reject it as another home's state" "$prompt" "$kind command did not distinguish its inbox from another home's namespace"

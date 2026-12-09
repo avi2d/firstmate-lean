@@ -27,7 +27,7 @@ NO_JQ_BIN="$TMP_ROOT/no-jq-bin"
 LOG="$TMP_ROOT/log"
 BRIEF="$TMP_ROOT/brief.md"
 BASE_RULES="$TMP_ROOT/rules.json"
-RULES="$HOME_DIR/config/crew-dispatch.json"
+RULES="$HOME_DIR/config/worker-dispatch.json"
 QUOTA="$TMP_ROOT/quota.json"
 BASE_PATH=$PATH
 mkdir -p "$HOME_DIR/config" "$LOG" "$NO_CURL_BIN" "$NO_SECURITY_BIN" "$NO_JQ_BIN" "$TMP_ROOT/userhome"
@@ -351,7 +351,7 @@ test_preferred_provider() (
       decision='codex: not in matched profiles; preserve the selected rule' ;;
     config-override)
       override_dir="$TMP_ROOT/preferred-override"; mkdir -p "$override_dir"
-      jq '.preferred_provider = "claude"' "$TMP_ROOT/preferred-rules.json" > "$override_dir/crew-dispatch.json"
+      jq '.preferred_provider = "claude"' "$TMP_ROOT/preferred-rules.json" > "$override_dir/worker-dispatch.json"
       cp "$HOME_DIR/config/bws-typesafe-secret-id" "$override_dir/"
       expected="--harness 'pi' --model 'claude-bridge/opus'"
       decision='claude: prefer eligible family candidates' ;;
@@ -491,7 +491,7 @@ rm -f "$HOME_DIR/.env"
 printf '%s\n' 'test-secret-id' > "$HOME_DIR/config/bws-typesafe-secret-id"
 OVERRIDE_CONFIG="$TMP_ROOT/override-config"
 mkdir -p "$OVERRIDE_CONFIG"
-cp "$BASE_RULES" "$OVERRIDE_CONFIG/crew-dispatch.json"
+cp "$BASE_RULES" "$OVERRIDE_CONFIG/worker-dispatch.json"
 cp "$HOME_DIR/config/bws-typesafe-secret-id" "$OVERRIDE_CONFIG/"
 reset_log
 FM_CONFIG_OVERRIDE="$OVERRIDE_CONFIG" run code out err "$BRIEF" --project pager
@@ -869,7 +869,7 @@ pass "provider isolation: the typesafe key comes only from bws, and a declaratio
 declare_source "$CRED" openrouter openrouter-svc
 OTHER_HOME="$TMP_ROOT/other-home"
 mkdir -p "$OTHER_HOME/config"
-cp "$BASE_RULES" "$OTHER_HOME/config/crew-dispatch.json"
+cp "$BASE_RULES" "$OTHER_HOME/config/worker-dispatch.json"
 PRIMARY_HOME=$HOME_DIR
 HOME_DIR=$OTHER_HOME
 reset_log
@@ -880,7 +880,7 @@ assert_contains "$err" "dispatch-resolve: off (OPENROUTER_API_KEY absent from th
 assert_absent "$LOG/security.argv" "another home's declaration is never read"
 EFFECTIVE_CONFIG="$TMP_ROOT/effective-config"
 mkdir -p "$EFFECTIVE_CONFIG"
-cp "$BASE_RULES" "$EFFECTIVE_CONFIG/crew-dispatch.json"
+cp "$BASE_RULES" "$EFFECTIVE_CONFIG/worker-dispatch.json"
 declare_source "$EFFECTIVE_CONFIG/dispatch-credential-sources.json" openrouter effective-svc
 reset_log
 FM_CONFIG_OVERRIDE=$EFFECTIVE_CONFIG run_openrouter code out err "$BRIEF" --project pager
@@ -1251,10 +1251,10 @@ NEVER_SEND="$HOME_DIR/config/dispatch-never-send"
 PRIVATE_BRIEF="$TMP_ROOT/private-brief.md"
 cat > "$PRIVATE_BRIEF" <<'MD'
 # Task
-## Captain's intent
+## Person's intent
 Fix the pager for the Acme-Ledger account 4417-2290.
 
-## Firstmate spec
+## Orchestrator spec
 - Keep the change small.
 MD
 expect_withheld() {  # <label> <stderr fragment> [<value that must not print>...]
@@ -1397,7 +1397,7 @@ run code out err "$BRIEF"
 assert_contains "$out" 'candidate: pi:google/gemini-3.8-flash-high  provider=google  quota=unavailable  -> eligible, unranked: provider google: no matching subquo account' "Gemini keeps its configured provider without fabricated quota"
 assert_not_contains "$out" "  profile:" "missing Gemini quota cannot authorize a selection"
 
-cp "$ROOT/docs/examples/crew-dispatch.json" "$RULES"
+cp "$ROOT/docs/examples/worker-dispatch.json" "$RULES"
 cat > "$RESPONSE" <<'JSON'
 {"model":"jev-1.13.0","answers":{"rule":{"type":"choice","choice":"default","confidence":0.9,"probabilities":{"rule_1":0.03,"rule_2":0.03,"default":0.94}}},"usage":{"input_tokens":812,"output_tokens":60}}
 JSON
@@ -1546,10 +1546,10 @@ pass "per-rule confidence floors fall to the most probable runner-up that clears
 SCAFFOLD_BRIEF="$TMP_ROOT/scaffold-brief.md"
 cat > "$SCAFFOLD_BRIEF" <<'MD'
 # Task
-## Captain's intent
+## Person's intent
 Add a flag to the pager.
 
-## Firstmate spec
+## Orchestrator spec
 Touch pager.sh only.
 ```sh
 # Not a heading inside a fence
@@ -1561,7 +1561,7 @@ Anything else.
 # Setup
 BOILERPLATE-SETUP never push to the default branch.
 
-## Captain intent authorized for --intent
+## Person intent authorized for --intent
 BOILERPLATE-DUPLICATE
 MD
 reset_log
@@ -1569,24 +1569,24 @@ write_response "$RESPONSE" rule_4 0.9
 run code out err "$SCAFFOLD_BRIEF"
 sent=$(jq -r .state.task.brief "$LOG/body")
 assert_contains "$sent" $'## Captain\'s intent\nAdd a flag to the pager.' "the captain's intent section is sent"
-assert_contains "$sent" $'## Firstmate spec\nTouch pager.sh only.' "the Firstmate spec section is sent"
+assert_contains "$sent" $'## Orchestrator spec\nTouch pager.sh only.' "the Orchestrator spec section is sent"
 assert_contains "$sent" $'# Not a heading inside a fence\n## Setup\n```\n### Out of scope\nAnything else.' "fenced lines and subheadings stay inside the section"
 assert_not_contains "$sent" 'BOILERPLATE' "scaffold boilerplate after the task sections is not sent"
 assert_not_contains "$sent" '# Task' "the enclosing Task heading is not sent"
 assert_not_contains "$sent" 'Brief kind:' "a brief without a scout contract line gets no kind line"
 
 SPEC_ONLY_BRIEF="$TMP_ROOT/spec-only-brief.md"
-printf '%s\n' '# Task' '## Firstmate spec' 'Spec text.' '# Setup' 'SETUP-TEXT' > "$SPEC_ONLY_BRIEF"
+printf '%s\n' '# Task' '## Orchestrator spec' 'Spec text.' '# Setup' 'SETUP-TEXT' > "$SPEC_ONLY_BRIEF"
 reset_log
 run code out err "$SPEC_ONLY_BRIEF"
-assert_equals $'## Firstmate spec\nSpec text.' "$(jq -r .state.task.brief "$LOG/body")" "one recognized section is enough"
+assert_equals $'## Orchestrator spec\nSpec text.' "$(jq -r .state.task.brief "$LOG/body")" "one recognized section is enough"
 
-printf '%s\n' '# Task' '## Firstmate spec   ' 'Spec text.' '## Rules' 'RULES-TEXT' > "$SPEC_ONLY_BRIEF"
+printf '%s\n' '# Task' '## Orchestrator spec   ' 'Spec text.' '## Rules' 'RULES-TEXT' > "$SPEC_ONLY_BRIEF"
 reset_log
 run code out err "$SPEC_ONLY_BRIEF"
 assert_equals "$(cat "$SPEC_ONLY_BRIEF")" "$(jq -r .state.task.brief "$LOG/body")" "a heading with trailing blanks is not a section, matching spawn validation"
 
-printf '%s\n' 'Preamble.' '## Firstmate spec' 'Spec text.' > "$SPEC_ONLY_BRIEF"
+printf '%s\n' 'Preamble.' '## Orchestrator spec' 'Spec text.' > "$SPEC_ONLY_BRIEF"
 reset_log
 run code out err "$SPEC_ONLY_BRIEF"
 assert_equals "$(cat "$SPEC_ONLY_BRIEF")" "$(jq -r .state.task.brief "$LOG/body")" "a section outside the Task heading is not a task section"
@@ -1963,9 +1963,9 @@ cp "$FIVE_RULES" "$RULES"
 SCOUT_BRIEF="$TMP_ROOT/scout-brief.md"
 cat > "$SCOUT_BRIEF" <<'MD'
 # Task
-## Captain's intent
+## Person's intent
 Plan a new core architecture, migration and decisions.
-## Firstmate spec
+## Orchestrator spec
 Report only, no code.
 This is a SCOUT task: the deliverable is a written report, not a PR.
 MD
@@ -1983,7 +1983,7 @@ assert_contains "$(jq -r .state.task.brief "$LOG/body")" 'Brief kind: scout (rep
 
 cat > "$SCOUT_BRIEF" <<'MD'
 # Task
-## Captain's intent
+## Person's intent
 Compare published model benchmarks using sources.
 This is a SCOUT task: the deliverable is a written report, not a PR.
 MD

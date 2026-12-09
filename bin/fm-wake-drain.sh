@@ -2,7 +2,7 @@
 # Present durable watcher wake records, retire rows no actor could ever consume,
 # optionally acknowledge handled records,
 # annotate every unread line for validated signal status keys, surface unread
-# informational status lines, latest captain-facing statuses not covered by a
+# informational status lines, latest person-facing statuses not covered by a
 # newer branch outcome, OPEN DECISIONS, and user-call record divergence, then
 # assert liveness.
 #
@@ -323,8 +323,8 @@ classify_action_locked() {
 
 action_hint() {
   case "$1" in
-    endpoint) printf 'Read bin/fm-crew-state.sh %s and inspect the recorded endpoint before recovering it.' "$2" ;;
-    terminal) printf 'Verify the current result or forge state and the captain handoff. Backlog done is not proof of a report.' ;;
+    endpoint) printf 'Read bin/fm-worker-state.sh %s and inspect the recorded endpoint before recovering it.' "$2" ;;
+    terminal) printf 'Verify the current result or forge state and the person handoff. Backlog done is not proof of a report.' ;;
     blocker) printf 'Check the open decision and route the blocker before acknowledging.' ;;
     delivery) printf 'Check the steer result. Retry only if delivery is confirmed absent, or route the blocker.' ;;
   esac
@@ -370,7 +370,7 @@ prepare_actions_locked() {
   if [ "$shown" -gt 0 ]; then
     [ "$total" -le "$shown" ] || printf '  %s more remain queued.\n' "$((total - shown))"
     printf 'Record proof with bin/fm-wake-drain.sh --disposition ROW --recovery-generation %s TYPE PROOF.\n' "${RECOVERY_MARKER_TOKEN##*:}"
-    printf 'Use endpoint-reconciled, already-handled, or blocker-routed. A terminal receipt needs report:<what the captain was told> or branch:<captain outcome sequence>.\n'
+    printf 'Use endpoint-reconciled, already-handled, or blocker-routed. A terminal receipt needs report:<what the person was told> or branch:<person outcome sequence>.\n'
     printf 'For a steer, use --deliver ROW --recovery-generation %s TASK [--resolve-key KEY] TEXT instead of calling fm-send.sh directly.\n' "${RECOVERY_MARKER_TOKEN##*:}"
   fi
 }
@@ -494,7 +494,7 @@ case "${1:-}" in
       [ "$#" -eq 6 ] || refuse_usage "usage: fm-wake-drain.sh --disposition ROW --recovery-generation GEN endpoint-reconciled|already-handled|blocker-routed PROOF"
       ACTION_TYPE=$5
       ACTION_PROOF=$6
-      case "$ACTION_TYPE" in endpoint-reconciled|already-handled|blocker-routed) ;; *) refuse_usage "unknown disposition '$ACTION_TYPE'; accepted types are endpoint-reconciled, already-handled and blocker-routed. A terminal row is already-handled with report:<what the captain was told> or branch:<captain outcome sequence>" ;; esac
+      case "$ACTION_TYPE" in endpoint-reconciled|already-handled|blocker-routed) ;; *) refuse_usage "unknown disposition '$ACTION_TYPE'; accepted types are endpoint-reconciled, already-handled and blocker-routed. A terminal row is already-handled with report:<what the person was told> or branch:<person outcome sequence>" ;; esac
       case "$ACTION_PROOF" in *$'\n'*|*$'\t'*|*$'\r'*) refuse_usage "proof must be one line with no tab or carriage return" ;; esac
       [[ $ACTION_PROOF == *[![:space:]]* ]] && [ "${#ACTION_PROOF}" -le 512 ] || refuse_usage "proof must be 1 to 512 characters and not blank"
     fi
@@ -652,7 +652,7 @@ print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
         # includes reserved-key transitions the fold rejects; resurfacing one
         # here would let a foreign writer bypass the namespace guard. A line
         # with malformed key syntax has no fold representation, so the
-        # captain-facing backstop remains its only safe presentation path.
+        # person-facing backstop remains its only safe presentation path.
         [ -z "$key" ] || continue
         ;;
     esac
@@ -693,7 +693,7 @@ EOF
     return 0
   fi
   [ "$shown" -gt 0 ] || [ "$omitted" -gt 0 ] || return 0
-  printf 'STATUS OUTCOME BACKSTOP (newest captain-facing task event has no covering branch outcome):\n' || return 1
+  printf 'STATUS OUTCOME BACKSTOP (newest person-facing task event has no covering branch outcome):\n' || return 1
   printf '%s' "$output" || return 1
   if [ "$omitted" -gt 0 ]; then
     printf 'STATUS OUTCOME BACKSTOP: %d more omitted (byte cap)\n' "$omitted" || return 1
@@ -908,12 +908,12 @@ EOF
   printf "OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>', where <key> is the [key=...] printed before the verb\n" || return 1
 }
 
-# Print the RECORD DIVERGENCE section: every captain call whose two records
+# Print the RECORD DIVERGENCE section: every person call whose two records
 # contradict each other - the status log says a key was resolved outright while
-# the task held for the captain is still open. Nothing here closes anything; the
+# the task held for the person is still open. Nothing here closes anything; the
 # section exists because posting the resolution alone reads as complete on the
 # status side, so the durable record can keep saying the captain owes an answer
-# with no warning at all. bin/fm-captain-hold.sh's `diverged` owns which pairs
+# with no warning at all. bin/fm-person-hold.sh's `diverged` owns which pairs
 # count and why; this prints what it reports.
 #
 # Bounded and silent like OPEN DECISIONS above: nothing prints when the two
@@ -932,12 +932,12 @@ print_record_divergence_section() {
   # Bounded, because this runs at the top of every supervision turn: a backlog
   # tool having a bad day must cost the drain a few seconds at worst, never the
   # presentation of the wakes it exists to deliver.
-  diverged=$(fm_run_timed "$bound" "$SCRIPT_DIR/fm-captain-hold.sh" diverged 2>/dev/null) || return 0
+  diverged=$(fm_run_timed "$bound" "$SCRIPT_DIR/fm-person-hold.sh" diverged 2>/dev/null) || return 0
   [ -n "$diverged" ] || return 0
 
   while IFS=$'\t' read -r task origin key title; do
     [ -n "$task" ] || continue
-    line="$task [key=$key] reads resolved in $origin's status log but is still held for the captain"
+    line="$task [key=$key] reads resolved in $origin's status log but is still held for the person"
     [ -z "$title" ] || line="$line: $title"
     fm_cap_line_var "$line" $((item_bytes - 1))
     line=$FM_LINE_CAP_LINE
@@ -961,10 +961,10 @@ EOF
     printf 'RECORD DIVERGENCE: %d more omitted (byte cap)\n' "$omitted" || return 1
   fi
   # Both directions, deliberately. The status resolution is not proof the
-  # captain ruled: a call can dissolve, or turn out to have been a question of
+  # person ruled: a call can dissolve, or turn out to have been a question of
   # fact. Reconcile with what actually happened - never by closing on the
   # strength of this line.
-  printf 'RECORD DIVERGENCE: reconcile each one - record the captain'"'"'s own words with bin/fm-captain-hold.sh answer <task> --decision-file <path>, or re-open the status decision when that resolution was not the captain'"'"'s word.\n' || return 1
+  printf 'RECORD DIVERGENCE: reconcile each one - record the person'"'"'s own words with bin/fm-person-hold.sh answer <task> --decision-file <path>, or re-open the status decision when that resolution was not the person'"'"'s word.\n' || return 1
 }
 
 print_worker_wait_divergence() {
@@ -978,7 +978,7 @@ print_worker_wait_divergence() {
     marker="$receipt.reported"
     [ ! -L "$marker" ] || continue
     [ "$(cat "$marker" 2>/dev/null)" != "$identity" ] || continue
-    printf 'RECORD DIVERGENCE: %s has a captain hold and an unlinked worker wait; verify the worker key before binding the hold.\n' "$task" || return 1
+    printf 'RECORD DIVERGENCE: %s has a person hold and an unlinked worker wait; verify the worker key before binding the hold.\n' "$task" || return 1
     printf '%s\n' "$identity" > "$marker" || return 1
     written=$((written + 1))
     [ "$written" -lt 8 ] || break

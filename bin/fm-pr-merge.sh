@@ -1639,15 +1639,15 @@ record_pr_metadata() {
 require_released_captain_hold() {
   local hold_status=0
   FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
-    "$SCRIPT_DIR/fm-captain-hold.sh" open "$ID" --distinguish-absent || hold_status=$?
+    "$SCRIPT_DIR/fm-person-hold.sh" open "$ID" --distinguish-absent || hold_status=$?
   case "$hold_status" in
     0)
-      echo "error: task $ID is still held for the captain; release it before merging" >&2
+      echo "error: task $ID is still held for the person; release it before merging" >&2
       return 1
       ;;
     1|3) return 0 ;;
     *)
-      echo "error: could not determine whether task $ID is still held for the captain; refusing to merge" >&2
+      echo "error: could not determine whether task $ID is still held for the person; refusing to merge" >&2
       return 1
       ;;
   esac
@@ -1659,12 +1659,12 @@ require_released_merge_hold() {
     "$SCRIPT_DIR/fm-merge-hold.sh" open "$URL" >/dev/null 2>&1 || hold_status=$?
   case "$hold_status" in
     0)
-      echo "error: $URL is held for the captain; release the merge hold before merging" >&2
+      echo "error: $URL is held for the person; release the merge hold before merging" >&2
       return 1
       ;;
     1) ;;
     *)
-      echo "error: could not determine whether $URL is held for the captain; refusing to merge" >&2
+      echo "error: could not determine whether $URL is held for the person; refusing to merge" >&2
       return 1
       ;;
   esac

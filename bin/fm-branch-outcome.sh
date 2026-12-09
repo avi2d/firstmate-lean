@@ -337,7 +337,7 @@ rebuild_outcome_indexes() {
             # Legacy rows have only whole-second epochs, so equal timestamps
             # cannot prove whether the status preceded the outcome. Leave that
             # span uncovered: migration may rarely duplicate an old handled
-            # event, but it will not hide a plausibly later captain-facing one.
+            # event, but it will not hide a plausibly later person-facing one.
             if [ "$mtime" -lt "$epoch" ]; then
               capture_status_position "$task"
               endpoint=$CAPTURED_STATUS_ENDPOINT

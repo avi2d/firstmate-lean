@@ -188,10 +188,10 @@
 # the claim after that one result, exactly as before. The runner still does not
 # refresh the owner lease, so a home that has gone still ends the poll.
 #
-# Keyed captain answers from built-in adapters use one more seam of the same kind,
+# Keyed person answers from built-in adapters use one more seam of the same kind,
 # and this runner still decides nothing about them. Some sources carry the
 # captain's answer to a captain-held task. What such an answer MEANS is owned
-# once, by bin/fm-captain-hold.sh's keyed-answer intake, and reaching it must not
+# once, by bin/fm-person-hold.sh's keyed-answer intake, and reaching it must not
 # depend on an agent remembering. So after capture, a bound source
 # has its result passed to
 # `bin/fm-procevent-<adapter>.sh answers <result-file>`, and whatever that prints
@@ -455,7 +455,7 @@ adapter_autohandle() {  # <adapter> <source-id> <result-file>
   case "$seq" in ''|*[!0-9]*) return 1 ;; esac
   fm_procevent_is_handled "$STATE" "$id" "$seq" && return 0
   # Silenced exactly like the terminal seam above, so an adapter that has no
-  # such command is a quiet no-op rather than runner noise. This runner's own
+  # such command is a quiet no-op rather tha runner noise. This runner's own
   # one-line outcome is the interface; an adapter that failed keeps its result
   # announced, and the handler's own call reproduces the diagnostics in full.
   "$script" autohandle "$id" "$seq" "$result" >/dev/null 2>&1
@@ -480,7 +480,7 @@ feed_answers_close_worker_keys() {  # <source-id> <answer-rows>
   while IFS= read -r line; do
     key=${line%%$'\t'*}; rest=${line#*$'\t'*}; answer=${rest%%$'\t'*}
     # A reconcile selection is never an answer (RECONCILE_VALUE in
-    # bin/fm-captain-hold.sh); closing a key with it would lie in the ledger.
+    # bin/fm-person-hold.sh); closing a key with it would lie in the ledger.
     [ -n "$key" ] && [ -n "$answer" ] && [ "$answer" != reconcile ] || continue
     target=
     if [ -n "$owner" ] && [ -f "$STATE/$owner.status" ] && [ ! -L "$STATE/$owner.status" ]; then
@@ -507,18 +507,18 @@ feed_keyed_answers() {  # <adapter> <source-id> <result-file>
   local adapter=$1 id=$2 result=$3 script origin seq rows rc
   script=$(adapter_script "$adapter")
   [ -f "$script" ] && [ ! -L "$script" ] || return 1
-  origin=$("$SCRIPT_DIR/fm-captain-hold.sh" binding "$id" 2>/dev/null) || return 1
+  origin=$("$SCRIPT_DIR/fm-person-hold.sh" binding "$id" 2>/dev/null) || return 1
   [ -n "$origin" ] || return 1
   seq=$(fm_procevent_result_sequence "$result") || return 1
   rows=$("$script" answers "$result" 2>/dev/null) || return 1
   rc=0
   if [ -n "$rows" ]; then
     printf '%s\n' "$rows" \
-      | "$SCRIPT_DIR/fm-captain-hold.sh" answers "$origin" \
+      | "$SCRIPT_DIR/fm-person-hold.sh" answers "$origin" \
           --source "the captured result $id sequence $seq" >/dev/null 2>&1 || rc=1
     feed_answers_close_worker_keys "$id" "$rows"
   else
-    "$SCRIPT_DIR/fm-captain-hold.sh" answers "$origin" \
+    "$SCRIPT_DIR/fm-person-hold.sh" answers "$origin" \
       --source "the captured result $id sequence $seq" >/dev/null 2>&1 < /dev/null || rc=1
   fi
   return "$rc"
@@ -528,12 +528,12 @@ feed_reconcile_requests() {  # <adapter> <source-id> <result-file>
   local adapter=$1 id=$2 result=$3 script origin seq rows
   script=$(adapter_script "$adapter")
   [ -f "$script" ] && [ ! -L "$script" ] || return 1
-  origin=$("$SCRIPT_DIR/fm-captain-hold.sh" binding "$id" 2>/dev/null) || return 1
+  origin=$("$SCRIPT_DIR/fm-person-hold.sh" binding "$id" 2>/dev/null) || return 1
   [ -n "$origin" ] || return 1
   seq=$(fm_procevent_result_sequence "$result") || return 1
   rows=$("$script" reconciles "$result" 2>/dev/null) || return 1
   printf '%s\n' "$rows" \
-    | "$SCRIPT_DIR/fm-captain-hold.sh" reconcile-requests \
+    | "$SCRIPT_DIR/fm-person-hold.sh" reconcile-requests \
         --source-id "$id" --source "the captured result $id sequence $seq" >/dev/null 2>&1
 }
 
@@ -2405,7 +2405,7 @@ cmd_retire() {
   # A retired source produces no further answer, so drop any decision binding it
   # carried. Generic and idempotent: the binding owner is asked to forget this
   # source id, and an unbound source is unaffected.
-  "$SCRIPT_DIR/fm-captain-hold.sh" unbind "$id" >/dev/null 2>&1 || true
+  "$SCRIPT_DIR/fm-person-hold.sh" unbind "$id" >/dev/null 2>&1 || true
   printf 'retired: %s\n' "$id"
 }
 

@@ -21,10 +21,10 @@ write_brief() {  # <home> <id>
   mkdir -p "$1/data/$2"
   cat > "$1/data/$2/brief.md" <<EOF
 # Task
-## Captain's intent
+## Person's intent
 Run the heavy suite for $2.
 
-## Firstmate spec
+## Orchestrator spec
 Exercise the Mac core budget.
 
 # Definition of done
@@ -37,7 +37,7 @@ make_home() {  # <home> [task-id...]
   shift
   mkdir -p "$home/state" "$home/config" "$home/data" "$home/projects"
   touch "$home/state/.last-watcher-beat"
-  printf '%s\n' pi > "$home/config/crew-harness"
+  printf '%s\n' pi > "$home/config/worker-harness"
   if [ "$HAVE_TASKS_AXI" = 1 ]; then
     printf '%s\n' '# Backlog' '' '## In flight' '' '## Queued' '' '## Done' > "$home/data/backlog.md"
     cat > "$home/.tasks.toml" <<'TOML'

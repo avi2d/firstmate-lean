@@ -76,7 +76,7 @@ if [ "${FM_TEST_SPAWN_ERROR:-0}" = 1 ]; then
   printf 'notice: starting\nerror: missing required account\nerror: secondary failure\n' >&2
   exit 1
 fi
-if [ -f "$FM_HOME/config/crew-dispatch.json" ] && [ ! -f "$FM_HOME/data/$id/dispatch-resolution.json" ]; then exit 8; fi
+if [ -f "$FM_HOME/config/worker-dispatch.json" ] && [ ! -f "$FM_HOME/data/$id/dispatch-resolution.json" ]; then exit 8; fi
 kind=ship
 for arg in "$@"; do [ "$arg" != --scout ] || kind=scout; done
 printf '%s\n' "$@" > "$FM_HOME/state/$id.args"
@@ -84,7 +84,7 @@ printf 'window=fm-remote:w1:fm-%s\nbackend=herdr\nendpoint_task_id=%s\nherdr_ses
 printf 'working: reading brief\n' > "$FM_HOME/state/$id.status"
 SH
 chmod +x "$FAKE_ROOT/bin/fm-spawn.sh"
-printf '# Task\n## Captain\x27s intent\nIndependent request.\n\n## Firstmate spec\nExact constraints.\n' > "$TMP_ROOT/brief"
+printf '# Task\n## Captain\x27s intent\nIndependent request.\n\n## Orchestrator spec\nExact constraints.\n' > "$TMP_ROOT/brief"
 out=$(FM_TEST_SPAWN_ERROR=1 FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" bash "$FAKE_ROOT/bin/fm-remote-worker-control.sh" launch scout-error alpha scout - - fm/ - pi - - herdr < "$TMP_ROOT/brief" 2>&1) && fail "failed spawn reported success"
 printf '%s\n' "$out" | grep -Fx 'error: host-local worker launch failed: error: missing required account' >/dev/null || fail "host launch failure did not name its first error: $out"
 pass "failed remote spawn identifies its first error instead of only a generic failure"
@@ -110,17 +110,17 @@ assert_grep '--local' "$HOME_DIR/state/scout-c.args" "host spawn did not overrid
 assert_grep "$HOME_DIR/state/scout-c.status" "$HOME_DIR/data/scout-c/brief.md" "remote scaffold retained main paths"
 printf '%s\n' "$out" | grep -Fx 'target=fm-remote:w1:fm-scout-c' >/dev/null || fail "launch omitted route"
 pass "remote launch rebuilds the brief and returns the host endpoint"
-{ printf '# Task\n'; sleep 0.2; printf '## Captain\x27s intent\nComplete request.\n\n## Firstmate spec\nComplete constraints.\n'; } | \
+{ printf '# Task\n'; sleep 0.2; printf '## Captain\x27s intent\nComplete request.\n\n## Orchestrator spec\nComplete constraints.\n'; } | \
   FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" bash "$FAKE_ROOT/bin/fm-remote-worker-control.sh" launch scout-d alpha scout - - fm/ - pi - - herdr >/dev/null \
   || fail "launch dropped a brief split across pipe writes"
 assert_grep 'Complete constraints.' "$HOME_DIR/data/scout-d/brief.md" "split brief lost its second write"
 pass "launch reads every part of a streamed brief"
 cat > "$TMP_ROOT/fenced-lab-brief" <<'BRIEF'
 # Task
-## Captain's intent
+## Person's intent
 Replay the failure in a disposable Herdr endpoint.
 
-## Firstmate spec
+## Orchestrator spec
 Use the isolated test entry point.
 
 ```markdown
@@ -140,7 +140,7 @@ SH
 chmod +x "$TMP_ROOT/fake-bin/uname"
 PATH="$TMP_ROOT/fake-bin:$PATH" BRIEF_TEST_OS=Darwin FM_ROOT_OVERRIDE=/Users/example/firstmate FM_HOME="$TMP_ROOT/main" \
   "$ROOT/bin/fm-brief.sh" scout-e alpha --scout --herdr-lab >/dev/null
-awk '$0 == "{TASK}" {print "Inspect the session."; next} $0 == "{FIRSTMATE_SPEC}" {print "Use the lab."; next} {print}' "$TMP_ROOT/main/data/scout-e/brief.md" > "$TMP_ROOT/lab-brief"
+awk '$0 == "{TASK}" {print "Inspect the session."; next} $0 == "{ORCHESTRATOR_SPEC}" {print "Use the lab."; next} {print}' "$TMP_ROOT/main/data/scout-e/brief.md" > "$TMP_ROOT/lab-brief"
 assert_grep '/Users/example/firstmate' "$TMP_ROOT/lab-brief" "source brief did not contain a parent path"
 assert_grep '# Simulator' "$TMP_ROOT/lab-brief" "source brief did not contain a Simulator section"
 PATH="$TMP_ROOT/fake-bin:$PATH" FM_ROOT_OVERRIDE=/Users/example/firstmate FM_HOME="$HOME_DIR" \
@@ -156,11 +156,11 @@ assert_no_grep '# Simulator' "$HOME_DIR/data/scout-e/brief.md" "Linux worker bri
 rm "$TMP_ROOT/fake-bin/uname"
 pass "remote lab scaffold uses the execution host clone and paths instead of the parent Mac paths"
 FM_HOME="$TMP_ROOT/main" "$ROOT/bin/fm-brief.sh" ship-one alpha --mode direct-PR --forge forgejo >/dev/null
-awk '$0 == "{TASK}" {print "Implement the request."; next} $0 == "{FIRSTMATE_SPEC}" {print "Use the selected forge."; next} {print}' "$TMP_ROOT/main/data/ship-one/brief.md" > "$TMP_ROOT/ship-brief"
+awk '$0 == "{TASK}" {print "Implement the request."; next} $0 == "{ORCHESTRATOR_SPEC}" {print "Use the selected forge."; next} {print}' "$TMP_ROOT/main/data/ship-one/brief.md" > "$TMP_ROOT/ship-brief"
 FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" bash "$FAKE_ROOT/bin/fm-remote-worker-control.sh" launch ship-one alpha ship direct-PR off fm/ - pi - - herdr < "$TMP_ROOT/ship-brief" >/dev/null || fail "remote ship launch failed"
 assert_grep 'Delivery contract: mode=direct-PR forge=forgejo' "$HOME_DIR/data/ship-one/brief.md" "host scaffold lost the selected forge"
 pass "remote ship preserves the forge delivery contract"
-printf '{}\n' > "$HOME_DIR/config/crew-dispatch.json"
+printf '{}\n' > "$HOME_DIR/config/worker-dispatch.json"
 cat > "$FAKE_ROOT/bin/fm-dispatch-resolve.sh" <<'SH'
 #!/usr/bin/env bash
 printf '{"status":"off"}\n' > "$(dirname "$1")/dispatch-resolution.json"

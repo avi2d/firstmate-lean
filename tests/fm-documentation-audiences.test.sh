@@ -146,7 +146,7 @@ write_anchor_fixture() {
 
 ## Backlog.md backend
 
-## User preferences (data/captain.md)
+## Person preferences (data/person.md)
 
 ## Notes
 

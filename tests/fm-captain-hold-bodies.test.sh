@@ -60,12 +60,12 @@ PM
   run_captain "$home" hold "$scout" --reason "captain must choose" >/dev/null \
     || fail "could not hold the investigation for the captain"
   complete_through_sibling "$home" "$scout" >/dev/null \
-    || fail "the completion gate failed with the origin as its own captain call"
+    || fail "the completion gate failed with the origin as its own person call"
   PERL5LIB="$shim" PERL5OPT=-MFmNoNonrefDefault \
     run_teardown "$home" "$scout" > "$home/nonref.out" 2> "$home/nonref.err" \
     || fail "cleanup of a captain-held row failed where allow_nonref is not on by default: $(cat "$home/nonref.err")"
   show=$(tasks_in "$home" show "$scout" --full) || fail "the retained row disappeared"
-  assert_contains "$show" "hold_kind: captain" "cleanup dropped the captain hold"
+  assert_contains "$show" "hold_kind: captain" "cleanup dropped the person hold"
   assert_contains "$show" "Deliverable of the finished work: report data/$scout/report.md" \
     "cleanup lost the deliverable it could not decode a body to append to"
   assert_contains "$show" "Captain hold set:" "cleanup lost the hold-set stamp"

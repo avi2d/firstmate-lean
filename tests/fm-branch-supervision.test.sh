@@ -46,7 +46,7 @@ test_branch_prompt_is_byte_stable_and_above_cache_floor() {
     *) fail "branch prompt lost its role preamble" ;;
   esac
   case "$out_a" in
-    *"stuck-crewmate-recovery"*) ;;
+    *"stuck-worker-recovery"*) ;;
     *) fail "branch prompt lost the inlined recovery playbook" ;;
   esac
   case "$out_a" in
@@ -119,14 +119,14 @@ test_branch_prompt_routes_completed_scouts_through_guarded_cleanup() {
   # The emitted system prompt is the contract, not the generator's source or
   # proof that a model will obey it. No live agent or endpoint is involved.
   case "$prompt" in
-    *"For a completed scout, follow the scout-completion and captain-hold-lifecycle policies included below."*"After their completion gate passes, retain the report, claim the task's lease, and run \`bin/fm-teardown.sh <task>\` with no flags."*"Report the findings and cleanup result in that event's outcome; a refusal is reported with its exact reason and never forced, worked around, or repaired by hand."*) ;;
+    *"For a completed scout, follow the research-completion and person-hold-lifecycle policies included below."*"After their completion gate passes, retain the report, claim the task's lease, and run \`bin/fm-teardown.sh <task>\` with no flags."*"Report the findings and cleanup result in that event's outcome; a refusal is reported with its exact reason and never forced, worked around, or repaired by hand."*) ;;
     *) fail "branch prompt omits the completed-scout cleanup sequence or refusal reporting" ;;
   esac
   assert_contains "$prompt" \
     "Reporting a scout as finished and idle is not a substitute for that cleanup." \
     "branch prompt permits stopping after an idle assessment of a completed scout"
   assert_contains "$prompt" \
-    "Missing or incomplete reports, an unreviewed decision inventory or unrecorded captain calls, WIP ships, deliberate external waits, and idle or exited agents are not proof of task completion." \
+    "Missing or incomplete reports, an unreviewed decision inventory or unrecorded person calls, WIP ships, deliberate external waits, and idle or exited agents are not proof of task completion." \
     "branch prompt lost the incomplete-work and agent-lifetime boundaries"
   assert_contains "$prompt" \
     "Ordinary teardown of a confirmed-landed ship or a completed scout, steering, lifecycle control, PR checks, and backlog status moves are yours, under the task's lease." \
@@ -142,7 +142,7 @@ test_branch_prompt_routes_completed_scouts_through_guarded_cleanup() {
 
   # Verbatim policy inclusion is an owned output contract. These owners must
   # reach hosts that disable automatic skill loading, without a policy copy.
-  for skill in scout-completion captain-hold-lifecycle; do
+  for skill in research-completion person-hold-lifecycle; do
     assert_contains "$prompt" "$(cat "$ROOT/.agents/skills/$skill/SKILL.md")" \
       "branch prompt does not include the complete $skill policy"
   done

@@ -68,17 +68,17 @@ test_supervision_branch_resolves_the_primary_pin() {
     [ "$got" = 'pi-signed|0' ] \
       || fail "a pinned branch resolved '${verb:-own}' as '$got', expected the primary's pi-signed"
   done
-  printf 'default\n' > "$home/config/crew-harness"
+  printf 'default\n' > "$home/config/worker-harness"
   got=$(pin_probe "$bin" "$home" crew PI_CODING_AGENT=true \
     FM_SUPERVISION_ACTOR=branch FM_SUPERVISION_PRIMARY_HARNESS=pi-signed)
   [ "$got" = 'pi-signed|0' ] || fail "a pinned branch resolved a default crew config as '$got', expected pi-signed"
 
   # An explicit crew config is still the captain's choice, pin or no pin.
-  printf 'pi\n' > "$home/config/crew-harness"
+  printf 'pi\n' > "$home/config/worker-harness"
   got=$(pin_probe "$bin" "$home" crew PI_CODING_AGENT=true \
     FM_SUPERVISION_ACTOR=branch FM_SUPERVISION_PRIMARY_HARNESS=pi-signed)
   [ "$got" = 'pi|0' ] || fail "the pin overrode an explicit crew config: '$got'"
-  rm -f "$home/config/crew-harness"
+  rm -f "$home/config/worker-harness"
 
   # Main, or no actor at all, ignores the pin.
   got=$(pin_probe "$bin" "$home" '' PI_CODING_AGENT=true FM_SUPERVISION_PRIMARY_HARNESS=pi-signed)

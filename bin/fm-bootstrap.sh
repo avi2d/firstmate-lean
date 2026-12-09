@@ -11,7 +11,7 @@
 #                 "MISSING_MANUAL: <tool> (instructions: <url>)", "NEEDS_GH_AUTH",
 #                 "BACKEND_INVALID: <name> (known: <names>)",
 #                 "STARTUP_MEMORY_BUDGET: invalid config/startup-memory-budget - <reason>",
-#                 "CREW_DISPATCH: invalid config/crew-dispatch.json - <reason>",
+#                 "WORKER_DISPATCH: invalid config/worker-dispatch.json - <reason>",
 #                 "FLEET_SYNC: <repo>: skipped|recovered|STUCK: <detail>",
 #                 "BACKLOG_RECONCILE: <id>: <what this home could not reconcile>",
 #                 "BACKLOG_RECONCILE: code-root <file> is not this home's <file>; ...",
@@ -54,7 +54,7 @@
 #          the backlog row inside the script that moves the task's record
 #          (bin/fm-backlog-transition-lib.sh), so this sweep exists for the
 #          crash window inside those scripts and for drift a home was already
-#          carrying: it finishes the authoritative close or captain-call
+#          carrying: it finishes the authoritative close or person-call
 #          retention an interrupted cleanup recorded, and marks In flight any
 #          item this home already owns a worker for. The worker-record sweep
 #          never starts a captain-held or closed item, and reconciliation never
@@ -380,14 +380,14 @@ tasks_axi_requirement() {
 
 crew_dispatch_validate() {
   local file err verified_harnesses typed_active=false
-  file="$CONFIG/crew-dispatch.json"
+  file="$CONFIG/worker-dispatch.json"
   [ -f "$file" ] || return 0
   if ! command -v jq >/dev/null 2>&1; then
     echo "MISSING: jq (install: $(install_cmd jq))"
     return 0
   fi
   if ! jq -e . "$file" >/dev/null 2>&1; then
-    echo "CREW_DISPATCH: invalid config/crew-dispatch.json - malformed JSON"
+    echo "WORKER_DISPATCH: invalid config/worker-dispatch.json - malformed JSON"
     return 0
   fi
   [ -e "$CONFIG/bws-typesafe-secret-id" ] && typed_active=true
@@ -493,7 +493,7 @@ crew_dispatch_validate() {
     end
   ' "$file" 2>/dev/null || true)
   if [ -n "$err" ]; then
-    echo "CREW_DISPATCH: invalid config/crew-dispatch.json - $err"
+    echo "WORKER_DISPATCH: invalid config/worker-dispatch.json - $err"
     return 0
   fi
   if [ "${FM_BOOTSTRAP_VERBOSE_FACTS:-0}" = 1 ]; then
@@ -511,9 +511,9 @@ crew_dispatch_validate() {
       else profile($value)
       end;
     .array_order as $array_order |
-    (["BOOTSTRAP_INFO: crew dispatch active config/crew-dispatch.json"]
-      + [(.rules // [])[]? | "BOOTSTRAP_INFO: crew dispatch rule: " + (.when | tostring) + " -> " + profile_set(.use; .select? // $array_order)]
-      + (if has("default") then ["BOOTSTRAP_INFO: crew dispatch default: " + profile_set(.default; $array_order)] else [] end))
+    (["BOOTSTRAP_INFO: worker dispatch active config/worker-dispatch.json"]
+      + [(.rules // [])[]? | "BOOTSTRAP_INFO: worker dispatch rule: " + (.when | tostring) + " -> " + profile_set(.use; .select? // $array_order)]
+      + (if has("default") then ["BOOTSTRAP_INFO: worker dispatch default: " + profile_set(.default; $array_order)] else [] end))
     | .[]
   ' "$file"
   fi
@@ -574,13 +574,13 @@ backlog_record_reconcile() {
           echo "BOOTSTRAP_INFO: closed the backlog item for $label after interrupted cleanup; its endpoint or local copy may remain and should be reconciled"
           ;;
         retained)
-          echo "BOOTSTRAP_INFO: kept the captain call for $label open with its deliverable recorded after an interrupted cleanup"
+          echo "BOOTSTRAP_INFO: kept the person call for $label open with its deliverable recorded after an interrupted cleanup"
           ;;
         retained_incomplete)
-          echo "BOOTSTRAP_INFO: kept the captain call for $label open with its deliverable recorded after interrupted cleanup; its endpoint or local copy may remain and should be reconciled"
+          echo "BOOTSTRAP_INFO: kept the person call for $label open with its deliverable recorded after interrupted cleanup; its endpoint or local copy may remain and should be reconciled"
           ;;
         answered)
-          echo "BOOTSTRAP_INFO: finished the interrupted cleanup for $label; the captain had already answered its call"
+          echo "BOOTSTRAP_INFO: finished the interrupted cleanup for $label; the person had already answered its call"
           ;;
       esac
     else
@@ -641,7 +641,7 @@ backlog_record_reconcile() {
       echo "BACKLOG_RECONCILE: $id: worker record exists but its backlog item could not be read: $FM_BACKLOG_ROW_ERROR"
     fi
     # Heal only the unambiguous case: a queued row for a record this home
-    # already owns. A held row is the captain's to move, and a closed row is a
+    # already owns. A held row is the person's to move, and a closed row is a
     # contradiction this sweep must not resolve by resurrecting the item.
     if [ "$row" = "queued no no" ]; then
       if fm_backlog_start "$DATA" "$id"; then
@@ -785,10 +785,10 @@ detect_local_config() {
       echo "TANGLE: primary checkout on feature branch '$tangle_branch' (expected '$tangle_default'); the work is safe on that ref - restore the primary with: git -C $FM_ROOT checkout $tangle_default, then re-validate the branch in a proper worktree"
     fi
   fi
-  crew=
-  [ -f "$CONFIG/crew-harness" ] && crew=$(tr -d '[:space:]' < "$CONFIG/crew-harness" || true)
-  if [ "${FM_BOOTSTRAP_VERBOSE_FACTS:-0}" = 1 ] && [ -n "$crew" ] && [ "$crew" != "default" ]; then
-    echo "BOOTSTRAP_INFO: crew harness override active: $crew"
+  harness_override=
+  [ -f "$CONFIG/worker-harness" ] && harness_override=$(tr -d '[:space:]' < "$CONFIG/worker-harness" || true)
+  if [ "${FM_BOOTSTRAP_VERBOSE_FACTS:-0}" = 1 ] && [ -n "$harness_override" ] && [ "$harness_override" != "default" ]; then
+    echo "BOOTSTRAP_INFO: worker harness override active: $harness_override"
   fi
   crew_dispatch_validate
   if [ "${FM_BOOTSTRAP_VERBOSE_FACTS:-0}" = 1 ] \

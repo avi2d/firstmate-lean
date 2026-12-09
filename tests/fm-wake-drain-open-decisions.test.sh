@@ -134,7 +134,7 @@ test_open_decision_surfaces_even_with_an_unrelated_queued_wake() {
   grep "$(printf '\tsignal\ttask7.status\t')" "$out" >/dev/null || fail "task7's own raw row is missing"
   grep -F 'task6' "$out" | grep -F '[key=migration]' >/dev/null \
     || fail "task6's buried decision was not surfaced even though only task7 queued a wake"
-  pass "the open-decision section is fleet-wide, not scoped to this drain's own queued records"
+  pass "the open-decision section is worker-wide, not scoped to this drain's own queued records"
 }
 
 test_buried_decision_surfaces_on_the_empty_queue_fast_path() {
@@ -171,7 +171,7 @@ test_status_symlink_is_not_followed() {
   if grep -F 'do not expose this' "$out" >/dev/null; then
     fail "the fleet scan followed a status symlink outside the state directory"
   fi
-  pass "the fleet-wide decision scan does not follow status symlinks"
+  pass "the worker-wide decision scan does not follow status symlinks"
 }
 
 # The per-item cut now comes from bin/fm-line-cap-lib.sh, shared with the

@@ -1,25 +1,25 @@
 // Firstmate supervision branch for Pi (docs/pi-supervision-branch.md).
 //
 // A second AgentSession - the supervision BRANCH - inside the same pi process
-// as the captain's MAIN session, living for exactly one main session: every
+// as the person's MAIN session, living for exactly one main session: every
 // main session start (cold start, /new, /resume, /fork, reload) opens a NEW
 // branch conversation, so the branch reasons from today's generated prompt and
 // the current main dialog instead of an older thread's accumulated memory. The
 // durable outcome store, not that conversation, is what carries unacknowledged
-// captain-facing outcomes across the boundary. The watcher extension offers each
+// person-facing outcomes across the boundary. The watcher extension offers each
 // actionable wake here (lib/fm-branch-dispatch.ts); the branch handles it with
 // real tools and reports through the fm_branch_report custom tool, which
 // writes the durable outcome store FIRST (bin/fm-branch-outcome.sh), then
 // persists a sequence-keyed visible record in main's transcript, and for a
-// captain-facing outcome opens one sequence-keyed processing turn on main
+// person-facing outcome opens one sequence-keyed processing turn on main
 // that stays open until main acknowledges that sequence (see
 // presentUnprocessedOutcomes).
-// Main's captain/assistant dialog is mirrored into the branch as read-only
+// Main's person/assistant dialog is mirrored into the branch as read-only
 // fm-main-mirror context from Pi's
 // before_agent_start prompt and at main's turn_end. Pi-only by construction: this
 // file lives in .pi/extensions, so no
 // other harness ever loads it. Supervision is default-on for every task once
-// this Pi session owns the fleet lock: no captain grant file is required.
+// this Pi session owns the fleet lock: no person grant file is required.
 // A broken branch between its bounded recovery probes keeps today's
 // wake-to-main behavior.
 //
@@ -47,7 +47,7 @@
 // the next drain exactly as a mid-handling main crash always has.
 //
 // Model and effort selection: supervision is an easier job than main, so the
-// captain can pin a cheaper model AND a shallower reasoning effort for the
+// person can pin a cheaper model AND a shallower reasoning effort for the
 // branch alone with /supervision-model, which picks from Pi's own catalog and
 // Pi's own supported-thinking-level list and persists each choice as one line
 // under this home's config/. docs/configuration.md owns those files'
@@ -56,7 +56,7 @@
 // current model or effort, applied explicitly on every build so a reopened
 // branch cannot restore what an earlier pin left in its session.
 //
-// Threat model (captain-decided): the branch's actor identity is
+// Threat model (person-decided): the branch's actor identity is
 // CONFUSED-AGENT-GRADE - deterministic spawnHook env injection plus a
 // readonly-variable shell prelude so an accidental override fails loudly
 // inside the branch's own shell. bin/fm-lease-lib.sh documents the grade and
@@ -151,7 +151,7 @@ const MIRROR_MESSAGE_CAP = 4000;
 const MERGE_NOTE_BOAT = "⛵";
 const VISIBLE_OUTCOME_ANCHOR = "⚓";
 const VISIBLE_OUTCOME_ENTRY_TYPE = "fm-branch-visible-outcome";
-// The processing half of the captain-outcome contract. The visible entry
+// The processing half of the person-outcome contract. The visible entry
 // above is the DISPLAY: crash-safe and exact-once. This hidden, typed request
 // is the PROCESSING: it opens the one turn in which main acts on the outcome,
 // and only main's explicit sequence-bound acknowledgement (fm_branch_processed)
@@ -161,7 +161,7 @@ const VISIBLE_OUTCOME_ENTRY_TYPE = "fm-branch-visible-outcome";
 // its own identity through the typed operational envelope.
 const PROCESSING_MESSAGE_TYPE = "fm-branch-process";
 // Triggered re-presentations per unprocessed sequence set before the request
-// stops opening turns of its own and instead rides the captain's next prompt
+// stops opening turns of its own and instead rides the person's next prompt
 // (deliverAs nextTurn). Bounded so an answer that repeatedly ignores the
 // request cannot become an unbounded loop of empty turns.
 const PROCESSING_TRIGGERED_ATTEMPTS = 2;
@@ -174,12 +174,12 @@ const PROVIDER_REPROBE_BASE_MS = 5 * 60 * 1000;
 const PROVIDER_REPROBE_MAX_MS = 60 * 60 * 1000;
 const PROCESSING_INSTRUCTION =
   "Supervision processing request, delivered automatically by the supervision branch. " +
-  "It was not typed by the captain. " +
-  "Each outcome below was recorded earlier, possibly before a restart or a switch of primary, so it may already have been handled; its fleet event is already handled, so do not re-drain, re-run, or acknowledge the wake. " +
+  "It was not typed by the person. " +
+  "Each outcome below was recorded earlier, possibly before a restart or a switch of primary, so it may already have been handled; its worker event is already handled, so do not re-drain, re-run, or acknowledge the wake. " +
   "Before acting, check the task's current state and sort the outcomes by it into still open and already settled; read an abbreviated line in full with its lookup --seqs command. " +
-  "Your reply to the captain covers only the still-open outcomes: give a visible response where one is due, answer or escalate a decision, or act on a blocker or failure, writing as if the settled outcomes had never been listed. " +
+  "Your reply to the person covers only the still-open outcomes: give a visible response where one is due, answer or escalate a decision, or act on a blocker or failure, writing as if the settled outcomes had never been listed. " +
   "When every outcome is processed, call fm_branch_processed with through={N} exactly once. " +
-  "For each row marked terminal, add a handoff with its sequence and a verbatim excerpt of your captain-facing message. " +
+  "For each row marked terminal, add a handoff with its sequence and a verbatim excerpt of your person-facing message. " +
   "For reported or blocker-routed, write the visible report before the tool call in the same assistant message, as reply text rather than thinking. " +
   "If you send the report as a separate reply, use already-reported on the next request and quote that reply. Omit handoffs for rows not marked terminal. " +
   "A done backlog item or a branch transcript entry is not proof that main reported the result. " +
@@ -215,7 +215,7 @@ type ListedOutcome = Static<typeof OutcomeListSchema>["outcomes"][number];
 const ProcessedAcknowledgementSchema = Type.Object({
   through: Type.Integer({ description: "The sequence acknowledged as processed" }),
   unprocessed: Type.Union([Type.Array(Type.Integer()), Type.Null()], {
-    description: "Captain outcome sequences still unprocessed and to be presented again; null when they could not be read",
+    description: "Person outcome sequences still unprocessed and to be presented again; null when they could not be read",
   }),
 });
 // An unprocessed captain row with the store's "recordedAgo" (bin/fm-branch-outcome.sh
@@ -237,7 +237,7 @@ const scriptEnv = {
 
 const QUOTABLE_REPORT_MIN_LENGTH = 24;
 
-// The captain reads rendered markdown, so a faithful quote may drop the
+// The person reads rendered markdown, so a faithful quote may drop the
 // markup or join paragraphs the stored text keeps. A link renders as its
 // label, so both the label alone and the label with its address are kept.
 function renderedReportVariants(text: string): string[] {
@@ -489,7 +489,7 @@ function textOfContent(content: unknown): string {
 }
 
 // Operational injections (watcher wakes, away-supervisor escalations, launch
-// briefs) are fleet machinery, not captain dialog; the report's volume
+// briefs) are worker machinery, not person dialog; the report's volume
 // analysis counts them apart from dialog, and mirroring them would feed the
 // branch its own supervision traffic back.
 function isOperationalUserText(text: string): boolean {
@@ -710,7 +710,7 @@ export default function (pi: ExtensionAPI) {
   // Volatile view of the open processing request: the sequences it presented,
   // how many turns it has opened for that set, whether a
   // presentation is still pending its run boundary, and whether a copy is
-  // queued for the captain's next prompt. The durable truth is the store's
+  // queued for the person's next prompt. The durable truth is the store's
   // processed marker; this only paces re-presentation and resets with the
   // session generation.
   type ProcessingState = { sequences: string; through: number; triggered: number; pending: boolean; nextTurnQueued: boolean; visibleFinals: Set<string> };
@@ -1110,7 +1110,7 @@ export default function (pi: ExtensionAPI) {
   // as one sequence-keyed processing request. After its acknowledgement the
   // next run boundary presents the next batch. The first PROCESSING_TRIGGERED_ATTEMPTS presentations
   // of a given sequence set open a turn of their own (queued as a follow-up
-  // while main is busy); after that the request rides the captain's next
+  // while main is busy); after that the request rides the person's next
   // prompt instead, once per run, and a session replacement starts the
   // triggered budget over. Nothing here advances the processed marker: only
   // fm_branch_processed does, keyed to the sequence main acknowledges.
@@ -1216,7 +1216,7 @@ export default function (pi: ExtensionAPI) {
       name: "fm_branch_report",
       label: "Report supervision outcome",
       description:
-        "Record the outcome of one handled fleet event: write it durably to the outcome store. A routine outcome settles there with no message to main; verdict captain persists an exact visible entry and opens one sequence-keyed processing turn on main that stays open until main acknowledges it.",
+        "Record the outcome of one handled worker event: write it durably to the outcome store. A routine outcome settles there with no message to main; verdict captain persists an exact visible entry and opens one sequence-keyed processing turn on main that stays open until main acknowledges it.",
       parameters: Type.Object({
         task: Type.String({ description: "The task id the event belongs to (or 'fleet' for fleet-wide events)" }),
         verdict: Type.Union([Type.Literal("routine"), Type.Literal("captain")], {
@@ -1316,7 +1316,7 @@ export default function (pi: ExtensionAPI) {
     // branch build goes through here - the new conversation each main session
     // start opens, and the reopen after a model or effort change inside one
     // session - so resolving the model and the effort here is what makes the
-    // captain's current choices authoritative on all of them.
+    // person's current choices authoritative on all of them.
     const pinned = await branchModelSelection();
     const effort = branchEffortSelection(pinned?.model);
     const prompt = await runCommandAsync("bash", [promptScript], {
@@ -1391,7 +1391,7 @@ export default function (pi: ExtensionAPI) {
         }
         return {
           ...context,
-          // Loud accidental-override guard (captain-decided): the actor
+          // Loud accidental-override guard (person-decided): the actor
           // variables are readonly inside the branch's own shell, so an
           // accidental in-shell reassignment fails loudly instead of silently
           // impersonating main. Confused-agent-grade by design; the threat
@@ -1688,7 +1688,7 @@ ${context.command}
 
     // For user messages this event is Pi's authoritative complete current prompt. At this point
     // SessionManager still contains only the preceding dialog, so relying on
-    // getEntries() here loses the captain request that the next wake may answer.
+    // getEntries() here loses the person request that the next wake may answer.
     // Stage it verbatim and remember the future persisted index for turn_end's
     // duplicate suppression. Operational extension injections are not dialog.
     const prompt = (event as { prompt?: unknown }).prompt;
@@ -1853,7 +1853,7 @@ ${context.command}
 
   // Pi emits this only when main's effort actually changes, so an unpinned
   // supervision branch follows main's effort live for the same reason it
-  // follows main's model: the captain's current setting, not the level the
+  // follows main's model: the person's current setting, not the level the
   // branch conversation happens to have recorded, is what supervision should
   // run at. A pin stays authoritative and is left alone.
   pi.on?.("thinking_level_select", (event) => {
@@ -1890,7 +1890,7 @@ ${context.command}
     await deactivateEligibleRowsOwner(state, wakeGrantScript, process.pid, String(closingGeneration));
   });
 
-  // Pi keeps /model and its own thinking selector for the captain's own
+  // Pi keeps /model and its own thinking selector for the person's own
   // conversation and exposes no hook an extension can use to open either
   // picker, so this is the smallest supported equivalent: Pi's own catalog
   // intersected with the isolated branch runtime, then Pi's own supported
@@ -1979,7 +1979,7 @@ ${context.command}
       }
 
       // The model choice is already persisted, so a failing effort step must
-      // never swallow it: the branch still rebinds and the captain still
+      // never swallow it: the branch still rebinds and the person still
       // hears what took effect and what did not.
       let effortReport: { message: string; warning: boolean };
       try {
@@ -2005,12 +2005,12 @@ ${context.command}
   // Pi's own SelectList - the bounded, scrolling primitive behind Pi's /model
   // picker - with Pi's own Input and fuzzy filter above it for search.
   // Pi's ModelSelectorComponent is deliberately NOT reused: its own selection
-  // handler writes the captain's default model through Pi's settings manager,
+  // handler writes the person's default model through Pi's settings manager,
   // which would move main's conversation as a side effect of pinning the
   // branch, and it has no room for the "follow main" row or for Firstmate's
   // branch-runtime eligibility filter. Ordering and filtering live in
   // lib/fm-branch-model-picker.ts; everything here is Pi's own rendering.
-  // Returns the chosen item's value, or undefined when the captain cancels.
+  // Returns the chosen item's value, or undefined when the person cancels.
   // Non-TUI modes have no custom component surface, so they keep Pi's generic
   // selector: overflow is a terminal-rendering problem those modes do not have.
   async function pickBranchModel(
@@ -2267,7 +2267,7 @@ ${context.command}
     name: "fm_branch_outcomes",
     label: "Read supervision branch outcomes",
     description:
-      "Read the durable outcome store of the supervision branch: what fleet events it handled, each verdict, and each summary. Use when the captain asks what happened in the fleet.",
+      "Read the durable outcome store of the supervision branch: what worker events it handled, each verdict, and each summary. Use when the person asks what happened among the workers.",
     promptSnippet: "Read what the supervision branch handled (durable outcome store).",
     parameters: Type.Object({
       recent: Type.Optional(Type.Number({ description: "How many most-recent outcomes to read (default 20)" })),
@@ -2349,14 +2349,14 @@ ${context.command}
     name: "fm_branch_processed",
     label: "Acknowledge processed supervision outcomes",
     description:
-      "Acknowledge that every captain-facing supervision outcome up to a sequence number has been processed by this conversation. Call it exactly once after handling a supervision processing request, with through set to the highest sequence that request listed; an outcome that is not acknowledged is presented again.",
-    promptSnippet: "Acknowledge processed captain-facing supervision outcomes by sequence.",
+      "Acknowledge that every person-facing supervision outcome up to a sequence number has been processed by this conversation. Call it exactly once after handling a supervision processing request, with through set to the highest sequence that request listed; an outcome that is not acknowledged is presented again.",
+    promptSnippet: "Acknowledge processed person-facing supervision outcomes by sequence.",
     parameters: Type.Object({
       through: Type.Number({ description: "The highest outcome sequence number this conversation has processed" }),
       handoffs: Type.Optional(Type.Array(Type.Object({
         seq: Type.Integer({ minimum: 1 }),
         disposition: Type.Union([Type.Literal("reported"), Type.Literal("already-reported"), Type.Literal("blocker-routed")]),
-        proof: Type.String({ minLength: 24, maxLength: 512, description: "Verbatim substantive excerpt of the captain-facing assistant message, including the full PR URL when applicable" }),
+        proof: Type.String({ minLength: 24, maxLength: 512, description: "Verbatim substantive excerpt of the person-facing assistant message, including the full PR URL when applicable" }),
       }), { maxItems: 32 })),
     }),
     outputSchema: ProcessedAcknowledgementSchema,
@@ -2449,11 +2449,11 @@ ${context.command}
               part.type === "text" && renderedReportVariants(part.text).some((shown) => quotes.some((quote) => shown.includes(quote)))));
             if (!quoted) {
               if (earlier) {
-                return refuse(receipt.seq, "quote exact visible text from an earlier assistant message on this session branch, not the branch note or backlog; thinking and tool arguments are not shown to the captain, so a report drafted there was never sent: send it as a visible reply and quote it as already-reported on the next request");
+                return refuse(receipt.seq, "quote exact visible text from an earlier assistant message on this session branch, not the branch note or backlog; thinking and tool arguments are not shown to the person, so a report drafted there was never sent: send it as a visible reply and quote it as already-reported on the next request");
               }
               const silent = !eligible.some((content) => content.some((part) => part.type === "text" && part.text.trim() !== ""));
               return refuse(receipt.seq, silent
-                ? "this assistant message has no visible reply text, so the captain was sent no report; thinking is not shown. Write the visible report before the tool call in the same assistant message, or send it as your final reply and quote it as already-reported on the next request"
+                ? "this assistant message has no visible reply text, so the person was sent no report; thinking is not shown. Write the visible report before the tool call in the same assistant message, or send it as your final reply and quote it as already-reported on the next request"
                 : "this assistant message has visible reply text, but your quote does not match it. Do not resend the report: copy a passage of it exactly as the captain sees it (markdown markers may be dropped), or send it as your final reply and quote it as already-reported on the next request");
             }
           }

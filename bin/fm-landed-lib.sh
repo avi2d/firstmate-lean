@@ -25,7 +25,7 @@
 # whose three parsed artifact fields are absent when it does not retain
 # hold-kind captain.
 # That preserves kindless rows closed before artifact-aware selection without
-# admitting answered captain calls or explicit reportless scouts.
+# admitting answered person calls or explicit reportless scouts.
 # shellcheck disable=SC2034 # Output global, read by the sourcing caller.
 FM_LANDED_JQ_DEFS='
   def scout_report:

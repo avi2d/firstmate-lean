@@ -500,7 +500,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
   }
 else
   # Delivery contract (AGENTS.md section 7). A ship task's mode and yolo are
-  # firstmate's per-task decision, so they are required and closed-set validated
+  # the orchestrator's per-task decision, so they are required and closed-set validated
   # here rather than resolved from the project registry. Scouts deliver a report
   # and record no delivery posture.
   if [ "$KIND" = ship ]; then
@@ -637,7 +637,7 @@ spawn_remote_worker() {
     return 1
   fi
   if fm_brief_intent_address_line "$brief" >/dev/null; then echo "error: remote worker intent has a direct address" >&2; return 1; fi
-  if [ -f "$CONFIG/crew-dispatch.json" ]; then
+  if [ -f "$CONFIG/worker-dispatch.json" ]; then
     [ -f "$DATA/$ID/dispatch-resolution.json" ] || { echo "error: remote worker requires dispatch resolution" >&2; return 1; }
     if ! jq -e --arg id "$ID" --arg h "$harness" --arg m "$MODEL" --arg e "$EFFORT" --arg a "$CLAUDE_ACCOUNT" --arg override "$DISPATCH_OVERRIDE" '
       .task == $id and (.status | IN("clear","ambiguous","escalate","error","off")) and
@@ -647,7 +647,7 @@ spawn_remote_worker() {
       return 1
     fi
     if [ "$(jq -r '.status' "$DATA/$ID/dispatch-resolution.json")" != clear ] || [ -n "$DISPATCH_OVERRIDE" ]; then
-      fm_dispatch_proof_gate "$CONFIG/crew-dispatch.json" "$DATA" "$ID" "$harness" "$MODEL" "$EFFORT" "$CLAUDE_ACCOUNT" || return 1
+      fm_dispatch_proof_gate "$CONFIG/worker-dispatch.json" "$DATA" "$ID" "$harness" "$MODEL" "$EFFORT" "$CLAUDE_ACCOUNT" || return 1
     fi
   fi
   if [ "$KIND" = ship ]; then
@@ -1247,8 +1247,8 @@ if [ "$RELAUNCH" -eq 1 ] && [ "${#POS[@]}" -gt 0 ] && [ "${POS[0]}" != "$idpart"
   exit 1
 fi
 if [ "${#POS[@]}" -gt 0 ] && [ "${POS[0]}" != "$idpart" ] && case "$idpart" in */*) false ;; *) true ;; esac then
-  if [ -z "$HARNESS_ARG" ] && [ -f "$CONFIG/crew-dispatch.json" ]; then
-    echo "error: config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped)." >&2
+  if [ -z "$HARNESS_ARG" ] && [ -f "$CONFIG/worker-dispatch.json" ]; then
+    echo "error: config/worker-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped)." >&2
     exit 1
   fi
   rc=0
@@ -1902,12 +1902,12 @@ case "$ARG3" in
   ;;
 '')
   # The crew harness applies only when no dispatch profile file is active.
-  if [ -f "$CONFIG/crew-dispatch.json" ]; then
-    echo "error: config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped)." >&2
+  if [ -f "$CONFIG/worker-dispatch.json" ]; then
+    echo "error: config/worker-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped)." >&2
     exit 1
   fi
   HARNESS=$("$FM_ROOT/bin/fm-harness.sh" crew)
-  harness_src='config/crew-harness'
+  harness_src='config/worker-harness'
   LAUNCH=$(launch_template "$HARNESS") || {
     echo "error: no launch template for harness '$HARNESS' (from $harness_src or detection); pass a raw launch command to use an unverified adapter" >&2
     exit 1
@@ -1925,9 +1925,9 @@ esac
 case "$DISPATCH_OVERRIDE" in *[![:print:]]*) echo 'error: --dispatch-override must be a printable reason' >&2; exit 1 ;; esac
 DISPATCH_RECORD="$DATA/$ID/dispatch-resolution.json"
 dispatch_status='' selected_account=''
-if [ "$RELAUNCH" -eq 0 ] && [ -f "$CONFIG/crew-dispatch.json" ]; then
+if [ "$RELAUNCH" -eq 0 ] && [ -f "$CONFIG/worker-dispatch.json" ]; then
   if [ ! -e "$DISPATCH_RECORD" ]; then
-    echo "error: config/crew-dispatch.json is active and task $ID has no recorded dispatch resolution; run bin/fm-dispatch-resolve.sh $DATA/$ID/brief.md --project <name> first" >&2
+    echo "error: config/worker-dispatch.json is active and task $ID has no recorded dispatch resolution; run bin/fm-dispatch-resolve.sh $DATA/$ID/brief.md --project <name> first" >&2
     exit 1
   fi
   dispatch_fields=$(jq -r --arg id "$ID" '
@@ -1948,7 +1948,7 @@ if [ "$RELAUNCH" -eq 0 ] && [ -f "$CONFIG/crew-dispatch.json" ]; then
   fi
 fi
 
-# config/crew-exclude-tools (header above): refuse before worker provisioning
+# config/worker-exclude-tools (header above): refuse before worker provisioning
 # if this launch cannot honor the list.
 EXCLUDE_TOOLS=
 EXCLUDE_TOOLS=$(fm_exclude_tools_check "$HARNESS" "$RAW_LAUNCH" "$CONFIG") || exit 1
@@ -2002,18 +2002,18 @@ WORKER_ACCOUNT_DECLARED=${WORKER_ACCOUNT%%$'\t'*}
 WORKER_ACCOUNT_ROOT=${WORKER_ACCOUNT#*$'\t'}
 WORKER_ACCOUNT_PROVIDER=${WORKER_ACCOUNT_ROOT#*$'\t'}
 WORKER_ACCOUNT_ROOT=${WORKER_ACCOUNT_ROOT%%$'\t'*}
-if [ "$RELAUNCH" -eq 0 ] && [ -f "$CONFIG/crew-dispatch.json" ]; then
+if [ "$RELAUNCH" -eq 0 ] && [ -f "$CONFIG/worker-dispatch.json" ]; then
   if [ "$dispatch_status" = clear ] && [ -z "$DISPATCH_OVERRIDE" ]; then
     if [ -n "$selected_account" ] && [ "$CLAUDE_ACCOUNT" != "$selected_account" ]; then
       echo "error: launch account '${CLAUDE_ACCOUNT:-none}' does not match the clear dispatch selection --claude-account $selected_account recorded in $DISPATCH_RECORD; pass that account, or record this task's override with --dispatch-override <reason>" >&2
       exit 1
     fi
     FM_DISPATCH_PROOF_NOTE="resolve:clear"
-  elif ! fm_dispatch_proof_gate "$CONFIG/crew-dispatch.json" "$DATA" "$ID" "$HARNESS" "${MODEL:-}" "${EFFORT:-}" "$CLAUDE_ACCOUNT"; then
+  elif ! fm_dispatch_proof_gate "$CONFIG/worker-dispatch.json" "$DATA" "$ID" "$HARNESS" "${MODEL:-}" "${EFFORT:-}" "$CLAUDE_ACCOUNT"; then
     exit 1
   fi
 fi
-if ! fm_quota_spawn_gate "$CONFIG/crew-dispatch.json" "$HARNESS" "${MODEL:-default}" "${EFFORT:-default}" "$CLAUDE_ACCOUNT" "$QUOTA_OVERRIDE_REASON"; then
+if ! fm_quota_spawn_gate "$CONFIG/worker-dispatch.json" "$HARNESS" "${MODEL:-default}" "${EFFORT:-default}" "$CLAUDE_ACCOUNT" "$QUOTA_OVERRIDE_REASON"; then
   exit 1
 fi
 
@@ -2095,7 +2095,7 @@ fi
 SPAWN_PROJECT_CAPACITY=
 if [ "$RELAUNCH" -eq 0 ]; then
   SPAWN_CAPACITY_CONFIG=$(fm_project_capacity_config_dir "$FM_HOME" "$CONFIG") || {
-    echo "error: could not resolve the root Firstmate home that declares project capacity for $PROJ_ABS" >&2
+    echo "error: could not resolve the root Firstmate instance that declares project capacity for $PROJ_ABS" >&2
     exit 1
   }
   if ! fm_project_capacity_lookup "$SPAWN_CAPACITY_CONFIG" "$PROJ_NAME"; then
@@ -2143,7 +2143,7 @@ fi
 if [ "$RELAUNCH" -eq 0 ] && fm_mac_load_gate_active; then
   if [ -z "${SPAWN_CAPACITY_CONFIG:-}" ]; then
     SPAWN_CAPACITY_CONFIG=$(fm_project_capacity_config_dir "$FM_HOME" "$CONFIG") || {
-      echo "error: could not resolve the root Firstmate home that declares machine limits for $PROJ_ABS" >&2
+      echo "error: could not resolve the root Firstmate instance that declares machine limits for $PROJ_ABS" >&2
       exit 1
     }
   fi
@@ -2176,7 +2176,7 @@ fi
 if [ "$RELAUNCH" -eq 0 ] && fm_linux_load_gate_active "${SPAWN_CAPACITY_CONFIG:-}"; then
   if [ -z "${SPAWN_CAPACITY_CONFIG:-}" ]; then
     SPAWN_CAPACITY_CONFIG=$(fm_project_capacity_config_dir "$FM_HOME" "$CONFIG") || {
-      echo "error: could not resolve the root Firstmate home that declares machine limits for $PROJ_ABS" >&2
+      echo "error: could not resolve the root Firstmate instance that declares machine limits for $PROJ_ABS" >&2
       exit 1
     }
   fi
@@ -2204,7 +2204,7 @@ fi
 if [ "$RELAUNCH" -eq 0 ] && [ "$WEIGHT" = heavy ] && fm_mac_core_budget_gate_active; then
   if [ -z "${SPAWN_CAPACITY_CONFIG:-}" ]; then
     SPAWN_CAPACITY_CONFIG=$(fm_project_capacity_config_dir "$FM_HOME" "$CONFIG") || {
-      echo "error: could not resolve the root Firstmate home that declares machine limits for $PROJ_ABS" >&2
+      echo "error: could not resolve the root Firstmate instance that declares machine limits for $PROJ_ABS" >&2
       exit 1
     }
   fi
@@ -2255,25 +2255,25 @@ fi
 if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
   fm_brief_require_herdr_lab "$BRIEF" || exit 1
   if fm_brief_task_placeholders_present "$BRIEF"; then
-    echo "error: $BRIEF still contains {TASK} or {FIRSTMATE_SPEC}; fill ## Captain's intent and ## Firstmate spec before spawn" >&2
+    echo "error: $BRIEF still contains {TASK} or a spec placeholder; fill ## Person's intent and ## Orchestrator spec before spawn" >&2
     exit 1
   fi
   if ! fm_brief_task_content_valid "$BRIEF"; then
-    echo "error: $BRIEF must contain nonempty ## Captain's intent and ## Firstmate spec subsections (or a nonempty legacy # Task body) before spawn" >&2
+    echo "error: $BRIEF must contain nonempty ## Person's intent and ## Orchestrator spec subsections (or a nonempty legacy # Task body) before spawn" >&2
     exit 1
   fi
   if ADDRESS_LINE=$(fm_brief_intent_address_line "$BRIEF"); then
-    echo "error: $BRIEF ## Captain's intent has an operator-address line: $ADDRESS_LINE; write the captain's actual words without a Captain label or address before spawn, since the heading already records provenance" >&2
+    echo "error: $BRIEF ## Person's intent has an operator-address line: $ADDRESS_LINE; write the person's actual words without a label or address before spawn, since the heading already records provenance" >&2
     exit 1
   fi
   if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
-    if fm_brief_task_heading_present "$BRIEF" "## Captain's intent"; then
-      CAPTAIN_INTENT=$(fm_brief_task_heading_body "$BRIEF" "## Captain's intent")
+    if fm_brief_task_intent_present "$BRIEF"; then
+      USER_INTENT=$(fm_brief_task_intent_body "$BRIEF")
     else
       LEGACY_TASK_BODY=$(fm_brief_heading_body "$BRIEF" "# Task")
-      CAPTAIN_INTENT=$(fm_brief_marked_captain_words "$LEGACY_TASK_BODY")
-      if [ -z "$(printf '%s' "$CAPTAIN_INTENT" | tr -d '[:space:]')" ]; then
-        echo "error: legacy mixed # Task brief has no provenance-marked captain words for no-mistakes --intent; add [captain] lines or migrate to ## Captain's intent and ## Firstmate spec" >&2
+      USER_INTENT=$(fm_brief_marked_captain_words "$LEGACY_TASK_BODY")
+      if [ -z "$(printf '%s' "$USER_INTENT" | tr -d '[:space:]')" ]; then
+        echo "error: legacy mixed # Task brief has no provenance-marked person words for no-mistakes --intent; add [person] or [captain] lines or migrate to ## Person's intent and ## Orchestrator spec" >&2
         exit 1
       fi
     fi
@@ -2328,7 +2328,7 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
       printf '\n' &&
       cat "$SOURCE_BRIEF" &&
       if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
-        fm_brief_intent_overlay "$CAPTAIN_INTENT"
+        fm_brief_intent_overlay "$USER_INTENT"
       fi
   } >"$BRIEF_TMP" || {
     rm -f -- "$BRIEF_TMP"
@@ -3338,7 +3338,7 @@ $remote_only_import
 const notifyTurnEnd = $busy_notify_turnend;
 const streamMonitoring = $pi_stream_monitoring;
 const excludeTools = "$EXCLUDE_TOOLS".split(",").filter(Boolean);
-const excludeFile = $(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$CONFIG/crew-exclude-tools");
+const excludeFile = $(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$CONFIG/worker-exclude-tools");
 const statusFile = $(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$STATE/$ID.status");
 const busyEvent = (state: string, event: string, resetEpoch = 0) =>
   new Promise<void>((resolve) => {

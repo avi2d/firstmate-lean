@@ -6,7 +6,7 @@ set -u
 # shellcheck disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/fm-captain-hold-helpers.sh"
 
-# The originating work item is itself the captain call, which is what the policy
+# The originating work item is itself the person call, which is what the policy
 # prefers ("hold the work item the question gates"). Cleanup of that finished
 # work must never be the act that closes the captain's own row: the deliverable
 # is recorded on the still-held row, the call keeps reading as open on the
@@ -28,29 +28,29 @@ test_teardown_never_closes_a_captain_held_task() {
     --reason "captain must choose inline or by-reference attachments" >/dev/null \
     || fail "could not hold the originating work item for the captain"
   complete_through_sibling "$home" "$id" >/dev/null \
-    || fail "completion gate failed with the origin as its own captain call"
+    || fail "completion gate failed with the origin as its own person call"
 
   run_teardown "$home" "$id" > "$home/teardown.out" 2> "$home/teardown.err" \
     || fail "cleanup of a captain-held investigation failed: $(cat "$home/teardown.err")"
   show=$(tasks_in "$home" show "$id" --full) || fail "the captain-held row is gone after cleanup"
   assert_not_contains "$show" "state: done" \
-    "cleanup closed the captain call with no recorded answer"
+    "cleanup closed the person call with no recorded answer"
   assert_contains "$show" "state: queued" "the finished work's row still reads as worked on"
-  assert_contains "$show" "held: yes" "cleanup lifted the captain hold"
-  assert_contains "$show" "hold_kind: captain" "cleanup dropped the captain hold"
+  assert_contains "$show" "held: yes" "cleanup lifted the person hold"
+  assert_contains "$show" "hold_kind: captain" "cleanup dropped the person hold"
   assert_contains "$show" "Deliverable of the finished work: report data/$id/report.md" \
     "the deliverable was not recorded on the still-open row"
   assert_absent "$home/state/$id.meta" "cleanup did not release the finished worker record"
   assert_absent "$home/state/$id.backlog-close" \
     "successful cleanup left its pending transition record behind"
-  assert_grep "still held for the captain" "$home/teardown.out" \
+  assert_grep "still held for the person" "$home/teardown.out" \
     "cleanup did not say the row stays open for the captain"
   json=$(run_snapshot "$home") || fail "fleet snapshot failed after cleanup of a captain-held task"
   printf '%s' "$json" | jq -e --arg id "$id" '
     .backlog.records | any(.id == $id and .hold_kind == "captain" and .hold_bucket != null)
-  ' >/dev/null || fail "the snapshot no longer surfaces the captain call: $json"
+  ' >/dev/null || fail "the snapshot no longer surfaces the person call: $json"
 
-  # The ordinary path is untouched: a finished task with no captain call closes.
+  # The ordinary path is untouched: a finished task with no person call closes.
   plain=sample-plain-review
   mkdir -p "$home/data/$plain"
   tasks_in "$home" add "$plain" "Investigate the sample cache" --kind scout \
@@ -84,16 +84,16 @@ test_teardown_never_closes_a_captain_held_task() {
     || fail "forced cleanup failed: $(cat "$home/forced.err")"
   show=$(tasks_in "$home" show "$forced" --full) || fail "forced cleanup erased the captain-held row"
   assert_not_contains "$show" "state: done" \
-    "discard authority closed a captain call with no recorded answer"
-  assert_contains "$show" "state: queued" "forced cleanup left the captain call reading as worked on"
-  assert_contains "$show" "hold_kind: captain" "forced cleanup dropped the captain hold"
+    "discard authority closed a person call with no recorded answer"
+  assert_contains "$show" "state: queued" "forced cleanup left the person call reading as worked on"
+  assert_contains "$show" "hold_kind: captain" "forced cleanup dropped the person hold"
 
-  # Only a recorded answer closes the captain call, and the deliverable survives it.
+  # Only a recorded answer closes the person call, and the deliverable survives it.
   printf 'Ship attachments by reference.\n' > "$home/answer.txt"
   run_captain "$home" answer "$id" --decision-file "$home/answer.txt" >/dev/null \
-    || fail "the surviving captain call could not be answered"
+    || fail "the surviving person call could not be answered"
   show=$(tasks_in "$home" show "$id" --full) || fail "the answered row is gone"
-  assert_contains "$show" "state: done" "the recorded answer did not close the captain call"
+  assert_contains "$show" "state: done" "the recorded answer did not close the person call"
   assert_contains "$show" "Ship attachments by reference." "the captain's words were not recorded"
   assert_contains "$show" "Deliverable of the finished work: report data/$id/report.md" \
     "the answer lost the recorded deliverable"
@@ -283,15 +283,15 @@ test_retained_row_artifacts_survive_captain_answers() {
 
   answered_id=sample-artifactless-captain-answer
   tasks_in "$home" add "$answered_id" "Choose the artifactless route" --kind captain \
-    --repo sample --start >/dev/null || fail "could not create the artifactless captain call"
+    --repo sample --start >/dev/null || fail "could not create the artifactless person call"
   run_captain "$home" hold "$answered_id" --reason "captain route choice pending" \
-    >/dev/null || fail "could not hold the artifactless captain call"
+    >/dev/null || fail "could not hold the artifactless person call"
   printf 'Continue without a delivery artifact.\n' > "$home/artifactless-answer.txt"
   run_captain "$home" answer "$answered_id" --release \
     --decision-file "$home/artifactless-answer.txt" >/dev/null \
-    || fail "could not release the artifactless captain call"
+    || fail "could not release the artifactless person call"
   tasks_in "$home" 'done' "$answered_id" >/dev/null \
-    || fail "could not complete the released artifactless captain call"
+    || fail "could not complete the released artifactless person call"
 
   decision_local_id=sample-released-local-worded-decision
   tasks_in "$home" add "$decision_local_id" "Land the reviewed change" --kind ship \
@@ -373,7 +373,7 @@ test_interrupted_cleanup_keeps_the_captain_call_recoverable() {
     "worktree=$wt" "project=$home/projects/sample" \
     "harness=codex" "kind=scout" "mode=scout" "spawn_gen=fixture-$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
-  printf '# Failed cleanup\n\nThe captain call remains open.\n\n## References\n\n- fixture source\n' > "$home/data/$id/report.md"
+  printf '# Failed cleanup\n\nThe person call remains open.\n\n## References\n\n- fixture source\n' > "$home/data/$id/report.md"
   run_captain "$home" hold "$id" --reason "captain must choose after cleanup retry" >/dev/null \
     || fail "could not hold the cleanup-failure fixture"
   complete_through_sibling "$home" "$id" >/dev/null \
@@ -395,9 +395,9 @@ SH
   assert_present "$home/state/$id.meta" "a failed cleanup removed the task record"
   assert_present "$home/state/$id.backlog-close" \
     "a failed cleanup lost the pending record that replays the retention"
-  show=$(tasks_in "$home" show "$id" --full) || fail "a failed cleanup erased the captain call"
+  show=$(tasks_in "$home" show "$id" --full) || fail "a failed cleanup erased the person call"
   assert_contains "$show" "state: in_flight" "a failed cleanup changed the row before cleanup succeeded"
-  assert_contains "$show" "hold_kind: captain" "a failed cleanup dropped the captain hold"
+  assert_contains "$show" "hold_kind: captain" "a failed cleanup dropped the person hold"
   assert_not_contains "$show" "Deliverable of the finished work" \
     "the deliverable was recorded before destructive cleanup succeeded"
 
@@ -407,17 +407,17 @@ SH
     FM_CONFIG_OVERRIDE="$home/config" FM_BOOTSTRAP_NETWORK=skip \
     "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
     || fail "session start could not replay the interrupted retention: $bootstrap"
-  assert_contains "$bootstrap" "kept the captain call for $id open" \
-    "session start did not report the retained captain call"
+  assert_contains "$bootstrap" "kept the person call for $id open" \
+    "session start did not report the retained person call"
   assert_absent "$home/state/$id.meta" "session start left the interrupted task record behind"
   assert_absent "$home/state/$id.backlog-close" "session start left the pending record behind"
-  show=$(tasks_in "$home" show "$id" --full) || fail "session start erased the captain call"
-  assert_not_contains "$show" "state: done" "session start closed the captain call with no recorded answer"
-  assert_contains "$show" "state: queued" "session start did not return the captain call to the queue"
-  assert_contains "$show" "hold_kind: captain" "session start dropped the captain hold"
+  show=$(tasks_in "$home" show "$id" --full) || fail "session start erased the person call"
+  assert_not_contains "$show" "state: done" "session start closed the person call with no recorded answer"
+  assert_contains "$show" "state: queued" "session start did not return the person call to the queue"
+  assert_contains "$show" "hold_kind: captain" "session start dropped the person hold"
   assert_contains "$show" "Deliverable of the finished work: report data/$id/report.md" \
     "session start did not record the finished work's deliverable"
-  pass "an interrupted cleanup keeps the captain call recoverable and session start retains it"
+  pass "an interrupted cleanup keeps the person call recoverable and session start retains it"
 }
 
 test_answer_before_cleanup_replay_preserves_the_retained_report() {
@@ -432,7 +432,7 @@ test_answer_before_cleanup_replay_preserves_the_retained_report() {
     "worktree=$wt" "project=$home/projects/sample" \
     "harness=codex" "kind=scout" "mode=scout" "spawn_gen=fixture-$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
-  printf '# Interrupted cleanup\n\nThe captain call remains open.\n\n## References\n\n- fixture source\n' > "$home/data/$id/report.md"
+  printf '# Interrupted cleanup\n\nThe person call remains open.\n\n## References\n\n- fixture source\n' > "$home/data/$id/report.md"
   run_captain "$home" hold "$id" --reason "captain must choose after interrupted cleanup" \
     >/dev/null || fail "could not hold the answer-before-replay fixture"
   complete_through_sibling "$home" "$id" >/dev/null \
@@ -469,7 +469,7 @@ SH
   printf '%s' "$json" | jq -e \
     --arg id "$id" --arg report "data/$id/report.md" \
     '.landed | any(.id == $id and .artifact == $report)' >/dev/null \
-    || fail "the retained report disappeared when the captain answered before replay: $json"
+    || fail "the retained report disappeared when the person answered before replay: $json"
   pass "an answer before cleanup replay preserves the retained report"
 }
 
@@ -543,7 +543,7 @@ test_unusable_pending_close_record_names_its_reason() {
     "worktree=$wt" "project=$home/projects/sample" \
     "harness=codex" "kind=scout" "mode=scout" "spawn_gen=fixture-$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
-  printf '# Unusable pending close\n\nThe captain call remains open.\n\n## References\n\n- fixture source\n' > "$home/data/$id/report.md"
+  printf '# Unusable pending close\n\nThe person call remains open.\n\n## References\n\n- fixture source\n' > "$home/data/$id/report.md"
   run_captain "$home" hold "$id" --reason "captain must choose after interrupted cleanup" \
     >/dev/null || fail "could not hold the unusable pending-close fixture"
   complete_through_sibling "$home" "$id" >/dev/null \
@@ -602,20 +602,20 @@ EOF
     "worktree=$wt" "project=$home/projects/sample" \
     "harness=codex" "kind=scout" "mode=scout" "spawn_gen=fixture-$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
-  printf '# Relocated interrupted cleanup\n\nThe captain call remains open.\n\n## References\n\n- fixture source\n' > "$data/$id/report.md"
+  printf '# Relocated interrupted cleanup\n\nThe person call remains open.\n\n## References\n\n- fixture source\n' > "$data/$id/report.md"
   PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
     FM_DATA_OVERRIDE="$data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-captain-hold.sh" hold "$id" \
+    "$ROOT/bin/fm-person-hold.sh" hold "$id" \
     --reason "captain must choose after relocated interrupted cleanup" >/dev/null \
     || fail "could not hold the relocated answer-before-replay fixture"
   PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
     FM_DATA_OVERRIDE="$data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-captain-hold.sh" hold "$id-call" --title "Sibling captain call" \
+    "$ROOT/bin/fm-person-hold.sh" hold "$id-call" --title "Sibling person call" \
     --reason "captain must decide the sibling call" --repo sample --origin "$id" >/dev/null \
-    || fail "could not hold the sibling captain call"
+    || fail "could not hold the sibling person call"
   PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
     FM_DATA_OVERRIDE="$data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-captain-hold.sh" complete "$id" "$id-call" >/dev/null \
+    "$ROOT/bin/fm-person-hold.sh" complete "$id" "$id-call" >/dev/null \
     || fail "completion gate failed for the relocated answer-before-replay fixture"
   cat > "$home/fakebin/treehouse" <<'SH'
 #!/usr/bin/env bash
@@ -637,7 +637,7 @@ SH
   printf 'Proceed despite the reporting limitation.\n' > "$home/answer.txt"
   PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
     FM_DATA_OVERRIDE="$data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-captain-hold.sh" answer "$id" --decision-file "$home/answer.txt" \
+    "$ROOT/bin/fm-person-hold.sh" answer "$id" --decision-file "$home/answer.txt" \
     >/dev/null || fail "the unsupported relocated report wedged the captain's answer"
   show=$(cd "$home" && tasks-axi show "$id" --full --file "$data/backlog.md") \
     || fail "the answered relocated row disappeared"
@@ -657,7 +657,7 @@ SH
   printf '%s' "$json" | jq -e --arg id "$id" \
     '.landed | any(.id == $id) | not' >/dev/null \
     || fail "the unsupported relocated report was published as a landed delivery: $json"
-  pass "an unsupported relocated report does not wedge the captain's answer"
+  pass "an unsupported relocated report does not wedge the person's answer"
 }
 
 # A home whose data directory is relocated keeps one backlog; the predicate and
@@ -683,20 +683,20 @@ EOF
     || fail "could not create the relocated captain-hold fixture"
   write_origin_meta "$home" "$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
-  printf '# Relocated hold\n\nThe captain call remains open.\n\n## References\n\n- fixture source\n' > "$data/$id/report.md"
+  printf '# Relocated hold\n\nThe person call remains open.\n\n## References\n\n- fixture source\n' > "$data/$id/report.md"
   PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
     FM_DATA_OVERRIDE="$data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-captain-hold.sh" hold "$id" \
+    "$ROOT/bin/fm-person-hold.sh" hold "$id" \
     --reason "captain must choose the relocated sample outcome" >/dev/null \
     || fail "could not hold the relocated work item"
   PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
     FM_DATA_OVERRIDE="$data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-captain-hold.sh" hold "$id-call" --title "Sibling captain call" \
+    "$ROOT/bin/fm-person-hold.sh" hold "$id-call" --title "Sibling person call" \
     --reason "captain must decide the sibling call" --repo sample --origin "$id" >/dev/null \
-    || fail "could not hold the sibling captain call"
+    || fail "could not hold the sibling person call"
   PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
     FM_DATA_OVERRIDE="$data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-captain-hold.sh" complete "$id" "$id-call" >/dev/null \
+    "$ROOT/bin/fm-person-hold.sh" complete "$id" "$id-call" >/dev/null \
     || fail "completion gate failed for the relocated captain hold"
 
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
@@ -706,15 +706,15 @@ EOF
     || fail "cleanup of the relocated captain hold failed: $(cat "$home/teardown.err")"
   show=$(cd "$home" && tasks-axi show "$id" --full --file "$data/backlog.md") \
     || fail "the relocated captain-held row disappeared"
-  assert_not_contains "$show" "state: done" "cleanup closed the relocated captain call"
-  assert_contains "$show" "state: queued" "cleanup left the relocated captain call reading as worked on"
+  assert_not_contains "$show" "state: done" "cleanup closed the relocated person call"
+  assert_contains "$show" "state: queued" "cleanup left the relocated person call reading as worked on"
   assert_contains "$show" "hold_kind: captain" "cleanup dropped the relocated captain hold"
   assert_contains "$show" "Deliverable of the finished work: report records/$id/report.md" \
     "cleanup did not record the deliverable in the relocated backlog"
   assert_absent "$home/state/$id.meta" "cleanup left the relocated task record behind"
   assert_absent "$home/state/$id.backlog-close" "cleanup left its pending record behind"
   assert_no_grep "$id" "$home/data/backlog.md" "cleanup wrote to the empty default-location backlog"
-  pass "cleanup retains captain calls in the configured backlog"
+  pass "cleanup retains person calls in the configured backlog"
 }
 
 test_teardown_retains_a_gerrit_captain_call_with_its_change_url() {
@@ -755,7 +755,7 @@ SH
     || fail "cleanup of a captain-held Gerrit task failed: $(cat "$home/teardown.err")"
   show=$(tasks_in "$home" show "$id" --full) || fail "the captain-held Gerrit row is gone after cleanup"
   assert_contains "$show" "state: queued" "the held Gerrit row still reads as worked on"
-  assert_contains "$show" "hold_kind: captain" "cleanup dropped the captain hold"
+  assert_contains "$show" "hold_kind: captain" "cleanup dropped the person hold"
   assert_contains "$show" "Deliverable of the finished work: Gerrit change $gerrit_url" \
     "the Gerrit change URL was not recorded on the still-open row"
   assert_absent "$home/state/$id.backlog-close" \
@@ -763,10 +763,10 @@ SH
   pass "cleanup keeps a captain-held Gerrit task open and records its change URL"
 }
 
-# Done retention moves an answered captain call into the Done archive, where
+# Done retention moves an answered person call into the Done archive, where
 # tasks-axi no longer shows it; the completion gate must still count the
 # archived answer as durable, and must still refuse an archived close that
-# carries no captain answer or an attested call found nowhere.
+# carries no person answer or an attested call found nowhere.
 test_archived_answered_hold_still_satisfies_the_gate() {
   local home id archive
   home=$(make_home archived-answer)
@@ -787,7 +787,7 @@ test_archived_answered_hold_still_satisfies_the_gate() {
   run_captain "$home" answer sample-archived-call --decision-file "$home/archived-decision.txt" >/dev/null \
     || fail "answer could not close the captain-held task"
   run_captain "$home" verify "$id" >/dev/null \
-    || fail "the answered captain call did not verify before retention"
+    || fail "the answered person call did not verify before retention"
 
   perl -0pi -e 's/done_keep = 10/done_keep = 0/' "$home/.tasks.toml"
   tasks_in "$home" add sample-archived-trigger "Trigger Done retention" --kind ship --repo sample >/dev/null
@@ -820,20 +820,20 @@ test_archived_answered_hold_still_satisfies_the_gate() {
   assert_grep "sample-archived-unanswered-call" "$archive" \
     "Done retention did not archive the unanswered close"
   if run_captain "$home" verify "$id" > "$home/unanswered-verify.out" 2> "$home/unanswered-verify.err"; then
-    fail "verify accepted an archived captain call closed with no recorded answer"
+    fail "verify accepted an archived person call closed with no recorded answer"
   fi
   if run_teardown "$home" "$id" > "$home/unanswered-teardown.out" 2> "$home/unanswered-teardown.err"; then
-    fail "teardown proceeded while an archived captain call had no recorded answer"
+    fail "teardown proceeded while an archived person call had no recorded answer"
   fi
   assert_present "$home/state/$id.meta" "refused teardown removed investigation metadata"
 
   printf 'decisions_reviewed=1\ndecision_keys=sample-never-held-call\n' >> "$home/state/$id.meta"
   if run_captain "$home" verify "$id" > "$home/missing-verify.out" 2> "$home/missing-verify.err"; then
-    fail "verify accepted an attested captain call that exists nowhere"
+    fail "verify accepted an attested person call that exists nowhere"
   fi
   assert_grep "sample-never-held-call" "$home/missing-verify.err" \
-    "the refusal did not name the missing captain call"
-  pass "an answered captain call archived by Done retention still satisfies the completion gate"
+    "the refusal did not name the missing person call"
+  pass "an answered person call archived by Done retention still satisfies the completion gate"
 }
 
 # The archive location is not always beside the backlog: tasks-axi honours a
@@ -892,7 +892,7 @@ EOF
     || fail "complete refused an answered call archived to the user-configured location: $(cat "$home/userconfig-complete.err")"
   HOME="$axi_home" run_teardown "$home" "$id" >/dev/null 2> "$home/userconfig-teardown.err" \
     || fail "teardown refused a scout whose answered call was archived to the user-configured location: $(cat "$home/userconfig-teardown.err")"
-  pass "an answered captain call archived to a user-configured location still satisfies the completion gate"
+  pass "an answered person call archived to a person-configured location still satisfies the completion gate"
 }
 
 test_teardown_never_closes_a_captain_held_task

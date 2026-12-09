@@ -341,7 +341,7 @@ TURNEND_CHURN_ABSORB_SECS=${FM_TURNEND_CHURN_ABSORB_SECS:-900}  # longest a task
 # debug log, and keeps blocking WITHOUT enqueuing or exiting. The no-verb signal
 # / stale path is absorb-only-on-positive-evidence. The shared proof is an actively
 # running no-mistakes step or a busy pane via crew_is_provably_working over
-# fm-crew-state.sh; where config/turnend-churn-absorb opts in, a bare turn-end alone
+# fm-worker-state.sh; where config/turnend-churn-absorb opts in, a bare turn-end alone
 # may also use bounded pane churn since the previous poll.
 # Every other crew that stopped its turn is SURFACED, so a finish reported
 # only through interactive pane menus (no done: status) is never swallowed. An
@@ -569,7 +569,7 @@ inbox_steer_check() {  # <window> <task>
 # delegates to the unchanged all-tasks authoritative proof.
 #
 # It exists because the first two are unreachable for a harness whose semantic
-# busy state has no verified source: bin/fm-crew-state.sh can only answer unknown
+# busy state has no verified source: bin/fm-worker-state.sh can only answer unknown
 # for such an adapter, crew_is_provably_working is therefore never satisfiable,
 # and every worker turn boundary surfaced a wake with nothing to act on - the cost
 # scaling with the number of workers in flight. Pane churn needs no harness
@@ -1178,7 +1178,7 @@ wait_record() {  # <kind> <subject> <whom> <action> <age-record>
 #   - the crewmate parked at a human-owed gate and went quiet before escalating
 #     it at all: nobody was ever told, so there is no wait to defer to.
 # A `blocked` record does not count here: a blocker is not an unanswered gate
-# decision and a different action clears it. A gate awaiting the CREWMATE's own answer is
+# decision and a different action clears it. A gate awaiting the WORKER's own answer is
 # deliberately NOT evidence either: a crewmate that goes quiet before answering
 # its own gate is exactly the wedge this ladder exists to catch, so those keep
 # the unchanged schedule, reason and demand-deep-inspection wording.
@@ -1228,7 +1228,7 @@ wedge_wait_evidence() {  # <task> -> one wait_record on stdout
     && run=$(crew_gate_awaits_human_decision "$task") \
     && status_has_open_needs_decision "$statusf" "$run"; then
     wait_record 'verified wait at a parked gate' "awaiting firstmate's ask-user decision" \
-      supervisor "decide the gate's ask-user finding and relay the decision to the crewmate" ''
+      supervisor "decide the gate's ask-user finding and relay the decision to the worker" ''
     return 0
   fi
   return 1
@@ -2409,13 +2409,13 @@ endpoint:$backend:$win"
 # status_is_paused_or_captain_held reads the status LINE a worker wrote, which is
 # the only record when the worker itself is waiting. It is not the only record
 # there is: once firstmate hands work to the captain, the wait is written into the
-# BACKLOG by bin/fm-captain-hold.sh, and the worker's last line stays whatever it
+# BACKLOG by bin/fm-person-hold.sh, and the worker's last line stays whatever it
 # was - routinely `done` after a PR delivery, which no line predicate can
 # read as a wait. An alarm bounded only by the line therefore re-fires for the
 # captain's whole thinking time, on exactly the work they already have in hand.
 #
 # `open` is that record's own read-only predicate and owns its semantics: exit 0
-# still an open captain call, 1 not, 2 could not be established. Only a 0 bounds
+# still an open person call, 1 not, 2 could not be established. Only a 0 bounds
 # an alarm here, so an unreadable backlog, an incompatible or absent tasks-axi,
 # and a row this home does not carry all keep alarming exactly as they do today -
 # a wait this watcher cannot prove is not a wait.
@@ -2431,7 +2431,7 @@ task_captain_call_open() {  # <task>
   local task=$1
   CAPTAIN_CALL_IDENTITY=
   [ -n "$task" ] || return 1
-  CAPTAIN_CALL_IDENTITY=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-captain-hold.sh" \
+  CAPTAIN_CALL_IDENTITY=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-person-hold.sh" \
     open "$task" --identity 2>/dev/null) || return 1
   return 0
 }
@@ -2456,7 +2456,7 @@ captain_call_holds_decision() {  # <task> <key>
 # Queue at most the oldest due key per poll. STATE/.open-decision-reminders
 # stores <task> TAB <key> TAB <opened> TAB <last-reminder> TAB <next-delay>, so
 # watcher restarts preserve per-key backoff. Resolution removes a row on the
-# next poll; pauses and captain calls suppress reminders without resetting it.
+# next poll; pauses and person calls suppress reminders without resetting it.
 # FM_OPEN_DECISION_OVERDUE_SECS defaults to 1800; repeats start at that delay,
 # double after each repeat, and cap at FM_OPEN_DECISION_BACKOFF_MAX_SECS (14400).
 # Both settings must be canonical positive integers of at most nine digits,
@@ -2541,7 +2541,7 @@ stale_wait_declaration() {  # <task>
   printf 'declared:%s' "$(fm_wake_signal_sig "$STATE/$1.status" || true)"
 }
 
-# The same scope for a captain call, carrying the CALL's own lifecycle identity
+# The same scope for a person call, carrying the CALL's own lifecycle identity
 # beside the status signature. The status log is not enough on its own: a task
 # can be answered with `--release` and held again as a genuinely different call
 # without any status append, and binding the throttle to the signature alone let
@@ -2566,7 +2566,7 @@ stale_wait_throttled() {  # <window-key> <declaration>
 # line is real and its first sight must still reach the captain, but a delivery
 # they are already holding has nothing new to say on the next pane tick.
 # Sets STALE_WAIT_DECLARATION to the scope this sighting is bound to, and leaves
-# it EMPTY when no open captain call bounds it, so an unheld delivery, a blocker,
+# it EMPTY when no open person call bounds it, so an unheld delivery, a blocker,
 # and a failure alarm exactly as they do today.
 # Returns 0 to absorb this sighting; 1 to alarm, after which the caller records
 # the throttle through stale_wait_record once its own wake append has succeeded.
@@ -2580,7 +2580,7 @@ stale_wait_record() {  # <window-key>
   printf '%s' "$STALE_WAIT_DECLARATION" > "$STATE/.paused-resurfaced-$1"
 }
 
-# Bound a due stale alarm for an ordinary crew task held for the captain.
+# Bound a due stale alarm for an ordinary crew task held for the person.
 captain_call_stale_bound() {  # <window-key> <task> [dialog]
   local key=$1 task=$2 dialog=${3:-}
   STALE_WAIT_DECLARATION=
@@ -2682,7 +2682,7 @@ surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
     clear_pause_state "$key"
   fi
   if [ "$throttled" -eq 0 ]; then
-    triage_log "absorbed non-terminal stale (declared wait or open captain call already re-surfaced this window): $win"
+    triage_log "absorbed non-terminal stale (declared wait or open person call already re-surfaced this window): $win"
     return 0
   fi
   wake "$reason"
@@ -3657,7 +3657,7 @@ while :; do
   # Slow per-task checks (firstmate writes these, e.g. a merged-PR poll).
   # Time-based via .last-check mtime so the cadence survives watcher restarts.
   # Evaluated BEFORE the signal scan: wake() exits the cycle, so a check placed
-  # after the signal scan would be starved whenever a chatty sibling crewmate
+  # after the signal scan would be starved whenever a chatty sibling worker
   # keeps producing signals - the slow poll (e.g. merge detection) would then
   # never run until the fleet went quiet. Checks are due only every
   # CHECK_INTERVAL, so most cycles skip this block and fall straight through.
@@ -3831,7 +3831,7 @@ EOF
   fi
 
   # On the first changed signal, linger one grace period and re-scan before
-  # classifying: a crewmate's final status write and the same turn's turn-end
+  # classifying: a worker's final status write and the same turn's turn-end
   # hook land seconds apart, and reporting them as separate actionable wakes
   # costs a full firstmate turn each. The re-scan also picks up a newer
   # signature for an already-pending file (last write wins below).
@@ -3927,7 +3927,7 @@ EOF
   fi
 
   # Layer 1 backbone: pane staleness. Two consecutive identical hashes with no busy
-  # signature means the crewmate finished, is waiting, or is wedged. Each distinct
+  # signature means the worker finished, is waiting, or is wedged. Each distinct
   # stale hash is surfaced, absorbed, or timed toward escalation once (.stale-*
   # remembers the hash already classified, or the declaration a busy pane's
   # crossed turn bound already surfaced).
@@ -3979,7 +3979,7 @@ EOF
           # validating crew was surfaced as stale every few minutes despite an
           # actively-running pipeline, purely because of this stale leftover
           # line. On a NEW hash, give an active run/busy pane (the same
-          # authoritative source fm-crew-state.sh itself already prioritizes
+          # authoritative source fm-worker-state.sh itself already prioritizes
           # over the log) a chance to override before trusting the log.
           if [ "$(cat "$sf" 2>/dev/null || true)" != "$h" ]; then
             if crew_is_provably_working "$(window_to_task "$w" "$STATE")"; then
@@ -4001,7 +4001,7 @@ EOF
               # Pre-cap shape kept the count here (keep-count contract).
               wedge_episode_end "$key" 0 1
               clear_write_tracking "$key"
-              triage_log "absorbed stale (open captain call already surfaced for this status): $w"
+              triage_log "absorbed stale (open person call already surfaced for this status): $w"
             else
               stale_reason=$(stale_reason_naming_dialog "stale: $w" "$dialog")
               fm_wake_append stale "$w" "$stale_reason" || exit 1

@@ -493,7 +493,7 @@ EOF
 # Mark the current oldest as escalated after its stale wake is durably queued,
 # suppressing another wake on later polls. Wake-before-marker ordering favors
 # at-least-once recovery: a crash or marker failure can cause a rare duplicate;
-# stuck-crewmate-recovery owns the message from here.
+# stuck-worker-recovery owns the message from here.
 fm_task_inbox_record_escalated() {  # <state-dir> <task-id> <record-path>
   local dir
   dir=$(fm_task_inbox_dir "$1" "$2")

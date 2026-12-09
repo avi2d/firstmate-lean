@@ -2919,7 +2919,7 @@ fm_wake_signal_seen_size() {  # <state> <file>
 # A missing marker or unreadable signature is not a match, so uncertainty reads
 # as an unreported state.
 # This predicate never consults the owned-append ledger, which is what makes it
-# the safe gate for a captain-facing surface: a line must never be withheld from
+# the safe gate for a person-facing surface: a line must never be withheld from
 # presentation merely because this home is the writer that appended it.
 fm_wake_signal_reported_current() {  # <state> <file>
   local sig marker
@@ -3006,7 +3006,7 @@ fm_wake_status_mark_current() {  # <state> <status-file>
 #     the marker is left alone, so the watcher surfaces the file normally.
 # Later signal scans treat owned ranges as already owned even when the watcher
 # has not caught up, so separate --resolve-key answers do not each force a
-# captain-facing wake. A later, different line from any other writer grows the
+# person-facing wake. A later, different line from any other writer grows the
 # size past the owned ranges and wakes as before: task identity alone can never
 # suppress new content.
 # Each line is stamped with its emission time on the way in (status_stamp_line,

@@ -9,7 +9,7 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 OUTCOME_DIR="$STATE/terminal-outcomes"
 SCAN_MARKER="$STATE/.inactive-outcome-reconcile"
 SCAN_LOCK="$STATE/.inactive-outcome-reconcile.lock"
-CREW_STATE_BIN="${FM_INACTIVE_CREW_STATE_BIN:-$SCRIPT_DIR/fm-crew-state.sh}"
+CREW_STATE_BIN="${FM_INACTIVE_CREW_STATE_BIN:-$SCRIPT_DIR/fm-worker-state.sh}"
 
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
@@ -226,7 +226,7 @@ meta_incarnation() { # <meta>
   printf 'legacy-%s\n' "$(sha256_text "$identity")"
 }
 
-# Parse the canonical line bin/fm-crew-state.sh prints.
+# Parse the canonical line bin/fm-worker-state.sh prints.
 STATE_LINE_SEP=' · '
 
 state_line_source() { # <state-line>
@@ -275,7 +275,7 @@ terminal_outcome_pr() { # <state-line> <kind>
 }
 
 # A RUN-STEP state is the pipeline's own record of the run that just ended, and
-# rule 2b in bin/fm-crew-state.sh guarantees any terminal reading published this
+# rule 2b in bin/fm-worker-state.sh guarantees any terminal reading published this
 # way - done as well as failed - is either the attributed current run or an
 # honest unknown, so a crew's own earlier prose is the weaker witness and never
 # vetoes it - otherwise the routine ship shape

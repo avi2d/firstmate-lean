@@ -1018,7 +1018,7 @@ if (!offer.accepted) throw new Error("branch did not accept the wake offer");
 await settle(() => (globalThis.__fmPrompts ?? []).length === 1, "branch wake prompt");
 const report = globalThis.__fmSessions[0].options.customTools.find((tool) => tool.name === "fm_branch_report");
 
-// A captain-facing failure still reaches main: the report says so, one
+// A person-facing failure still reaches main: the report says so, one
 // hidden follow-up processing request carries it, and the visible entry plus
 // the store row persist the exact summary.
 const failure = await report.execute("failure-1", { task: "branch-driver", verdict: "captain", summary: "worker failed: tests red on task-9" }, undefined, undefined, {});
@@ -1031,7 +1031,7 @@ await offer.settlement;
 globalThis.__fmOnBranchPrompt = undefined;
 const processing = sentToMain.filter((sent) => sent.message.customType === "fm-branch-process");
 if (sentToMain.length !== 1 || processing.length !== 1) {
-  throw new Error(`a captain-facing failure did not reach main exactly once: ${JSON.stringify(sentToMain)}`);
+  throw new Error(`a person-facing failure did not reach main exactly once: ${JSON.stringify(sentToMain)}`);
 }
 if (processing[0].options.triggerTurn !== true || processing[0].options.deliverAs !== "followUp") {
   throw new Error(`the failure processing request must open one follow-up turn: ${JSON.stringify(processing[0].options)}`);
@@ -1051,8 +1051,8 @@ process.exit(0);
 EOF
   status=$?
   out=$(cat "$TMP_ROOT/node-output")
-  expect_code 0 "$status" "a captain-facing failure must still reach main: $out"
-  pass "a captain-facing failure reaches main as one hidden sequence-keyed processing request with its visible entry"
+  expect_code 0 "$status" "a person-facing failure must still reach main: $out"
+  pass "a person-facing failure reaches main as one hidden sequence-keyed processing request with its visible entry"
 }
 
 test_requested_healthy_outcome_and_unsolicited_routine_outcome_settlement() {
@@ -3607,7 +3607,7 @@ EOF
   status=$?
   out=$(cat "$TMP_ROOT/node-output")
   expect_code 0 "$status" "the supervision-model command must persist the pick and rebind the live branch: $out"
-  pass "supervision-model command persists the captain's pick and rebinds the live branch"
+  pass "supervision-model command persists the person's pick and rebinds the live branch"
 }
 
 test_branch_effort_pin_applies_and_absent_pin_follows_main() {

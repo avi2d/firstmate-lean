@@ -1512,7 +1512,7 @@ command_answer() {
     # tasks-axi keeps hold_kind through a close, so it is the surviving proof
     # this really was the captain's item rather than ordinary finished work.
     [ "$hold_kind" = captain ] \
-      || fail "task $id was never held for the captain; nothing to record an answer on"
+      || fail "task $id was never held for the person; nothing to record an answer on"
     write_resolution_record "$id" repaired "$body"
     remove_interrupted_answer_stamp "$id"
     task_show "$id" || fail "task $id disappeared while recording the answer"

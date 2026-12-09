@@ -240,7 +240,7 @@ test_raw_compound_launch_command_carries_the_switch() {
   rec=$(make_case raw-compound pi raw-compound-a1)
   read_case "$rec"
   printf '%s\n' '{"rules":[{"when":"current events","use":{"harness":"pi","model":"google/gemini-2.5-pro","effort":"high"}}],"default":{"harness":"pi","model":"codex-native/gpt-5","effort":"medium"}}' \
-    > "$HOME_DIR/config/crew-dispatch.json"
+    > "$HOME_DIR/config/worker-dispatch.json"
   mkdir -p "$HOME_DIR/data/raw-compound-a1"
   cat > "$HOME_DIR/data/raw-compound-a1/dispatch-selection.md" <<'EOF'
 dispatch-selection:

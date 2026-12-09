@@ -12,12 +12,12 @@
 # mode-specific Definition of done, so a promoted worker receives exactly the same
 # delivery contract as a briefed one, including the no-mistakes mode's ask-user
 # escalation rule and --yes ban. The instructions also carry `# Task` with
-# `## Captain's intent` preserved from the scout brief and promotion's ship-time
-# instructions under `## Firstmate spec`; the scout-time spec remains context but
-# is not relabeled as the ship spec. Promotion refuses leftover `{TASK}` /
-# `{FIRSTMATE_SPEC}` placeholders and a `## Captain's intent` line opening with
-# a Captain label or address (bin/fm-dod-lib.sh). A pre-subsection scout
-# brief contributes only Task lines explicitly marked as captain words to intent,
+# `## Person's intent` preserved from the scout brief and promotion's ship-time
+# instructions under `## Orchestrator spec`; the scout-time spec remains context but
+# is not relabeled as the ship spec. Promotion refuses leftover `{TASK}` / spec
+# placeholders and a `## Person's intent` line opening with
+# a person label or address (bin/fm-dod-lib.sh). A pre-subsection scout
+# brief contributes only Task lines explicitly marked as person words to intent,
 # read outside fenced blocks and indented examples so a quoted `Captain:` sample
 # never passes the provenance gate as the ask (bin/fm-dod-lib.sh).
 # A scout records no delivery posture, so promotion is where this task's delivery
@@ -273,11 +273,11 @@ PROMOTE_CONSENT_WORDS=
 
 SCOUT_BRIEF="$DATA/$ID/brief.md"
 if fm_brief_task_placeholders_present "$SCOUT_BRIEF"; then
-  echo "error: $SCOUT_BRIEF still contains {TASK} or {FIRSTMATE_SPEC}; preserve the original ask in ## Captain's intent and fill the scout-time ## Firstmate spec; promotion generates a separate ship-time spec" >&2
+  echo "error: $SCOUT_BRIEF still contains {TASK} or a spec placeholder; preserve the original ask in ## Person's intent and fill the research-time ## Orchestrator spec; promotion generates a separate worker spec" >&2
   exit 1
 fi
 if ! fm_brief_task_content_valid "$SCOUT_BRIEF"; then
-  echo "error: $SCOUT_BRIEF must contain nonempty ## Captain's intent and ## Firstmate spec subsections (or a nonempty legacy # Task body) before promotion" >&2
+  echo "error: $SCOUT_BRIEF must contain nonempty ## Person's intent and ## Orchestrator spec subsections (or a nonempty legacy # Task body) before promotion" >&2
   exit 1
 fi
 WORKER_NAME=$(fm_worker_name_from_brief "$ID" "$SCOUT_BRIEF") || {
@@ -291,21 +291,21 @@ if ! git check-ref-format --branch "$BRANCH" >/dev/null 2>&1; then
 fi
 printf -v BRANCH_Q '%q' "$BRANCH"
 if ADDRESS_LINE=$(fm_brief_intent_address_line "$SCOUT_BRIEF"); then
-  echo "error: $SCOUT_BRIEF ## Captain's intent has an operator-address line: $ADDRESS_LINE; write the captain's actual words without a Captain label or address before promotion, since the heading already records provenance" >&2
+  echo "error: $SCOUT_BRIEF ## Person's intent has an operator-address line: $ADDRESS_LINE; write the person's actual words without a label or address before promotion, since the heading already records provenance" >&2
   exit 1
 fi
-if fm_brief_task_heading_present "$SCOUT_BRIEF" "## Captain's intent"; then
-  INTENT_BODY=$(fm_brief_task_heading_body "$SCOUT_BRIEF" "## Captain's intent")
+if fm_brief_task_intent_present "$SCOUT_BRIEF"; then
+  INTENT_BODY=$(fm_brief_task_intent_body "$SCOUT_BRIEF")
 else
   TASK_BODY=$(fm_brief_heading_body "$SCOUT_BRIEF" "# Task")
   INTENT_BODY=$(fm_brief_marked_captain_words "$TASK_BODY")
 fi
 if [ -z "$(printf '%s' "$INTENT_BODY" | tr -d '[:space:]')" ]; then
-  echo "error: $SCOUT_BRIEF has no provenance-marked Captain's intent; add the captain's actual words before promotion" >&2
+  echo "error: $SCOUT_BRIEF has no provenance-marked person intent; add the person's actual words as [person] or [captain] lines before promotion" >&2
   exit 1
 fi
 
-# The promoted worker must receive the same delivery contract an ordinary ship
+# The promoted worker must receive the same delivery contract an ordinary worker
 # brief carries, so the mode-specific Definition of done is rendered from its
 # single owner (bin/fm-dod-lib.sh) rather than summarised into a hint line. A
 # promoted no-mistakes worker that never received the ask-user escalation rule or
@@ -317,12 +317,12 @@ if [ "$MODE" = no-mistakes ]; then
 fi
 IFS= read -r -d '' PROMOTION_SHIP_SPEC <<EOF || true
 If these promotion steps were already completed before a relaunch, preserve the existing \`$BRANCH_Q\` branch and continue from its current state; do not repeat them destructively.
-1. **Verify isolation before anything else.** Run \`pwd -P\` and \`git rev-parse --show-toplevel\`; both must resolve to the disposable task worktree you were launched in, such as a treehouse pool path or an Orca-managed worktree, not the primary checkout firstmate operates from. If either does not resolve to the worktree you were launched in, stop and escalate to firstmate.
+1. **Verify isolation before anything else.** Run \`pwd -P\` and \`git rev-parse --show-toplevel\`; both must resolve to the disposable task worktree you were launched in, such as a treehouse pool path or an Orca-managed worktree, not the primary checkout the orchestrator operates from. If either does not resolve to the worktree you were launched in, stop and escalate to the orchestrator.
 2. Inventory this worktree's scratch state with \`git status\` and \`git log\` before changing anything.
 3. Return to a clean $PROMOTE_BASE_WORDS, then create your branch: \`git checkout -b $BRANCH_Q --\`.
 4. Carry over only the intended fix changes. Leave scratch commits, debug edits, and experiment files behind.
 5. If you reproduced a bug, turn that reproduction into a regression test.
-6. Treat the scout-time Firstmate spec and any unmarked legacy \`# Task\` text as investigation context, not captain intent or current ship-time instructions.
+6. Treat the research-time Orchestrator spec and any unmarked legacy \`# Task\` text as investigation context, not person intent or current worker instructions.
 7. Everything else in your original instructions carries over unchanged: the status protocol; the instruction inbox and its acknowledgement; the escalation rules, including ask-user; and every safety rule, except where the current delivery contract below explicitly replaces scout-only delivery rules.
 EOF
 promote_delivery_contract() {
@@ -330,19 +330,19 @@ promote_delivery_contract() {
 # Current delivery mode contract
 This task is now kind=ship with mode=$MODE$PROMOTE_FORGE_WORDS$PROMOTE_PR_WORDS$PROMOTE_CONSENT_WORDS.
 This section supersedes every earlier brief instruction about delivery mode.
-These current ship instructions supersede the scout delivery rules and report-based Definition of done.
-Any earlier "Never push" or scout-only delivery language in this file is superseded.
-This replaces the scout rule limiting outside-worktree writes to the report and status file.
+These current worker instructions supersede the research delivery rules and report-based Definition of done.
+Any earlier "Never push" or research-only delivery language in this file is superseded.
+This replaces the research rule limiting outside-worktree writes to the report and status file.
 Keep project edits inside this worktree; keep proof and scratch output outside it, under \`$DATA/$ID/\` or a temporary directory.
 Outside the worktree, write only that task material and the status and steering-inbox records authorized below.
 Leave the worktree clean before reporting done.
 The mode-specific Definition of done below is the current delivery contract.
 
-# Current ship safety rule
+# Current worker safety rule
 EOF
   fm_ship_rule_one "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH"
   if [ -n "$PROMOTION_ASK_USER_BLOCK" ]; then
-    printf '\nThe no-mistakes ask-user escalation below supersedes the scout rule 6 escalation shape.\n'
+    printf '\nThe no-mistakes ask-user escalation below supersedes the research rule 6 escalation shape.\n'
     printf '%s\n' "$PROMOTION_ASK_USER_BLOCK"
   fi
   printf '\n'
@@ -356,12 +356,12 @@ TMP="$DATA/$ID/.ship-instructions.md.${BASHPID:-$$}"
 Your scout task has been promoted to a ship task, mode=$MODE. Your window, worktree, and context stay as they are; only the contract below changes.
 
 # Task
-## Captain's intent
+## Person's intent
 EOF
   printf '%s\n' "$INTENT_BODY"
   cat <<EOF
 
-## Firstmate spec
+## Orchestrator spec
 $PROMOTION_SHIP_SPEC
 
 EOF
@@ -378,7 +378,7 @@ BRIEF_REPLACEMENT="$DATA/$ID/.brief.md.promote.${BASHPID:-$$}"
 {
   cat "$SCOUT_BRIEF"
   printf '\n\n'
-  printf '# Current ship Firstmate spec\n%s\n\n' "$PROMOTION_SHIP_SPEC"
+  printf '# Current worker Orchestrator spec\n%s\n\n' "$PROMOTION_SHIP_SPEC"
   promote_delivery_contract
 } > "$BRIEF_REPLACEMENT" || {
   echo "error: could not render the promoted brief for mode=$MODE" >&2

@@ -1725,7 +1725,7 @@ EOF
     fi
     # STRICT: a blank or otherwise unidentified cursor row has no positive
     # container proof. This replaced the permissive blank-cursor-row rule
-    # (captain decision blank-row-injection-posture).
+    # (person decision blank-row-injection-posture).
     printf 'unknown'
     return 0
   fi

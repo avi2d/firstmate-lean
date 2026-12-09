@@ -6159,7 +6159,7 @@ EOF
     || fail "REGRESSION: the captain's live tab was closed - this is the exact 2026-07-02 self-kill incident"
   assert_not_contains "$(cat "$log")" $'\x1f''pane'$'\x1f''close'$'\x1f''w1:p1' \
     "REGRESSION: create_task closed the captain's live pane in the label-collision scenario"
-  pass "fm_backend_herdr_create_task: the label-collision startup-workspace scenario (2026-07-02 incident) leaves the captain's live tab untouched"
+  pass "fm_backend_herdr_create_task: the label-collision startup-workspace scenario (2026-07-02 incident) leaves the person's live tab untouched"
 }
 
 test_prune_refuses_a_working_agent_pane_defense_in_depth() {

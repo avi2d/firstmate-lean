@@ -1149,7 +1149,7 @@ EOF
   status=$?
   expect_code 0 "$status" "Pi dispatcher must flag a heartbeat offer independent of task scoping"
   [ -z "$out" ] || fail "Pi branch-heartbeat test printed output: $out"
-  pass "Pi dispatcher flags a fleet-wide heartbeat offer as branch-eligible"
+  pass "Pi dispatcher flags a worker-wide heartbeat offer as branch-eligible"
 }
 
 test_pi_heartbeat_is_not_ridden_into_main_by_a_co_present_check() {
@@ -4172,7 +4172,7 @@ EOF
   status=$?
   expect_code 0 "$status" "Pi must send a wake afresh once Pi dropped the accepted one, and count a captain prompt carrying it as consumed"
   [ -z "$out" ] || fail "Pi dropped-wake test printed output: $out"
-  pass "Pi sends a wake afresh once Pi dropped the accepted one, and a captain prompt carrying it consumes it"
+  pass "Pi sends a wake afresh once Pi dropped the accepted one, and a person prompt carrying it consumes it"
 }
 
 # A verified successor can die while the wake it was started for is still

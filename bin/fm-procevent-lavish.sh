@@ -106,9 +106,9 @@
 # `answers` is this adapter's half of the generic keyed-answer contract in
 # bin/fm-procevent.sh. It reports what the captain actually chose, as
 # `<task-id>\t<answer>\t<label>` lines, and stops there. It maps nothing to a
-# task, records no decision, and closes nothing: a captain answer is not special
+# task, records no decision, and closes nothing: a person answer is not special
 # to Lavish, so every rule about what a keyed answer DOES belongs to the one
-# intake in bin/fm-captain-hold.sh, which the runner feeds. A Lavish review is
+# intake in bin/fm-person-hold.sh, which the runner feeds. A Lavish review is
 # just an ephemeral discussion format that happens to carry answers.
 #
 # Only rows tagged `choice` are read. A freeform captain message is prose that may

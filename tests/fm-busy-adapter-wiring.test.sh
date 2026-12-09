@@ -148,7 +148,7 @@ echo called >> "$quota_marker"
 exit 1
 SH
   chmod +x "$quota_stub/subquo"
-  echo some-missing-tool > "$HOME_DIR/config/crew-exclude-tools"
+  echo some-missing-tool > "$HOME_DIR/config/worker-exclude-tools"
   out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR")
   expect_code 0 $? "pi spawn should succeed: $out"
   state="$HOME_DIR/state"

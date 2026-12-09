@@ -31,7 +31,7 @@ migrated from data/backlog.md id herald-retire-decision-github-delete on 2026-09
 
   run_captain "$home" verify "$scout" >/dev/null \
     || fail "verify did not resolve the attested legacy id through its migrated beads row"
-  pass "verify resolves a captain hold migrated to a beads row with a marker note"
+  pass "verify resolves a person hold migrated to a beads row with a marker note"
 }
 
 # A tasks-axi stub that knows ONLY the row ids it is given. The real
@@ -99,7 +99,7 @@ test_verify_resolves_a_hold_migrated_under_the_configured_prefix() {
     || fail "the completion gate refused the prefix-resolved hold"
   assert_contains "$out" "other-legacy-row=fm-other-legacy-row" \
     "completion did not name the row the prefix guess attested against"
-  pass "verify resolves a captain hold whose id is the legacy id under the configured prefix"
+  pass "verify resolves a person hold whose id is the legacy id under the configured prefix"
 }
 
 # The prefix guess is a name, not evidence: when a row actually carries the
@@ -315,7 +315,7 @@ SH
   PATH="$fb:$PATH" REAL_TASKS_AXI="$TASKS_AXI_BIN" \
     FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
     FM_DATA_OVERRIDE="$home/data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-captain-hold.sh" hold "$id" --reason "captain must decide" >/dev/null \
+    "$ROOT/bin/fm-person-hold.sh" hold "$id" --reason "captain must decide" >/dev/null \
     || fail "holding on a beads-configured home failed without a markdown backlog"
   assert_grep "hold $id" "$log" \
     "the captain-hold mutation never reached the configured backend"
@@ -325,12 +325,12 @@ SH
   PATH="$fb:$PATH" REAL_TASKS_AXI="$TASKS_AXI_BIN" \
     FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
     FM_DATA_OVERRIDE="$home/data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-captain-hold.sh" answer "$id" --decision-file "$decision" >/dev/null \
+    "$ROOT/bin/fm-person-hold.sh" answer "$id" --decision-file "$decision" >/dev/null \
     || fail "answering on a beads-configured home failed without a markdown backlog"
   assert_grep "update $id --body-file" "$log" \
-    "the captain answer never reached the configured backend"
+    "the person answer never reached the configured backend"
   assert_grep "done $id" "$log" \
-    "the captain answer close never reached the configured backend"
+    "the person answer close never reached the configured backend"
   assert_no_grep " --file " "$log" \
     "a captain-hold mutation passed a markdown file override to a beads home"
   pass "captain-hold mutations address the beads backend without a markdown override"
@@ -353,7 +353,7 @@ test_hold_creates_a_captain_row_when_beads_requires_due_without_custom_type() {
   if bdrow "$beads" create "raw captain" --id fm-raw-captain --type captain --due 2099-01-01 --json >/dev/null 2>&1; then
     fail "bd accepted --type captain; the fixture still has a types.custom captain registration"
   fi
-  id=fm-fresh-captain-call
+  id=fm-fresh-person-call
   run_captain "$home" hold "$id" --title "Choose the sample route" \
     --reason "captain must decide" --repo sample >/dev/null \
     || fail "hold could not create a captain row under due.required without types.custom"
