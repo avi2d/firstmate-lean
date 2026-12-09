@@ -282,6 +282,34 @@ EOF
   pass "narrow terminals shrink title and status, never the row"
 }
 
+test_age_shows_relaunch_run_time() {
+  local home fakebin out relaunched normal
+  home=$(make_home relaunch-age)
+  cat > "$home/data/backlog.md" <<'EOF'
+## In flight
+- [ ] relaunched-task - Relaunched work (repo: alpha) (kind: ship) (since 2026-12-09)
+- [ ] normal-task - Fresh work (repo: alpha) (kind: ship) (since 2026-12-09)
+EOF
+  fm_write_herdr_meta "$home/state/relaunched-task.meta" "firstmate:w1:p-relaunch" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "first_spawn_gen=s1796807304.1.1" "spawn_gen=s1796815104.1.2"
+  printf 'working: building\n' > "$home/state/relaunched-task.status"
+  fm_write_herdr_meta "$home/state/normal-task.meta" "firstmate:w1:p-normal" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.2.1"
+  printf 'working: building\n' > "$home/state/normal-task.status"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  relaunched=$(printf '%s\n' "$out" | grep '^relaunched-task' || true)
+  normal=$(printf '%s\n' "$out" | grep '^normal-task' || true)
+  assert_contains "$relaunched" "2h31m" "age stays the task age after relaunch"
+  assert_contains "$relaunched" "↻21m" "age hides the relaunched agent run time"
+  assert_not_contains "$normal" "↻" "age marks a run time without a relaunch"
+  pass "age keeps the task age and appends the relaunched run time"
+}
+
 test_empty_fleet() {
   local home out
   home=$(make_home empty)
