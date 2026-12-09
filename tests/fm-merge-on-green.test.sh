@@ -416,6 +416,24 @@ test_merge_hold_keeps_a_green_pull_request_open() {
   pass "a held pull request stays open through the real sweep, and release reopens the merge"
 }
 
+test_task_merge_hold_placed_before_the_pull_request_exists_survives_to_green() {
+  local c
+  c=$(make_case task-merge-held)
+  run_in "$c" "$ROOT/bin/fm-merge-hold.sh" hold --task task-x1 --reason "captain wants a look first" >/dev/null \
+    || fail "task-merge-held: could not record the hold before the pull request exists"
+  run_in "$c" "$ROOT/bin/fm-captain-hold.sh" hold task-x1 --title fixture --reason "fixture hold" >/dev/null \
+    || fail "task-merge-held: could not record the task hold"
+  printf 'looked at an unrelated question\n' > "$c/decision.txt"
+  run_in "$c" "$ROOT/bin/fm-captain-hold.sh" answer task-x1 --decision-file "$c/decision.txt" --release >/dev/null \
+    || fail "task-merge-held: could not answer and release the task hold"
+  expect_stays_open "$c" skip "task's merge is held for the captain" task-merge-held
+  run_in "$c" "$ROOT/bin/fm-merge-hold.sh" release --task task-x1 >/dev/null \
+    || fail "task-merge-held: could not release the hold"
+  sweep "$c"
+  [ "$(merge_calls "$c")" -eq 1 ] || fail "task-merge-held: releasing the hold did not reopen the merge"
+  pass "a task merge hold placed before the pull request exists keeps it open through a task hold answer, and release reopens the merge"
+}
+
 test_merge_waits_for_the_workers_done_report() {
   local c
   c=$(make_case no-done)
@@ -711,6 +729,7 @@ test_draft_and_conflicting_stay_open
 test_yolo_must_be_on_in_the_registry_and_the_task
 test_captain_hold_and_open_decisions_stay_open
 test_merge_hold_keeps_a_green_pull_request_open
+test_task_merge_hold_placed_before_the_pull_request_exists_survives_to_green
 test_merge_waits_for_the_workers_done_report
 test_done_line_boundary_flag_stays_open
 test_boundary_diffs_stay_open

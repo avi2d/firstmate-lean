@@ -136,7 +136,34 @@ test_bad_input_refuses() {
   pass "bad input refuses with exit 2"
 }
 
+test_hold_before_the_pull_request_exists_is_not_refused() {
+  local c rc out
+  c=$(make_home task-hold)
+  out=$(FM_STATE_OVERRIDE="$c/state" "$ROOT/bin/fm-merge-hold.sh" hold --task task-x1 --reason "captain wants a look") \
+    || fail "task-hold: a hold before the pull request exists was refused: $out"
+  case "$out" in "held: task task-x1") ;; *) fail "task-hold: unexpected hold line: $out" ;; esac
+  [ -f "$c/state/merge-holds/task/task-x1.hold" ] || fail "task-hold: the record is not at its documented path"
+  set +e
+  FM_STATE_OVERRIDE="$c/state" "$ROOT/bin/fm-merge-hold.sh" open --task task-x1 >/dev/null 2>&1; rc=$?
+  expect_code 0 "$rc" "task-hold: open of a held task must exit 0"
+  FM_STATE_OVERRIDE="$c/state" "$ROOT/bin/fm-merge-hold.sh" open --task task-x2 >/dev/null 2>&1; rc=$?
+  expect_code 1 "$rc" "task-hold: another task must not read held"
+  FM_STATE_OVERRIDE="$c/state" "$ROOT/bin/fm-merge-hold.sh" open "$URL" >/dev/null 2>&1; rc=$?
+  expect_code 1 "$rc" "task-hold: a task hold must not read as a pull request hold"
+  FM_STATE_OVERRIDE="$c/state" "$ROOT/bin/fm-merge-hold.sh" hold --task ../x --reason x >/dev/null 2>&1; rc=$?
+  expect_code 2 "$rc" "task-hold: an invalid task id must exit 2"
+  set -e
+  out=$(FM_STATE_OVERRIDE="$c/state" "$ROOT/bin/fm-merge-hold.sh" release --task task-x1) || fail "task-hold: release failed"
+  case "$out" in "released: task task-x1") ;; *) fail "task-hold: unexpected release line: $out" ;; esac
+  set +e
+  FM_STATE_OVERRIDE="$c/state" "$ROOT/bin/fm-merge-hold.sh" open --task task-x1 >/dev/null 2>&1; rc=$?
+  set -e
+  expect_code 1 "$rc" "task-hold: open after release must exit 1"
+  pass "a task merge hold can be placed before any pull request exists, reads back, and releases"
+}
+
 test_hold_round_trips_through_open
+test_hold_before_the_pull_request_exists_is_not_refused
 test_repeat_hold_keeps_the_first_record
 test_release_is_idempotent
 test_nested_project_path_round_trips
