@@ -142,6 +142,25 @@ test_footer_does_not_widen_task_column() {
   pass "footer stays out of the column layout"
 }
 
+test_title_shows_name_not_remote_path() {
+  local home fakebin out line
+  home=$(make_home path-title)
+  fm_write_herdr_meta "$home/state/path-task.meta" "firstmate:w1:p-path" \
+    "worktree=/remote/wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=/remote/code/beta" "yolo=off" "model=openai/gpt-5.2" "effort=high" \
+    "spawn_gen=s1796812764.1.1" \
+    "remote_host=winbox" "remote_route=winbox" "remote_root=/remote/code" \
+    "remote_backend=herdr" "remote_target=fm-remote:p1"
+  printf 'working [at=1796816364]: building\n' > "$home/state/path-task.status"
+  printf 'path-task\talive\tbusy\tabc\t-\t-\n' > "$home/state/.fleet-winbox"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  line=$(printf '%s\n' "$out" | grep '^path-task' || true)
+  assert_contains "$line" "beta" "title falls back to the project name"
+  assert_not_contains "$out" "/remote/code" "title shows a remote folder path"
+  pass "title shows the project name, never a path"
+}
+
 test_empty_fleet() {
   local home out
   home=$(make_home empty)
