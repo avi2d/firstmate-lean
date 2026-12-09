@@ -1738,6 +1738,10 @@ families_for_changed_path() {
           || printf '%s\n' "__unmapped__:$path"
       fi
       ;;
+    tests/fixtures/fm-merge-guard-sdk.mjs)
+      # Retired with the merge-denied owners guard: the fixture and every
+      # suite that read it are gone, so a change here selects nothing.
+      ;;
     tests/lib.sh|tests/*-helpers.sh|tests/fixtures.sh|tests/*-fixture.sh)
       # Shared top-level test files, selected by the suites that name them.
       # Must stay below the tests/fixtures/*/* arm: a case glob's * spans /, so
