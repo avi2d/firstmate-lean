@@ -417,8 +417,16 @@ Build, lint, and typecheck commands may still run.
 EOF
 }
 
-fm_pr_title_lint_line() {
+# Firstmate's merge gate (bin/fm-pr-merge.sh) refuses a GitHub PR whose title
+# fails bin/fm-pr-title-check.sh, whatever the repository's own lint says, so a
+# worker that opens such a PR checks its title against that rule too.
+FM_DOD_LIB_DIR=$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)
+
+fm_pr_title_lint_line() {  # [<forge-cli>]
   printf '%s\n' "Before you open the PR or change its title, check the title against the repository's own commitlint rules when it has them - a commitlint config, or a CI step that lints the pull request title - by running that check on it from this worktree, for example by piping the title to the repository's commitlint or running that CI step's command with the title in its environment, and fix the title until it passes."
+  if [ "${1:-gh-axi}" = gh-axi ]; then
+    printf '%s\n' "Whether or not the repository lints titles, firstmate's merge step refuses a title that is a plain phrase: write it as \`<type>(<scope>): <lowercase subject>\` with a type from build, chore, ci, docs, feat, fix, perf, refactor, revert, style, or test, and under 90 characters, and confirm it with \`$FM_DOD_LIB_DIR/fm-pr-title-check.sh '<title>'\`, which exits 0 when the title passes."
+  fi
 }
 
 # The no-mistakes block for a pr=manual project, where the worker owns the PR
@@ -462,7 +470,7 @@ EOF
   cat <<EOF
 
 When the run's outcome is passed, passed-with-skips, or passed-with-override, write the PR title and body yourself and publish them with \`$forge_cli\`:
-1. Write the PR body to a file of your own under the scratch location rule 2 names, and verify it with \`head\` before using it. Match the title and body style of the project's recent merged PRs and its contribution guide, in plain English for a reviewer who lacks your context, with no direct address, and keep any issue reference the captain's intent names. $(fm_pr_title_lint_line)
+1. Write the PR body to a file of your own under the scratch location rule 2 names, and verify it with \`head\` before using it. Match the title and body style of the project's recent merged PRs and its contribution guide, in plain English for a reviewer who lacks your context, with no direct address, and keep any issue reference the captain's intent names. $(fm_pr_title_lint_line "$forge_cli")
 2. Find the PR for your branch first (\`$forge_cli pr list --head <branch>\`). If one exists, update its title and body with \`$forge_cli pr edit <number> --title '<title>' --body-file <path>\`. Otherwise open it with \`$forge_cli pr create\` from the branch the run pushed, ready for review, not a draft$pr_base.
 3. Never post a comment or review on the PR or on any other thread, and never rely on the pipeline for the PR text: it is yours on every push.
 4. Wait for the PR's checks with \`$forge_cli pr checks <number> --watch\`, under the ten-minute command limit as the driving block bounds its waits, and run the same command again whenever it returns with checks still pending. \`$forge_cli pr checks\` exits 1 when the project reports no checks at all: that is not a failed check and needs no fix. If a check fails, commit the fix, drive a new run with the same \`--skip $skip\`, and update the PR text if the change affects it.
@@ -624,7 +632,7 @@ Ship branch: $branch
 This task ships **direct-PR**: you raise the PR yourself, without the no-mistakes pipeline.
 The task is complete only when committed on your branch.
 When it is implemented and committed, push your branch and open a PR with \`$forge_cli\` that is ready for review, not a draft$pr_base.
-${dpr_main_line}$(fm_pr_title_lint_line)
+${dpr_main_line}$(fm_pr_title_lint_line "$forge_cli")
 Before you report done, read the PR back from the forge and confirm it is not a draft $draft_check
 A draft cannot be merged, so a done report on one leaves the merge unasked.
 Then append \`done [at=<epoch>]: PR {url}\` to the status file and stop.

@@ -633,6 +633,8 @@ A pull request merges only when every one of these holds, each read by the progr
 
 Every merge goes through `bin/fm-pr-merge.sh`, which re-verifies the live head, the user hold, the per-pull-request merge hold, and every check before the forge call.
 It is given the head that read green, so a head pushed since then is refused instead of merged on the earlier head's checks.
+For a GitHub pull request it also refuses a title that fails `bin/fm-pr-title-check.sh`, which wants `<type>(<scope>): <lowercase subject>` under 90 characters.
+The `pr=manual` and direct-PR briefs tell the worker that rule and that checker, so the worker sets a passing title itself.
 A behind head can merge without an update only if GitHub reports a clean merge state and the head and base changed no shared paths since their merge base.
 The comparison counts both paths in a rename and does not treat a truncated file list as proof.
 If the paths overlap, the comparison is inconclusive, or GitHub requires the branch to be up to date, the update merges the base into the head without rebasing.

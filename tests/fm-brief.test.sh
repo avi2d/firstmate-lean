@@ -556,6 +556,43 @@ test_hand_written_pr_title_brief_without_commitlint_step_is_refused() {
   pass "fm-brief.sh: direct-PR and pr=manual briefs lint the hand-written PR title with the repository's commitlint rules"
 }
 
+# The merge step refuses a GitHub PR whose title is a plain phrase, so a worker
+# that writes its own title must be told the type(scope): subject rule and the
+# checker for it, even when the repository has no commitlint.
+test_hand_written_pr_title_brief_without_merge_gate_rule_is_refused() {
+  local home id brief rule
+  home="$TMP_ROOT/title-gate-home"
+  mkdir -p "$home/data"
+  rule="firstmate's merge step refuses a title that is a plain phrase: write it as \`<type>(<scope>): <lowercase subject>\`"
+  for id in direct-PR no-mistakes-manual forgejo no-mistakes local-only; do
+    case "$id" in
+      no-mistakes-manual) FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "brief-gate-$id" some-proj --mode no-mistakes --pr manual >/dev/null 2>&1 ;;
+      forgejo) FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "brief-gate-$id" some-proj --mode direct-PR --forge forgejo >/dev/null 2>&1 ;;
+      *) FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "brief-gate-$id" some-proj --mode "$id" >/dev/null 2>&1 ;;
+    esac
+    brief="$home/data/brief-gate-$id/brief.md"
+    assert_present "$brief" "$id: brief was not scaffolded"
+    case "$id" in
+      direct-PR|no-mistakes-manual)
+        assert_grep "$rule" "$brief" \
+          "$id: a GitHub worker must be told the title rule the merge step enforces"
+        assert_grep "$ROOT/bin/fm-pr-title-check.sh '<title>'" "$brief" \
+          "$id: the brief must name the checker that exits 0 on a passing title"
+        ;;
+      *)
+        assert_no_grep "firstmate's merge step refuses a title" "$brief" \
+          "$id: a brief whose PR never reaches the GitHub merge step must not carry the GitHub title rule"
+        ;;
+    esac
+  done
+  "$ROOT/bin/fm-pr-title-check.sh" 'feat(brief): tell workers the title rule' >/dev/null \
+    || fail "the title shape the brief teaches must pass the checker it names"
+  if "$ROOT/bin/fm-pr-title-check.sh" 'Add the thing' >/dev/null; then
+    fail "the checker the brief names must reject a plain-phrase title"
+  fi
+  pass "fm-brief.sh: GitHub hand-written PR title briefs carry the merge step's title rule and its checker"
+}
+
 # Pin the specific line the bug lived on: the no-mistakes DOD's no-mistakes
 # reference must render as plain prose with no dangling apostrophe artifact.
 test_no_mistakes_dod_wording() {
@@ -1963,6 +2000,7 @@ test_captain_examples_are_verbatim_oracle
 test_no_mistakes_dod_green_detection
 test_pr_based_dod_requires_non_draft
 test_hand_written_pr_title_brief_without_commitlint_step_is_refused
+test_hand_written_pr_title_brief_without_merge_gate_rule_is_refused
 test_ask_user_escalation_format
 test_ship_project_memory_wording
 test_herdr_lab_contract_is_explicit_and_complete
