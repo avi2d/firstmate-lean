@@ -1,7 +1,7 @@
 ---
 name: quota-array-dispatch
 description: >-
-  Load when a crew-dispatch rule or default resolves to more than one profile candidate.
+  Load when a worker-dispatch rule or default resolves to more than one profile candidate.
 user-invocable: false
 metadata:
   internal: true

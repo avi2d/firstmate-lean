@@ -8,13 +8,13 @@ The extension queues one marked follow-up.
 
 ## Guard predicates
 
-The guard checks the effective home's state only from a primary checkout.
+The guard checks the effective instance's state only from a primary checkout.
 A linked task worktree is not a primary.
 `bin/fm-primary-scope-lib.sh` owns that check for both the guard and [session start](sessionstart-nudge.md).
 
 A live task, registered process-event source, registered custom check, or pending wake can require supervision.
 `bin/fm-supervision-lib.sh` owns that decision.
-The guard checks the watcher against its home, live process identity, and beacon age.
+The guard checks the watcher against its instance, live process identity, and beacon age.
 A fresh beacon alone does not prove that its watcher still owns the cycle.
 When no watcher repair is due, the guard can remind main once about a still-owned [actionable wake](watcher-continuity.md#actionable-wakes).
 The reminder does not settle the wake.

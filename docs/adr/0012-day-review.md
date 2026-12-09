@@ -5,14 +5,14 @@ Status: accepted.
 
 ## Context
 
-The captain wants an evening board at 21:00 Moscow time with where time and API price went, quality signals, and advice that the next evening checks.
-The fleet already runs one daily job, the session reset, as a registered watcher check.
+The user wants an evening board at 21:00 Moscow time with where time and API price went, quality signals, and advice that the next evening checks.
+The workers already runs one daily job, the session reset, as a registered watcher check.
 
 ## Decision
 
 Schedule the review as a second registered watcher check with its own time and zone, separate from the session reset.
 The check compares the current instant in the configured IANA zone, so a host clock in another zone still fires at the configured local time.
-The review reads the current home's records and renders one board.
+The review reads the current instance's records and renders one board.
 
 ## Consequences
 

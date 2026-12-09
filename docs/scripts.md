@@ -2,7 +2,7 @@
 
 The supervisor drives these; interactive entrypoints work by hand too, while `*-lib.sh` files are sourced helpers.
 Each row is one purpose clause only: the script's own header comment is the authoritative description of its behavior, flags, and contracts, so read the header before first use.
-If you have changed away from the firstmate home in an interactive shell, invoke these scripts by absolute path through the repo's `bin/` directory; the scripts self-locate internally after they start.
+If you have changed away from the firstmate instance in an interactive shell, invoke these scripts by absolute path through the repo's `bin/` directory; the scripts self-locate internally after they start.
 The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md](architecture.md#no-mistakes-gate-authority-boundary), while `docs/sessionstart-nudge.md` covers the silent session-open hook use; `fm-gate-refuse-lib.sh`'s header owns its exact contract.
 
 | Script                   | Purpose                                                                              |
@@ -11,36 +11,36 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-sessionstart-nudge.sh` | Print the native session-start hook nudge when the primary has not already run the digest |
 | `fm-sessionstart-run.sh` | Route a native session-open hook to the full digest, a context re-emit, or the nudge |
 | `fm-operational-input.sh` | Construct and parse the canonical cross-language operational-input protocol |
-| `fm-bootstrap.sh`        | Detect toolchain and fleet problems, run the locked session-start sweeps, and install approved tools |
+| `fm-bootstrap.sh`        | Detect toolchain and workers problems, run the locked session-start sweeps, and install approved tools |
 | `fm-startup-network.sh`  | Run session start's network checks and inactive-outcome scan off its blocking path, retaining reports and durable findings |
-| [`fm-fleet-sync.sh`](fleet-sync.md) | Refresh project clones with safe fast-forwards, self-heals, `STUCK:` reports, branch pruning, and bounded recovery from an orphaned `.git/packed-refs.lock`. `--remote` refreshes an execution home's clone |
-| `fm-fleet-snapshot.sh`   | Print structured fleet snapshot JSON and refresh only its parent-side remote-ledger cache (schema `fm-fleet-snapshot.v1`) |
-| `fm-fleet-ledger.sh`     | Append the opt-in fleet activity ledger's records ([contract](fleet-ledger.md))      |
-| `fm-fleet-view.sh`       | Render the fleet snapshot as a human Markdown view                                   |
-| `fm-workers-status.sh`   | Render one compact terminal row per worker from the fleet snapshot                   |
-| `fm-update.sh`           | Update the local Firstmate checkout or a [registered execution home](remote-workers.md#update-an-execution-home) |
-| `fm-on.sh`               | Execute one tracked Firstmate command in a configured remote execution home, using its job worker except for the doctor bootstrap |
+| [`fm-fleet-sync.sh`](fleet-sync.md) | Refresh project clones with safe fast-forwards, self-heals, `STUCK:` reports, branch pruning, and bounded recovery from an orphaned `.git/packed-refs.lock`. `--remote` refreshes a runner's clone |
+| `fm-fleet-snapshot.sh`   | Print structured workers snapshot JSON and refresh only its parent-side remote-ledger cache (schema `fm-fleet-snapshot.v1`) |
+| `fm-fleet-ledger.sh`     | Append the opt-in workers activity ledger's records ([contract](fleet-ledger.md))      |
+| `fm-fleet-view.sh`       | Render the workers snapshot as a human Markdown view                                   |
+| `fm-workers-status.sh`   | Render one compact terminal row per worker from the workers snapshot                   |
+| `fm-update.sh`           | Update the local Firstmate checkout or a [registered runner](remote-workers.md#update-a-runner) |
+| `fm-on.sh`               | Execute one tracked Firstmate command in a configured remote runner, using its job worker except for the doctor bootstrap |
 | `fm-remote-job-lib.sh`   | Shared bounded remote job queue, worker readiness, LaunchAgent contract, and filesystem-composed PATH |
 | `fm-remote-job-worker.sh` | Long-lived remote queue worker for tracked `fm-*.sh` commands in the account runtime |
 | `fm-remote-job-reap-orphans.sh` | Stop remote job workers left running by a pruned code root, never one whose checkout still exists |
 | `fm-remote-doctor.sh`    | Check and optionally repair remote worker readiness |
-| [`fm-remote-sync.sh`](remote-workers.md#inputs-and-brief-updates) | Copy a remote worker's `data/<task>/inputs/` and current brief text to its execution home |
+| [`fm-remote-sync.sh`](remote-workers.md#inputs-and-brief-updates) | Copy a remote worker's `data/<task>/inputs/` and current brief text to its runner |
 | `fm-remote-sync-lib.sh`  | Parent-side archive, path rewrite, and unreadable-path warning that `fm-spawn.sh` and `fm-remote-sync.sh` share |
-| `fm-captain-hold.sh`     | Hold tasks for the user, record the user's answers, gate investigation completion, and report record divergence between the status log and the backlog |
-| `fm-decision-hold.sh`    | One-release compatibility shim mapping the retired decision commands onto fm-captain-hold.sh |
-| `fm-brief.sh`            | Scaffold ship (explicit `--mode`, plus the project's registered `--forge` and `--pr`), scout and Herdr-lab briefs, with User's intent and Firstmate spec subsections on ship/scout |
-| [`fm-dod-lib.sh`](../bin/fm-dod-lib.sh) | Own ship/scout worker role scope, ship definitions of done, the named-head reachability gate on ship `done:` acceptance, and the no-mistakes `--intent` contract |
+| `fm-user-hold.sh`     | Hold tasks for the user, record the user's answers, gate investigation completion, and report record divergence between the status log and the backlog |
+| `fm-decision-hold.sh`    | One-release compatibility shim mapping the retired decision commands onto fm-user-hold.sh |
+| `fm-brief.sh`            | Scaffold PR worker (explicit `--mode`, plus the project's registered `--forge` and `--pr`), research worker and Herdr-lab briefs, with User's intent and Firstmate spec subsections on PR worker/scout |
+| [`fm-dod-lib.sh`](../bin/fm-dod-lib.sh) | Own PR worker/scout worker role scope, PR worker definitions of done, the named-head reachability gate on PR worker `done:` acceptance, and the no-mistakes `--intent` contract |
 | `fm-brief-heading-lib.sh` | Single owner of reading a brief's sections, shared by the `--intent` contract, spawn and promotion validation, and `fm-dispatch-resolve.sh`; a heading line inside the task text does not end the `# Task` section or a subsection |
 | `fm-herdr-lab.sh`        | Provision and guardedly operate an isolated, never-default Herdr lab session         |
 | `fm-herdr-lab-viewer.py` | The pty engine behind `fm-herdr-lab.sh viewer`: one real foreground Herdr client on a non-zero window grid |
-| `fm-lab-home.sh`         | Mint disposable lab homes and manage their isolated tmux socket directories       |
+| `fm-lab-home.sh`         | Mint disposable lab instances and manage their isolated tmux socket directories       |
 | `fm-install-herdr.sh`    | Install CI's exact-version Herdr pin with official asset URL, SHA-256, and protocol checks |
 | `fm-install-treehouse.sh`| Install CI's exact-version Treehouse pin for real-Herdr E2E that needs spawn worktrees |
 | `fm-herdr-ci-cleanup.sh` | Snapshot and tear down only job-owned `fm-lab-*` sessions in the Herdr CI lane       |
 | `fm-test-run.sh`         | Behavior-test runner: selection, portable lanes, bounded concurrency, budgets, coverage guard, timing/JSON; refuses to execute in the repository primary checkout when `FM_TASK_ID` marks a task worker |
 | `fm-test-isolation-proof.sh` | Concurrent isolation harness and portable candidate set owner |
 | `fm-ensure-agents-md.sh` | Manually initialize project agent-memory files (see the helper's header and help) |
-| `fm-capacity.sh`         | Report of open lanes against the optional `config/lane-capacity` target and host headroom for queued-work dispatch; `--publish` writes this home's `state/lane-capacity.json` |
+| `fm-capacity.sh`         | Report of open lanes against the optional `config/lane-capacity` target and host headroom for queued-work dispatch; `--publish` writes this instance's `state/lane-capacity.json` |
 | `fm-guard.sh`            | Warn on primary-checkout tangles, main-session pending wakes, and unhealthy supervision |
 | `fm-primary-scope-lib.sh` | Shared marker-or-plain-checkout primary-home predicate for tracked hooks             |
 | `fm-session-lock-lib.sh` | Shared session-lock ownership from harness ancestry, a trusted Claude session id, or on Windows/Git Bash a published harness pid, for fm-lock.sh and the Claude Stop auto-arm, plus the reclaim verdict recovery callers apply, the ps-free identity fallback behind it, and the read-only lock inspection behind `fm-lock.sh status` and `fm-inbox.sh ready` |
@@ -51,9 +51,9 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-supervision-instructions.sh` | Render the session-start primary-harness supervision block or the one-line repair instruction |
 | `fm-remote-readiness-lib.sh` | Shared execution-home readiness gate: check and, when needed, repair then re-check through `fm-remote-doctor.sh` |
 | [`fm-project-origin-lib.sh`](../bin/fm-project-origin-lib.sh) | Accepted origin-form owner shared by both remote provisioning boundaries |
-| `fm-lavish-address-lib.sh` | Lavish `host:port` validation and an execution home's supervisor-reachable board URL |
-| `fm-spawn.sh`            | Spawn ship and scout workers, including `id=repo` batches on the resolved harness and runtime backend. The project is a path, a bare name, or `projects/<name>` |
-| `fm-git-strip-ai-trailers.sh` | Strip known AI commit trailers at commit-msg time and install that hook, plus any forge=external push guard, for a fleet launch |
+| `fm-lavish-address-lib.sh` | Lavish `host:port` validation and a runner's supervisor-reachable board URL |
+| `fm-spawn.sh`            | Spawn PR worker and research worker workers, including `id=repo` batches on the resolved harness and runtime backend. The project is a path, a bare name, or `projects/<name>` |
+| `fm-git-strip-ai-trailers.sh` | Strip known AI commit trailers at commit-msg time and install that hook, plus any forge=external push guard, for a workers launch |
 | `fm-home-write-diff.sh` | Record `~/.claude` and `~/.pi/agent` at spawn and report what changed there at cleanup, read-only |
 | `fm-git-push-guard.sh`  | Refuse a forge=external task's pushes to the shared origin and of task-prefixed branches, and write its per-task guard record ([design](external-review-forge.md)) |
 | `fm-backend.sh`          | Runtime-backend selection, meta helpers, selector resolution, and operation dispatch |
@@ -61,7 +61,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-agent-process-lib.sh` | Backend-neutral harness-process name classifier shared by recovery-grade adapters |
 | `fm-shell-line-lib.sh` | Single owner of the history guard: every pane-shell line carries one leading space shells skip, while agent-composer text stays verbatim |
 | `backends/herdr.sh`      | Herdr session-provider adapter with its own required CI lane                         |
-| `fm-project-mode.sh`     | Resolve a project's registered delivery posture, forge binding, PR-text binding, or ship-branch prefix from `data/projects.md` for project sync, home seeding, and the forge and PR-text agreements a ship spawn or scout promotion applies |
+| `fm-project-mode.sh`     | Resolve a project's registered delivery posture, forge binding, PR-text binding, or ship-branch prefix from `data/projects.md` for project sync, instance seeding, and the forge and PR-text agreements a PR worker spawn or research worker promotion applies |
 | `fm-forge-detect.sh`     | Propose a clone's forge binding from its origin remote for project-add intake, never recording it |
 | [`fm-merge-local.sh`](../bin/fm-merge-local.sh) | Fast-forward a `local-only` project's local default branch to the approved recorded commit |
 | `fm-review-diff.sh`      | Review a worker branch or resolved PR head against the authoritative base          |
@@ -73,15 +73,15 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-procevent-quota.sh`  | Wake Firstmate when tracked quota drops below a threshold, is exhausted, or cannot be polled |
 | `fm-procevent-orc-dash.sh` | Wake Firstmate on each orc-dash alert event and record its verdict where the orc-dash panel reads it |
 | `fm-procevent-when.sh`   | Fire a trust-bound deterministic action at most once when its registered condition holds, then wake with the outcome |
-| `fm-procevent-merge-on-green.sh` | Keep this home's merge-on-green sweep running between supervision turns |
+| `fm-procevent-merge-on-green.sh` | Keep this instance's merge-on-green sweep running between supervision turns |
 | `fm-merge-on-green.sh`   | Assess a green `+yolo` task pull request for a merge or branch update |
-| `fm-gate-refuse-lib.sh`  | Shared gate-context lifecycle boundary for real and lab homes                      |
+| `fm-gate-refuse-lib.sh`  | Shared gate-context lifecycle boundary for real and lab instances                      |
 | `fm-watch-arm.sh`        | Verified home-scoped watcher arm wrapper with loud cycle endings and bounded lifecycle ledger |
 | `fm-watch.sh`            | Singleton-safe watcher: absorb benign signals and exit on actionable wakes |
 | `fm-ready-capacity.sh`   | List ready backlog items for the ready-capacity wake, or print the first ready item's dispatch handoff or blocker with `--disposition` |
 | `fm-watch-key-lib.sh`    | Shared per-window watcher marker identity for the watcher and away daemon             |
 | `fm-inactive-reconcile.sh` | Reconcile long-inactive direct worker terminal outcomes without forge access |
-| `fm-crew-state.sh`       | Print one deterministic current-state line for a crew                                |
+| `fm-worker-state.sh`       | Print one deterministic current-state line for a worker                                |
 | `fm-nm-run-lib.sh`       | Single owner of shared no-mistakes run-attribution primitives and rules             |
 | `fm-pipeline-spend.sh`   | Attribute a task's no-mistakes pipeline spend to the task and keep it in the private spend ledger |
 | `fm-tangle-lib.sh`       | Shared default-branch resolution and primary-checkout tangle classification          |
@@ -90,7 +90,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-supervision-lib.sh`  | Shared in-flight-work-without-fresh-watcher-beacon predicate                         |
 | `fm-ff-lib.sh`           | Shared guarded fast-forward/reconcile helper for local and remote updates, with durable divergence markers |
 | `fm-lock-lib.sh`         | Shared "is this git lock provably abandoned?" proof used by teardown and fleet-sync   |
-| `fm-tasks-axi.sh`        | Run `tasks-axi` against this home's backlog from any working directory               |
+| `fm-tasks-axi.sh`        | Run `tasks-axi` against this instance's backlog from any working directory               |
 | `fm-tasks-axi-lib.sh`    | Shared backlog-backend selector and `tasks-axi` compatibility probe                  |
 | `fm-backlog-transition-lib.sh` | Pair task-record changes with their backlog transitions and replay interrupted closes |
 | `fm-subquo-lib.sh`       | Read, validate, and match account rows from the published subquo quota snapshot |
@@ -131,10 +131,10 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-pr-reviewers.sh`     | Read-only: suggest reviewers from GitHub's own author mapping of recent commits on a pull request's changed files, never requesting one |
 | `fm-merge-outcome-lib.sh` | Publish a confirmed merge's durable, role-routed supervision outcome                 |
 | `fm-merge-authority-lib.sh` | Resolve merge authority at the gate, persist it against the accepted canonical PR, and identity-check its later poll consumption |
-| `fm-promote.sh`          | Promote a scout task in place to a protected ship task with an explicit delivery mode, write the ship instructions carrying that mode's definition of done, and supersede the task's brief so a later relaunch cannot revive stale scout delivery text |
-| `fm-teardown.sh`         | Fail-closed teardown: return landed ship worktrees, require completed scout deliverables |
-| `fm-harness.sh`          | Detect the running harness, resolve crew harness, model, and effort, and validate the native-only `ultra` effort |
+| `fm-promote.sh`          | Promote a research worker task in place to a protected PR worker task with an explicit delivery mode, write the PR worker instructions carrying that mode's definition of done, and supersede the task's brief so a later relaunch cannot revive stale research worker delivery text |
+| `fm-teardown.sh`         | Fail-closed teardown: return landed PR worker worktrees, require completed research worker deliverables |
+| `fm-harness.sh`          | Detect the running harness, resolve worker harness, model, and effort, and validate the native-only `ultra` effort |
 | `fm-lock.sh`             | Per-home firstmate session lock                                                      |
 | `fm-inbox.sh`            | The user's out-of-band capture surface: queue a note (optionally idempotent by request id), announce or repair its wake, record a durable primary reply, and emit bounded receipts and primary-readiness JSON |
-| `fm-handoff.sh`          | Hand a task proposal for a project another home owns to that home's inbox, never to its backlog |
-| `fm-project-owner-lib.sh` | Read the machine-wide project ownership record and refuse spawn, backlog add, and ready dispatch of a project another home owns |
+| `fm-handoff.sh`          | Hand a task proposal for a project another instance owns to that instance's inbox, never to its backlog |
+| `fm-project-owner-lib.sh` | Read the machine-wide project ownership record and refuse spawn, backlog add, and ready dispatch of a project another instance owns |

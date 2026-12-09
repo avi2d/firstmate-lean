@@ -5,17 +5,17 @@ Status: accepted.
 
 ## Context
 
-Remote workers append status host-side, while wake classification, the open-decision fold, and Bearings read this home's state/<id>.status.
-One remote job lane serializes every job for a home, so one long poll per task would queue behind itself and starve the feed.
+Remote workers append status host-side, while wake classification, the open-decision fold, and Bearings read this instance's state/<id>.status.
+One remote job lane serializes every job for an instance, so one long poll per task would queue behind itself and starve the feed.
 Spawn already publishes the remote route record, and the reply channel already proved the mirror, dedup, normalization, document fetch, and self-announcing contract for one fixed log.
 
 ## Decision
 
-Each execution home gets one multiplexed feed instead of one poll per task.
+Each runner gets one multiplexed feed instead of one poll per task.
 The host-side reader polls every listed state/<task>.status through the single-log delta reader with a zero wait, so per-task snapshot, continuity, whole-line, and bound behavior stay unchanged.
 The feed frames whole per-task delta blocks behind a small envelope and returns as soon as any task has news.
 An empty window exits with the same status the single-log reader uses, and the feed command is preemptible like that reader.
-The main-side adapter is generalized from the reply adapter: per-task cursor vectors assembled from this home's own task records, per-task dedup and normalization, structured report pointer fetch into this home's own data/<task>/ tree, and the self-announcing contract.
+The main-side adapter is generalized from the reply adapter: per-task cursor vectors assembled from this instance's own task records, per-task dedup and normalization, structured report pointer fetch into this instance's own data/<task>/ tree, and the self-announcing contract.
 A pointer outside the source task's own tree never transfers.
 Spawn arms the route feed after publishing the remote route record.
 

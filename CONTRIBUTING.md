@@ -38,8 +38,8 @@ Coordinate any workflow rollback with its required-check names so a retired chec
 - This repo is a template for running a firstmate orchestrator agent.
   [`AGENTS.md`](AGENTS.md) owns the supervisor contract, role boundary, and skill triggers.
 - Only shared material is tracked: `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `.tasks.toml`, `.github/workflows/`, `bin/`, `.agents/skills/`, and `skills/`.
-  `.agents/skills/` holds agent-loaded skills that assume a live firstmate home and carry `metadata.internal: true` so installers such as [skills.sh](https://skills.sh) hide them from discovery; `skills/` holds standalone, installer-facing public skills with no firstmate dependency (see the README's "Two-tier skill layout").
-  Everything personal to one user's fleet (`.env`, `data/`, `state/`, `config/`, `projects/`, `.no-mistakes/`) is gitignored; never commit it.
+  `.agents/skills/` holds agent-loaded skills that assume a live firstmate instance and carry `metadata.internal: true` so installers such as [skills.sh](https://skills.sh) hide them from discovery; `skills/` holds standalone, installer-facing public skills with no firstmate dependency (see the README's "Two-tier skill layout").
+  Everything personal to one user's workers (`.env`, `data/`, `state/`, `config/`, `projects/`, `.no-mistakes/`) is gitignored; never commit it.
   The root `.tasks.toml` is tracked `tasks-axi` config for `data/backlog.md`; compatible `tasks-axi` is the default backend for routine backlog mutations, with the compatibility definition owned by [`docs/configuration.md`](docs/configuration.md) ("Backlog backend").
   A local `config/backlog-backend=manual` opt-out forces firstmate's routine backlog updates to hand-editing and stays gitignored.
   A local `config/backend` file stays gitignored; [runtime backend configuration](docs/configuration.md#runtime-backend-configbackend--fm_backend) owns supported values, selection, and limits.
@@ -63,7 +63,7 @@ Coordinate any workflow rollback with its required-check names so a retired chec
 
 ## Development
 
-Tracked changes to firstmate itself - `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `.tasks.toml`, `.github/workflows/`, `bin/`, `.agents/skills/`, and `skills/` - ship through the `no-mistakes` pipeline on a feature branch and require an explicit merge approval.
+Tracked changes to firstmate itself - `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `.tasks.toml`, `.github/workflows/`, `bin/`, `.agents/skills/`, and `skills/` - go through the `no-mistakes` pipeline on a feature branch and require an explicit merge approval.
 Before making any such change, load the agent-only `firstmate-coding-guidelines` skill (`.agents/skills/firstmate-coding-guidelines/SKILL.md`).
 It has the knowledge-placement rules that keep `AGENTS.md` from regrowing after each diet pass.
 Firstmate adds this skill's load line to firstmate-repo briefs by hand; the [coding-guidelines skill](.agents/skills/firstmate-coding-guidelines/SKILL.md#trigger-hygiene) owns the scaffold's detection limits.
@@ -76,7 +76,7 @@ The `firstmate-coding-guidelines` skill owns the rule that local no-mistakes Tes
 Tests run only in CI: push the branch and read the pull request's checks, which run the behavior tests the change selects plus the always-run selector-contract core.
 A firstmate worker's guard refuses `bin/fm-test-run.sh` and every `tests/*.test.sh` script on the worker's machine.
 The core is the `fm-test-run` and `fm-test-fixtures` contract tests.
-The pipeline publishes that evidence itself, so never hand-commit `.no-mistakes/` paths onto a feature branch; CI rejects them as tracked personal fleet paths.
+The pipeline publishes that evidence itself, so never hand-commit `.no-mistakes/` paths onto a feature branch; CI rejects them as tracked personal workers paths.
 
 Check the toolbelt before pushing.
 The secrets scan checks committed branch changes, including unpushed commits.
@@ -108,11 +108,11 @@ Those sleeps look like recoverable overhead - the watch-triage suite (`fm-watch-
 Sampling less often does not remove that wait, it only delays detection: raising the interval to 0.5s and charging each sample proportionally measured the unsplit suite at 435s and 440s against 390s and 393s for the unchanged script, back to back on 2026-09-03, because each of its ~40 poll-cycle waits and ~73 process-exit waits paid up to half a second more.
 Some of those loops are also catching a transient rather than waiting for a settled condition, so a coarser sample can step over the state they assert on.
 Discover tests by listing `tests/*.test.sh`: each is a self-contained bash script named `<subject>.test.sh`, and its header comment describes what it covers.
-Shared test helpers live in `tests/lib.sh`, `tests/fixtures.sh`, `tests/wake-helpers.sh`, `tests/watch-triage-helpers.sh`, `tests/fm-captain-hold-helpers.sh`, and `tests/git-config-helpers.sh`.
+Shared test helpers live in `tests/lib.sh`, `tests/fixtures.sh`, `tests/wake-helpers.sh`, `tests/watch-triage-helpers.sh`, `tests/fm-user-hold-helpers.sh`, and `tests/git-config-helpers.sh`.
 `tests/lib.sh` holds reporters, temp roots, and git fixtures.
 `tests/fixtures.sh` holds fake toolchain and spawn-world builders.
 `tests/watch-triage-helpers.sh` holds shared fixtures for the split watch-triage suites.
-`tests/fm-captain-hold-helpers.sh` holds shared fixtures for the split captain-hold-lifecycle suites.
+`tests/fm-user-hold-helpers.sh` holds shared fixtures for the split user-hold-lifecycle suites.
 `tests/git-config-helpers.sh` holds fixture Git isolation from the host global and system configuration and from an inherited repository location such as `GIT_DIR`.
 `tests/lib.sh` and `tests/herdr-test-safety.sh` already source it.
 A suite that sources neither must source it itself before its first Git operation so a direct invocation stays isolated.

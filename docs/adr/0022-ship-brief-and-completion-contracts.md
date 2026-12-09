@@ -1,10 +1,10 @@
-# 0022: Ship brief and completion contracts
+# 0022: PR worker brief and completion contracts
 
 Status: accepted.
 
 ## Decision
 
-Ship scaffolding and scout promotion share one renderer so both paths give workers the same delivery and approval rules.
+PR worker scaffolding and research worker promotion share one renderer so both paths give workers the same delivery and approval rules.
 The renderer binds the mode, task branch, and forge to the brief that spawn verifies.
 Local-only work also latches the first accepted commit so approving that work cannot land a replacement commit.
 
@@ -30,7 +30,7 @@ A heading supplies provenance without becoming part of the text sent to validati
 Skip fenced and indented examples when finding section boundaries so a quoted heading cannot change which text counts as intent.
 Retain the examples the person actually wrote.
 The text must stand alone, so relay the substance of a referenced decision rather than its address.
-Place the worker role before other launch instructions so those instructions cannot grant access to another home's endpoints.
+Place the worker role before other launch instructions so those instructions cannot grant access to another instance's endpoints.
 
 ## Consequence
 

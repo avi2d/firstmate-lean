@@ -8,7 +8,7 @@ This document is the maintainer-architecture owner for the package manifest, ena
 
 The first extension binding is one complete vertical capability, not a general plugin system.
 It lets a trusted package maintained outside Firstmate provide a long-polling process-event adapter while Firstmate core keeps source ownership, process supervision, durable capture, announcement, handling, and retirement.
-The capability is explicitly enabled per home, independently installed per host, and permanently inert when the binding registry is absent.
+The capability is explicitly enabled per instance, independently installed per host, and permanently inert when the binding registry is absent.
 It follows the project's vision by keeping consent explicit, commands flat and inspectable, mechanics deterministic, evidence non-authoritative, and the feature independent of every worker harness and session provider.
 
 This version does not define lifecycle sinks, delivery providers, runtime backends, worker-launch grants, before or after hooks, instruction injection, project discovery, extension-selected destinations, task mutation, merges, decisions, force, discard, cleanup, or credential installation.
@@ -27,20 +27,20 @@ A captured external result therefore remains unhandled until the existing Firstm
 
 ## Discovery and package installation
 
-Discovery reads only regular mode-`0600` JSON files in the effective home's mode-`0700` `config/extensions.d/` directory.
-The effective home follows the repository convention of `FM_HOME`, then `FM_ROOT_OVERRIDE`, then the tracked Firstmate root, but no environment value names a package or binding inside that home.
+Discovery reads only regular mode-`0600` JSON files in the effective instance's mode-`0700` `config/extensions.d/` directory.
+The effective instance follows the repository convention of `FM_HOME`, then `FM_ROOT_OVERRIDE`, then the tracked Firstmate root, but no environment value names a package or binding inside that instance.
 The current directory, project files, task copies, worker text, Pi packages, and package-manager metadata are never searched.
 A package cannot bind an adapter name already owned by an installed `bin/fm-procevent-<adapter>.sh` built-in.
 If a later Firstmate release adds the same built-in name, already captured extension evidence retains its immutable package owner and is never reinterpreted by that built-in; the pinned extension registration remains explicit until owner-matched retirement.
 
-`bind` takes one explicit package directory outside the active home and outside every Git project or task copy.
+`bind` takes one explicit package directory outside the active instance and outside every Git project or task copy.
 It rejects path-component symlinks, symlinks anywhere in the package tree, hard-linked files, non-regular entries, files owned by another user, and group or world-writable package paths.
 It bounds the tree to 4,096 entries and 64 MiB, includes every directory, relative path, executable bit, file size, and file digest in one deterministic SHA-256 tree digest, and separately binds the manifest and entrypoint digests.
 
-After validation, the host copies the complete package into `data/extensions/packages/<id>/<version>/<tree-digest>/` under the active home.
+After validation, the host copies the complete package into `data/extensions/packages/<id>/<version>/<tree-digest>/` under the active instance.
 Installed directories are mode `0555`, installed executable files are mode `0555`, and other installed files are mode `0444`.
 Every invocation revalidates canonical confinement, owner, modes, links, the complete tree digest, manifest digest, and entrypoint digest before executing anything.
-The enabled binding points only at that content-addressed home-local copy, so two local or remote homes install the same package identity at independent absolute paths.
+The enabled binding points only at that content-addressed home-local copy, so two local or runners install the same package identity at independent absolute paths.
 
 ## Package manifest
 
@@ -71,7 +71,7 @@ Host protocols, capability versions, adapter names, and consent names are non-em
 This manifest version accepts exactly one `process-event-adapter` capability and rejects every unknown top-level or capability field.
 Supported consent facts are `network`, `credential-store`, `task-metadata`, and `artifact-references`.
 The host records every fact as true or false and requires an explicit `--consent` for each fact the manifest requires.
-`credential-store` is the only fact that changes the minimal child environment: when true, the host may preserve the operator's home and standard credential-store path variables.
+`credential-store` is the only fact that changes the minimal child environment: when true, the host may preserve the operator's instance and standard credential-store path variables.
 The other facts are honest consent records rather than an operating-system network or filesystem sandbox.
 
 ## Enabled binding
@@ -81,7 +81,7 @@ The mode-`0600` document has schema `firstmate.extension-binding.v1` and exactly
 
 - `extension_id` and `extension_version` match the manifest.
 - `source` records the canonical local-directory source path for inspection or reinstall.
-- `package_root` is the canonical content-addressed path in this home.
+- `package_root` is the canonical content-addressed path in this instance.
 - `manifest_sha256`, `package_digest`, `entrypoint`, and `entrypoint_sha256` bind the complete installed identity.
 - `host_protocol` is the highest common supported host protocol.
 - `capabilities` contains only the explicitly enabled adapter-name subset and selected `process-event-adapter` version.
@@ -111,7 +111,7 @@ Each JSON envelope is limited to 65,536 bytes, extension stderr is limited to 8,
 The parser rejects malformed UTF-8, a byte-order mark, duplicate object keys, unknown fields, unescaped controls, unpaired surrogates, multiple documents, and trailing bytes.
 A tracked static core launch barrier publishes one exact host-created process group before the host releases package code, without `eval`, generated source, a shell, or a package-controlled bootstrap.
 A timeout, output-bound violation, failed response, host interruption, or successful parent that leaves that group live sends `TERM`, escalates to `KILL`, and rejects the invocation until that exact group is proved gone.
-If the host dies first, its private identity-bound cleanup record keeps source reconciliation, home cleanup, and binding retirement from releasing ownership until a later core invocation proves that exact group extinct; an uncertain or reused live identity is retained and never signalled.
+If the host dies first, its private identity-bound cleanup record keeps source reconciliation, instance cleanup, and binding retirement from releasing ownership until a later core invocation proves that exact group extinct; an uncertain or reused live identity is retained and never signalled.
 An ownerless readiness record carries no source or binding authority and never authorizes signalling.
 Cleanup reclaims it only after validating its private file and exact filename-bound barrier token, proving both its PID and process group gone, and rechecking that the record is unchanged and its owner is still absent.
 This check applies even during source- or binding-filtered cleanup because the readiness record cannot establish either association; unsafe or unprovable residue remains a refusal.
@@ -226,11 +226,11 @@ The process-event durability boundary remains owned by [`configuration.md`](conf
 
 ## Runtime independence
 
-The host runs in the Firstmate home that owns the source, never in a task worker or its session container.
+The host runs in the Firstmate instance that owns the source, never in a task worker or its session container.
 The Pi worker tool does not load these packages.
 The result reaches every supported primary through the existing bounded `check` wake path, including the unknown-protocol fallback used where no specialized primary continuation exists.
 Runtime session providers are not consulted because a process-event source has no task endpoint.
-An execution home binds and installs independently, and the primary never executes a missing remote-home package locally. `pack-transfer` writes one canonical `firstmate.extension-package-transfer.v1` JSON envelope, and `fm-on --stdin <route> fm-extension.sh receive-transfer-bind` carries it over the existing bounded stdin/stdout job. Its hashed manifest pins the extension id, version, complete package-tree digest, entry count, total bytes, and byte-sorted entries. Entries are limited to normalized relative directories at mode 0755 and single regular files at mode 0644 or 0755, each with an exact size and SHA-256 payload digest. The receiver accepts at most 128 entries, 256 KiB per file, 512 KiB of package bytes, and 900,000 serialized bytes; it rejects malformed or truncated JSON, duplicate keys or paths, collisions, absolute or traversing names, links and special files, noncanonical modes, hash or size mismatches, and duplicate transfer identities.
+A runner binds and installs independently, and the primary never executes a missing remote-home package locally. `pack-transfer` writes one canonical `firstmate.extension-package-transfer.v1` JSON envelope, and `fm-on --stdin <route> fm-extension.sh receive-transfer-bind` carries it over the existing bounded stdin/stdout job. Its hashed manifest pins the extension id, version, complete package-tree digest, entry count, total bytes, and byte-sorted entries. Entries are limited to normalized relative directories at mode 0755 and single regular files at mode 0644 or 0755, each with an exact size and SHA-256 payload digest. The receiver accepts at most 128 entries, 256 KiB per file, 512 KiB of package bytes, and 900,000 serialized bytes; it rejects malformed or truncated JSON, duplicate keys or paths, collisions, absolute or traversing names, links and special files, noncanonical modes, hash or size mismatches, and duplicate transfer identities.
 
 The receiver creates the package in a private temporary directory below `data/extensions/staging`, validates ownership, permissions, the package manifest, executable, and complete reconstructed tree, then atomically publishes the transfer before the normal bind handshake and binding publication.
 A failed bind moves the exact transfer identity into `data/extensions/retired-staging` without enabling it.

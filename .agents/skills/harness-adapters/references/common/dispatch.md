@@ -5,7 +5,7 @@ Load this with the selected tool reference for dispatch, start, or adapter verif
 ## Resolution
 
 Use the router to identify the worker tool.
-`config/crew-dispatch.json` can select a Pi variant, model, and effort for each task.
+`config/worker-dispatch.json` can select a Pi variant, model, and effort for each task.
 If a rule offers several profiles, load `quota-array-dispatch`.
 When enabled, `../../../bin/fm-dispatch-resolve.sh` records the concrete profile.
 See `../../../docs/configuration.md` under "Typed dispatch resolution".

@@ -8,7 +8,7 @@ Calm on Pi hides some transcript rows and keeps others visible, and one file own
 ## Harness support and default
 
 Calm is off by default.
-The last `/calm` choice persists for the effective Firstmate home across session starts and resumes in Pi.
+The last `/calm` choice persists for the effective Firstmate instance across session starts and resumes in Pi.
 The choice is stored in the preference file that [`configuration.md`](configuration.md#calm-preference-configcalm) owns.
 
 ## Shared preservation rule for assistant text
@@ -19,7 +19,7 @@ Calm hides such a block only in the first case below:
 | Settled block | Result |
 | --- | --- |
 | Raw text contains no newline, and trimmed length is below `CALM_PRESERVE_MIN_CHARS` (240) | Hidden. |
-| Raw text contains a newline, or trimmed length is at least 240 | Preserved as substantive captain-facing content. |
+| Raw text contains a newline, or trimmed length is at least 240 | Preserved as substantive user-facing content. |
 
 Streaming text and the genuine reply that ends a response remain visible.
 

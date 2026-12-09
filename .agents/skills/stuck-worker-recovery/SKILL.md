@@ -1,5 +1,5 @@
 ---
-name: stuck-crewmate-recovery
+name: stuck-worker-recovery
 description: >-
   Load when the session-start digest reports an ordinary direct report's endpoint dead or its metadata has no window, after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive worker, or a failed steer, and when a live worker reports its no-mistakes pipeline dead, unreachable, or timed out.
 user-invocable: false
@@ -7,15 +7,15 @@ metadata:
   internal: true
 ---
 
-# stuck-crewmate-recovery
+# stuck-worker-recovery
 
 Use this playbook when the session-start digest reports an ordinary direct report's endpoint dead or its metadata has no window, or when a direct report is stale, looping, repeatedly confused, asking a question its brief already answers, unresponsive, or when a steer failed to land.
 A stale or dead-endpoint report for a worker whose pull request has already landed is not a recovery case: the work is finished, so close the task through ordinary teardown (`AGENTS.md` section 7 for firstmate, the landed-work rule in `bin/fm-branch-prompt.sh` for the supervision branch) instead of this playbook, never with `--force`.
 
-Follow the crew-hosted Lavish board contract in [`docs/configuration.md`](../../../docs/configuration.md#crew-hosted-lavish-review-boards) when recovering a worker that hosts a board.
+Follow the worker-hosted Lavish board contract in [`docs/configuration.md`](../../../docs/configuration.md#worker-hosted-lavish-review-boards) when recovering a worker that hosts a board.
 
 Interrupt, stop, and relaunch a worker through `bin/fm-control.sh <task-id> interrupt|exit|relaunch`, which resolves the recorded runtime itself, verifies each action, and never tears down or discards anything ([`docs/agent-control.md`](../../../docs/agent-control.md)).
-That plane covers workers running in this home, and remote workers too: a remote worker's interrupt, exit, and relaunch hop through `fm-on.sh` to its host and come back with the host-verified result.
+That plane covers workers running in this instance, and remote workers too: a remote worker's interrupt, exit, and relaunch hop through `fm-on.sh` to its host and come back with the host-verified result.
 Load `harness-adapters` before a resume command or a harness-specific skill invocation, and whenever the adapter's own quirks matter.
 The target window's harness is recorded as `harness=` in `state/<id>.meta`.
 
@@ -24,22 +24,22 @@ The target window's harness is recorded as `harness=` in `state/<id>.meta`.
 This procedure covers ordinary `kind=ship` and `kind=scout` direct reports.
 
 
-For a REMOTE worker (a `kind=ship` or `kind=scout` task whose meta carries `remote_host=` and `remote_route=`), drive the lifecycle through `bin/fm-control.sh` exactly like a local worker. `fm-send` steers ride the host inbox with a host-side ring, and the watcher re-rings delivered-but-unacked steers from its fleet probe. `fm-crew-state` relays the host-read state line verbatim. The `unknown-remote` rule still holds: only the host's own dead or missing verdict - surfaced as a `remote endpoint dead/missing` stale wake, never an `unknown-remote` read - says the endpoint is actually gone. A rejected hop names its cause: an older remote code root (update that host before driving worker lifecycle from here), an unproved completion (verify with `bin/fm-crew-state.sh` before retrying), or a refused admit at dispatch (the host has no room, and the backlog item stays queued).
+For a REMOTE worker (a `kind=ship` or `kind=scout` task whose meta carries `remote_host=` and `remote_route=`), drive the lifecycle through `bin/fm-control.sh` exactly like a local worker. `fm-send` steers ride the host inbox with a host-side ring, and the watcher re-rings delivered-but-unacked steers from its workers probe. `fm-crew-state` relays the host-read state line verbatim. The `unknown-remote` rule still holds: only the host's own dead or missing verdict - surfaced as a `remote endpoint dead/missing` stale wake, never an `unknown-remote` read - says the endpoint is actually gone. A rejected hop names its cause: an older remote code root (update that host before driving worker lifecycle from here), an unproved completion (verify with `bin/fm-worker-state.sh` before retrying), or a refused admit at dispatch (the host has no room, and the backlog item stays queued).
 
 Treat the digest's endpoint result as a presence signal, not proof that the task's work or validation run is gone.
-Read the targeted current state with `bin/fm-crew-state.sh <id>` before deciding to relaunch.
-A no-mistakes run matched to the crew's branch and current code remains authoritative when the endpoint is dead: handle a terminal or parked run through the normal lifecycle, and keep supervising an active run instead of creating a duplicate worker.
+Read the targeted current state with `bin/fm-worker-state.sh <id>` before deciding to relaunch.
+A no-mistakes run matched to the worker's branch and current code remains authoritative when the endpoint is dead: handle a terminal or parked run through the normal lifecycle, and keep supervising an active run instead of creating a duplicate worker.
 
 When no authoritative run accounts for the task, inspect only its recorded backend and worktree inventory.
 Use `treehouse status` to locate the task's recorded worktree.
-Do not sweep another home's endpoints or infer ownership from a matching window label.
+Do not sweep another instance's endpoints or infer ownership from a matching window label.
 
 Before relaunch, prove that no live agent still owns the recorded task and that the existing worktree remains available.
 Preserve its uncommitted changes and commits, keep the same task identity, and resume or relaunch the recorded harness in that existing worktree with the same brief plus a concise progress note.
 A HERDR endpoint that is not merely idle but destroyed - a pane or workspace removed in Herdr churn - is recovered by that same relaunch, which creates one fresh endpoint in the existing worktree and rebinds the task's record to it; nothing special is needed, and the worktree is untouched ([`docs/agent-control.md`](../../../docs/agent-control.md) "Reclaiming a task whose endpoint is gone").
 That relaunch proves the endpoint is destroyed before it rebinds, so a Herdr server that was merely stopped is adopted back rather than duplicated.
 Do not work around these refusals by respawning; preserve the recorded task and follow the backend's recovery contract.
-Only the owning home can reclaim the task.
+Only the owning instance can reclaim the task.
 Do not use a fresh generic spawn while the recorded worktree is unaccounted for, because allocating another worktree can split one task across two copies.
 If the worktree or ownership cannot be reconciled safely, leave all state intact and report the task failed or blocked with the conflicting evidence.
 
@@ -52,14 +52,14 @@ So a worker's timed-out, killed, or errored drive call leaves it waiting on a re
 Read the two authoritative sources yourself before believing the claim:
 
 1. `no-mistakes daemon status` for the socket.
-2. `no-mistakes axi status --run <id>` for the run, or `bin/fm-crew-state.sh <id>`, which already folds this contradiction in and reports a non-socket daemon-or-timeout `blocked:` line over a running or fixing run with fresh activity as superseded because the run is alive.
+2. `no-mistakes axi status --run <id>` for the run, or `bin/fm-worker-state.sh <id>`, which already folds this contradiction in and reports a non-socket daemon-or-timeout `blocked:` line over a running or fixing run with fresh activity as superseded because the run is alive.
 
 A refused connection or missing socket from `daemon status` is positive daemon-down evidence and must be escalated even if the persisted run record still says running or fixing; that record can be stale after the daemon exits.
 Otherwise, if the run is still running or fixing with recent activity, the claim is wrong: steer the worker to reattach with `no-mistakes axi run` from its own worktree, which is safe and idempotent while the run still matches its `HEAD`, and tell it a timeout is not daemon death.
 Nothing reaches the user in that case.
 
 Never restart, stop, or update the shared daemon on a worker's claim.
-It is one instance serving every lane and home, so a restart kills other lanes' in-flight runs.
+It is one instance serving every lane and instance, so a restart kills other lanes' in-flight runs.
 Only positive socket refusal or absence is a daemon-down finding; escalate that finding, or a failed run record that names a daemon error, to the user.
 
 ## Live-endpoint escalation
@@ -68,10 +68,10 @@ Escalate in order:
 
 1. Peek the pane, and check the task's steering inbox (`state/<id>.inbox/`) for unhandled `*.msg` records - a stale wake naming an unread firstmate instruction means the worker never acknowledged a durable steer, and the record itself shows exactly what was intended.
    A worker whose current state is a declared `paused:` wait has only said what it is waiting for, so verify the condition it names - its own background job's terminal record or process, for example - and when that condition has already cleared, steer the worker to read the result and resume instead of reporting the wait as healthy.
-2. If the worker is waiting on a question its brief already answers, answer in one line via `FM_HOME=<this-firstmate-home> bin/fm-send.sh` from an active firstmate session unless `FM_HOME` is already set to the active firstmate home.
+2. If the worker is waiting on a question its brief already answers, answer in one line via `FM_HOME=<this-firstmate-home> bin/fm-send.sh` from an active firstmate session unless `FM_HOME` is already set to the active firstmate instance.
 3. If the worker is confused or looping, interrupt with `FM_HOME=<this-firstmate-home> bin/fm-control.sh <task-id> interrupt`.
    Record the execution host's `date +%s` just before sending one corrective line through `fm-send`.
-   Check `bin/fm-crew-state.sh <id> --after-steer=<epoch>` at the next existing review of that task.
+   Check `bin/fm-worker-state.sh <id> --after-steer=<epoch>` at the next existing review of that task.
    Inbox delivery does not prove recovery.
    Require fresh progress from the recorded worker in its own worktree or a named blocker.
    For a Herdr lifecycle replay, verify output from the guarded test entry point, not a summary that says the lab exists.

@@ -38,12 +38,12 @@ The fetch is retried with a bounded wait, and the lock is removed only when prov
 
 ## Usage
 
-`fm-fleet-sync.sh` with no argument syncs every clone under this home's `projects/`.
+`fm-fleet-sync.sh` with no argument syncs every clone under this instance's `projects/`.
 `fm-fleet-sync.sh <project-dir-or-name>` syncs one clone.
 It accepts a path, absolute or relative to the caller's working directory, or a bare `<name>` or `projects/<name>` form resolved against `$FM_HOME/projects` or `$FM_PROJECTS_OVERRIDE`.
-Bare names and `projects/<name>` forms prefer this home's projects directory before falling back to an explicit path.
+Bare names and `projects/<name>` forms prefer this instance's projects directory before falling back to an explicit path.
 
-`fm-fleet-sync.sh --remote <route> <project-name>` runs the same single-project sync in a registered execution home's own clone over `bin/fm-on.sh`.
+`fm-fleet-sync.sh --remote <route> <project-name>` runs the same single-project sync in a registered runner's own clone over `bin/fm-on.sh`.
 Each output line is prefixed with the route.
-An execution home that does not answer is reported as skipped, because its clone refreshes at its own next sync.
-Use it after a remote worker's PR merges so the execution home's clone of that project catches up.
+A runner that does not answer is reported as skipped, because its clone refreshes at its own next sync.
+Use it after a remote worker's PR merges so the runner's clone of that project catches up.

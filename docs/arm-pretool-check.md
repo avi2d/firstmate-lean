@@ -27,7 +27,7 @@ It tokenizes the bytes and classifies lexical execution positions only.
 A call without `--command` is a usage error and exits 2.
 
 The wrapper discovers the code root from its own location.
-The active firstmate home is `${FM_HOME:-<code-root>}`.
+The active firstmate instance is `${FM_HOME:-<code-root>}`.
 It passes both roots and the exact command string to the policy in the shared guard bundle.
 If Bun cannot run the policy, the wrapper invokes the same policy directly with Node.
 

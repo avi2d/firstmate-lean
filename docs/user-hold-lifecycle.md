@@ -1,9 +1,9 @@
-# Captain-hold lifecycle mechanism
+# User-hold lifecycle mechanism
 
 This document explains how a user call is held, answered, reconciled, shown, and verified.
-It is for maintainers changing `bin/fm-captain-hold.sh` or any surface that reads or closes a user hold.
+It is for maintainers changing `bin/fm-user-hold.sh` or any surface that reads or closes a user hold.
 
-The normative policy is owned by `.agents/skills/captain-hold-lifecycle/SKILL.md` and is not restated here.
+The normative policy is owned by `.agents/skills/user-hold-lifecycle/SKILL.md` and is not restated here.
 This document records the deterministic mechanism, structured surfaces, compatibility contract, and privacy-safe regression evidence.
 
 ## Find a topic
@@ -23,8 +23,8 @@ This document records the deterministic mechanism, structured surfaces, compatib
 
 A decision is not a separate thing in this system.
 It is an ordinary backlog task held for the user, and the task id is the identity every surface and channel uses.
-`bin/fm-captain-hold.sh` is the only lifecycle command layered on that primitive.
-The command addresses the active home's configured data directory.
+`bin/fm-user-hold.sh` is the only lifecycle command layered on that primitive.
+The command addresses the active instance's configured data directory.
 As a result, the existing backlog remains the only durable work database.
 It never reads report bodies, review artifacts, terminal output, or chat.
 
@@ -34,8 +34,8 @@ It never reads report bodies, review artifacts, terminal output, or chat.
 | --- | --- | --- |
 | `hold` | Creates or reuses a task and holds it for the user. | [Creating a hold](#creating-a-hold-hold) |
 | `answer` | Records the user's exact words and resolves the call. | [Answering a call](#answering-a-call-answer) |
-| `complete` | Records the reviewed captain-held task ids in the originating task's metadata. | [Recording a reviewed inventory](#recording-a-reviewed-inventory-complete) |
-| `verify` | Read-only check that scout teardown runs before removing source state. | [Checking before scout teardown](#checking-before-scout-teardown-verify) |
+| `complete` | Records the reviewed user-held task ids in the originating task's metadata. | [Recording a reviewed inventory](#recording-a-reviewed-inventory-complete) |
+| `verify` | Read-only check that research worker teardown runs before removing source state. | [Checking before research worker teardown](#checking-before-scout-teardown-verify) |
 | `open` | Read-only check of whether a row is still an open user call. | [Cleanup never closes a user call](#cleanup-never-closes-a-user-call) |
 | `answers` | Channel-agnostic entry point for keyed answers. | [Answer-time resolution](#answer-time-resolution) |
 | `bind`, `unbind`, `binding` | Record that a captured-answer source feeds the keyed-answer intake. | [Source bindings](#source-bindings) |
@@ -45,16 +45,16 @@ It never reads report bodies, review artifacts, terminal output, or chat.
 
 ### Creating a hold (`hold`)
 
-The `hold` subcommand is the mandatory captain-hold creation path.
+The `hold` subcommand is the mandatory user-hold creation path.
 It works in this order:
 
 1. It uses an existing task, or creates one when nothing exists to hold.
 2. It records the task's UTC hold-set timestamp as the leading line of the task body.
 3. It invokes the underlying tasks-axi hold operation.
-4. It verifies the captain-hold annotations and timestamp.
+4. It verifies the user-hold annotations and timestamp.
 5. When `--origin` is supplied, it records the origin on the task, replacing any previous association only after the backend hold succeeds.
 
-Publishing the stamp first ensures a snapshot cannot observe a newly captain-held task without the timestamp that defines its age.
+Publishing the stamp first ensures a snapshot cannot observe a newly user-held task without the timestamp that defines its age.
 
 Repeat and edge cases:
 
@@ -82,7 +82,7 @@ The `answer` subcommand records the user's exact words and resolves the call in 
 | Form | Effect |
 | --- | --- |
 | `answer` | Closes a question-shaped call. |
-| `answer --release` | Frees a captain-gated work item to proceed without completing it. |
+| `answer --release` | Frees a user-gated work item to proceed without completing it. |
 
 It requires a non-empty user decision file of at most 8192 bytes.
 It then works in this order:
@@ -102,7 +102,7 @@ A matching retry also completes any resolution-first normalization left unfinish
 - A drifted answer or a mode mismatch is rejected.
 - A re-held task accepts a new answer as a new record on top.
 
-On a task closed outside the script, `answer` records the missing block only when the captain-hold annotations tasks-axi preserves through a close prove the user owned it.
+On a task closed outside the script, `answer` records the missing block only when the user-hold annotations tasks-axi preserves through a close prove the user owned it.
 It also verifies the task stays closed.
 
 A hold whose `--until` date has passed keeps those annotations while tasks-axi reports it no longer held.
@@ -110,15 +110,15 @@ An expired deferral therefore remains answerable.
 
 ### Recording a reviewed inventory (`complete`)
 
-While originating task metadata is live, the `complete` subcommand unions the reviewed captain-held task ids, called the reviewed inventory, into `decision_keys=` and records `decisions_reviewed=1`, replacing any earlier pair and writing it once ahead of any armed `pr=` merge-poll identity lines, because the metadata identity parse refuses these keys after `pr=`.
+While originating task metadata is live, the `complete` subcommand unions the reviewed user-held task ids, called the reviewed inventory, into `decision_keys=` and records `decisions_reviewed=1`, replacing any earlier pair and writing it once ahead of any armed `pr=` merge-poll identity lines, because the metadata identity parse refuses these keys after `pr=`.
 A post-teardown visual review can complete against the surviving report and durable tasks without recreating volatile task metadata.
-The [lifecycle policy](../.agents/skills/captain-hold-lifecycle/SKILL.md#policy) assigns caller authority, including the scout's brief-scoped exception for an empty inventory.
-`tests/fm-brief.test.sh` pins that the scout brief's outside-worktree rule names exactly that `complete --none` command, so the write boundary and the completion step cannot drift apart again.
+The [lifecycle policy](../.agents/skills/user-hold-lifecycle/SKILL.md#policy) assigns caller authority, including the research worker's brief-scoped exception for an empty inventory.
+`tests/fm-brief.test.sh` pins that the research worker brief's outside-worktree rule names exactly that `complete --none` command, so the write boundary and the completion step cannot drift apart again.
 
 `complete` accepts `--none` as an explicit semantic inventory result.
 `--none` is refused while the origin still has a lifecycle-open keyed status decision.
 Before recording completion, `complete` verifies every listed task against tasks-axi.
-A durable entry is an open task with captain-hold annotations (including a date-expired hold), or a task carrying a recorded resolution.
+A durable entry is an open task with user-hold annotations (including a date-expired hold), or a task carrying a recorded resolution.
 For an open task without those annotations, a leading hold-set stamp above the resolution is refused: the answer alone cannot establish durability while the hold or release normalization is incomplete.
 A Done task still requires a recorded resolution, but is not subject to that stamp refusal.
 An answered entry that markdown Done retention moved into the configured Done archive still counts, while an archived close with no recorded answer does not.
@@ -131,9 +131,9 @@ With a non-empty inventory, `complete` appends a `captain-held [key=<key>]` tran
 The event names the reviewed inventory.
 `bin/fm-classify-lib.sh` recognizes it as closing the live status copy without claiming that the user has answered it.
 
-### Checking before scout teardown (`verify`)
+### Checking before research worker teardown (`verify`)
 
-Scout teardown calls the read-only `verify` subcommand after checking for the report and before removing any source state.
+Research worker teardown calls the read-only `verify` subcommand after checking for the report and before removing any source state.
 `verify` checks three things:
 
 - The recorded attestation exists.
@@ -141,7 +141,7 @@ Scout teardown calls the read-only `verify` subcommand after checking for the re
 - No keyed status decision opened after the last `complete`.
 
 A keyed status decision opened after the last `complete` makes `verify` fail, and re-running `complete` is the repair.
-The `--force` path remains the explicit captain-approved discard escape hatch.
+The `--force` path remains the explicit user-approved discard escape hatch.
 
 ## Cleanup never closes a user call
 
@@ -152,7 +152,7 @@ So the backlog row a finished task's cleanup is about to close is routinely the 
 
 | `open` exit | Meaning | What teardown does |
 | --- | --- | --- |
-| 0 | The row is still an open user call (not Done, `hold_kind: captain`). | Retains the row, as described below. |
+| 0 | The row is still an open user call (not Done, `hold_kind: user`). | Retains the row, as described below. |
 | 1 | The row is not an open user call. | Proceeds with its automatic close. |
 | 2 | The answer could not be established. | Treats it as a refusal before any destructive step, never as permission to close. |
 
@@ -163,7 +163,7 @@ After cleanup, and still under the task's own lock, teardown does three things:
 
 - It records one `Deliverable of the finished work: ...` line at the end of the task body.
 - It copies a supported pull request or canonical `data/<id>/report.md` into the row's structured artifact fields.
-  A forced retention of a scout whose report was never written records no report, so the held row cannot read as a delivery.
+  A forced retention of a research worker whose report was never written records no report, so the held row cannot read as a delivery.
   A Gerrit change or GitLab merge request URL is not a pull request tasks-axi accepts, so it appears only in the deliverable line.
 - It runs `tasks-axi reopen`.
 
@@ -200,11 +200,11 @@ The refusal names the record and the validation reason, so the user can repair i
 
 `--force` does not lift the deferral, because it authorizes discarding unlanded work, never the user's question.
 Only `answer` with the user's words or evidence-backed `reconcile close` resolves the call, by either closing the question or releasing the gated work.
-`bin/fm-backlog-transition-lib.sh` owns the transition and its record, and `bin/fm-captain-hold.sh --help` owns the predicate's contract.
+`bin/fm-backlog-transition-lib.sh` owns the transition and its record, and `bin/fm-user-hold.sh --help` owns the predicate's contract.
 
 ## Answer-time resolution
 
-"A keyed answer resolves its matching captain-held task" is one capability with one owner.
+"A keyed answer resolves its matching user-held task" is one capability with one owner.
 `answers` is its channel-agnostic entry point.
 It reads `<task-id>\t<answer>\t<label>[\t<mode>]` lines and resolves each named task through the same `answer` path.
 Every guard therefore applies identically no matter which channel the answer arrived on.
@@ -222,7 +222,7 @@ Each key is reported as follows:
 
 | Key | Result |
 | --- | --- |
-| Names no task, names a task that is not captain-held, or names a task already closed | Reported as `skipped:` and feeds nothing. |
+| Names no task, names a task that is not user-held, or names a task already closed | Reported as `skipped:` and feeds nothing. |
 | A replay whose answer and requested close mode match the newest record | An idempotent `closed:`. |
 | A replay with a mode mismatch | Skipped. |
 
@@ -242,7 +242,7 @@ Two channels feed that one intake today, and both are ordinary callers rather th
 `bin/fm-send.sh --resolve-key` is the chat channel:
 
 - For a key the status log still owns, that script's header owns the status-log close.
-- A key the status log no longer owns is resolved to a still-open captain-held task and fed as one keyed line.
+- A key the status log no longer owns is resolved to a still-open user-held task and fed as one keyed line.
   The script tries the key as a task id first, then the legacy derived identity.
 
 `bin/fm-procevent.sh` is the captured-result channel:
@@ -255,7 +255,7 @@ Two channels feed that one intake today, and both are ordinary callers rather th
 `bin/fm-procevent-lavish.sh answers` is one such built-in adapter command.
 It reads only rows tagged `choice` and relays a card's declared close mode.
 It can never let freeform user prose forge a task id or a mode.
-A round card answers several questions of one captain-held task in one submission, and its answer carries every question id with its selection and note, recorded whole or not at all; the adapter's header owns the round format.
+A round card answers several questions of one user-held task in one submission, and its answer carries every question id with its selection and note, recorded whole or not at all; the adapter's header owns the round format.
 
 Trusted external process-event adapters intentionally expose no answer operation and cannot feed this authority-bearing intake; [`extension-bindings.md`](extension-bindings.md#trust-boundary) owns that boundary.
 
@@ -329,7 +329,7 @@ No path here closes a user call without either the user's words through `answer`
 
 ## Structured read surfaces
 
-### Fleet snapshot buckets
+### Workers snapshot buckets
 
 `bin/fm-fleet-snapshot.sh` parses canonical tasks-axi `(hold: ...)`, `(hold-kind: ...)`, and `(hold-until: ...)` metadata alongside existing backlog fields.
 It resolves every repeated `blocked-by:` edge against structured Done records and keeps missing blockers unresolved.
@@ -348,7 +348,7 @@ The first matching row in this order decides the bucket:
 | 4 | `live` | None of the above. |
 
 No user hold can fall through them and none can match two, which is what keeps a hold from vanishing from every view.
-`captain_actionable` - waiting on the user now - is exactly `hold_bucket == "live"`.
+`user_actionable` - waiting on the user now - is exactly `hold_bucket == "live"`.
 
 Existing undated holds without a hold-set stamp fall back to the task's `since` date.
 That aging is a projection safety net only.
@@ -383,20 +383,20 @@ The forge performs the merge asynchronously after the local command has returned
 A user call can have two records, and closing one does not close the other.
 The status-log fold is the open-decision set `bin/fm-classify-lib.sh` reads from a task's status log, where a keyed `needs-decision` or `blocked` line opens a decision.
 A `resolved [key=...]` line closes the status-log fold.
-The structured captain-held task closes only through `answer`.
+The structured user-held task closes only through `answer`.
 
 Until this guard existed, closing on the status side alone left no trace of the disagreement.
 The fold went quiet, the durable record kept saying the user owed an answer, and nothing warned.
 
 ### What the guard reports
 
-`bin/fm-captain-hold.sh diverged` is the read-only report of that state.
+`bin/fm-user-hold.sh diverged` is the read-only report of that state.
 `bin/fm-wake-drain.sh` prints it as a bounded `RECORD DIVERGENCE` section beside OPEN DECISIONS on every drain.
 
 It flags exactly one condition, where all of these hold:
 
 - The task is still open.
-- The task still carries the captain-hold annotations.
+- The task still carries the user-hold annotations.
 - The task's key was closed on the status side by the resolve verb, resolved through the collapsed identity (the key is the task id) or the legacy derived one.
 
 It closes nothing, ever.
@@ -415,13 +415,13 @@ Three states are deliberately not divergence:
 ### Cost and scope
 
 Cost stays flat: one `tasks-axi list`, one key scan per status log, and the precise per-key fold only for a key that already names a still-open task.
-The comparison is refused unless the status directory is the active home's own.
-Because tasks-axi reads that home's backlog, a mismatch would report one home's logs against another's tasks.
+The comparison is refused unless the status directory is the active instance's own.
+Because tasks-axi reads that instance's backlog, a mismatch would report one instance's logs against another's tasks.
 If tasks-axi is unavailable or its listing cannot be parsed, the guard cannot read the structured record and prints nothing.
 
 ## Compatibility with pre-collapse installs
 
-The collapse is the change that made a decision an ordinary captain-held task whose key is its task id.
+The collapse is the change that made a decision an ordinary user-held task whose key is its task id.
 Older installs created derived `<origin>-decision-<key>` identities through the retired `bin/fm-decision-hold.sh`.
 Those rows are already plain task ids, so they render, answer, verify, and close through the collapsed surfaces with no data migration.
 
@@ -441,27 +441,27 @@ That name-only guess is accepted solely for a single row still held for the user
 Two such rows refuse rather than attest.
 Because that acceptance rests on a name rather than on evidence, `complete` names the resolved row beside each prefix-attested legacy id in its completion line, so the guess is auditable after the fact.
 
-A markdown home keeps its legacy rows verbatim, so its resolution is unchanged.
+A markdown instance keeps its legacy rows verbatim, so its resolution is unchanged.
 
 ### The `fm-decision-hold.sh` shim
 
-`bin/fm-decision-hold.sh` itself remains for one release as a thin command-mapping shim over `bin/fm-captain-hold.sh`.
+`bin/fm-decision-hold.sh` itself remains for one release as a thin command-mapping shim over `bin/fm-user-hold.sh`.
 In-flight work briefed before the collapse therefore keeps working, and the shim's header owns the exact mapping.
 The shim recognizes an exact replay of a pre-collapse routed resolution by its historical answer digest and routed ids.
 It then finishes any still-recorded dependency-edge cleanup without rewriting the old decision text.
 
 ## Verification record
 
-The focused end-to-end regression suites are the ten `tests/fm-captain-hold-*.test.sh` suites, which share `tests/fm-captain-hold-helpers.sh` and use only synthetic identities and decision text.
+The focused end-to-end regression suites are the ten `tests/fm-user-hold-*.test.sh` suites, which share `tests/fm-user-hold-helpers.sh` and use only synthetic identities and decision text.
 They prove the behaviors below.
 The suites do not test the accepted merge-to-cleanup re-hold window or asynchronous queued-forge landing because those events occur after the locally serialized merge command has returned.
 
-### Cleanup of a captain-held row
+### Cleanup of a user-held row
 
 - Cleanup of a finished task whose own row is the user call leaves that call open, queued, held, carrying its deliverable, and visible as an open user call.
   That cleanup leaves no pending record behind.
   The call survives a `--force` cleanup and closes only when `answer` records the user's words.
-  An ordinary finished task in the same home still closes with its report link.
+  An ordinary finished task in the same instance still closes with its report link.
 - An interrupted cleanup leaves the row In flight and untouched with its pending record.
   When the row remains unanswered, the next session start retains it as queued and held with the deliverable recorded.
   An answer before replay preserves that record's completed report while closing the call, so the next session start retires the satisfied record without losing the delivery from Recently Landed.
@@ -473,13 +473,13 @@ The suites do not test the accepted merge-to-cleanup re-hold window or asynchron
 - Direct PR and local-only merge entrypoint calls refuse a still-held task before reaching the forge or moving local main.
 - A released pull request passes the guarded PR entrypoint, cleanup records its artifact, and Recently Landed publishes it.
 - An ordinary release still survives zero-retention cleanup and archives when configured.
-- A ship row whose user hold cannot be read refuses cleanup before any destructive step and surfaces the read failure.
+- A PR worker row whose user hold cannot be read refuses cleanup before any destructive step and surfaces the read failure.
 - A released call whose decision text is `local main`, closed with no artifact, is not published as a local-only landing.
 
 ### Divergence coverage
 
 - The reconstructed silent-divergence case is signalled.
-  A status resolution over a still-open captain-held task reaches both `diverged` and the drain's `RECORD DIVERGENCE` section, under the collapsed and the legacy identity alike.
+  A status resolution over a still-open user-held task reaches both `diverged` and the drain's `RECORD DIVERGENCE` section, under the collapsed and the legacy identity alike.
   The backlog task, its hold, and the status log all survive the report unchanged, and the printed hint names both reconciliation directions.
 - The false-signal boundary holds.
   A user call with no routed work item, a verified `captain-held` transfer, a still-open status decision, an already answered call, and an ordinary task whose keyed question was answered all stay silent.
@@ -487,11 +487,11 @@ The suites do not test the accepted merge-to-cleanup re-hold window or asynchron
 ### Completion and verification
 
 - A report-only unresolved user call refuses `--none` completion before teardown can erase the source.
-- Non-forced scout teardown always requires the durable inventory verification.
+- Non-forced research worker teardown always requires the durable inventory verification.
 - The recorded-answer guard holds: a bare `tasks-axi done` close fails `verify` until `answer` records the user's word, and an ordinary finished task cannot be dressed up as an answered call.
 - `test_hold_origins_follow_backend_holds` exercises lookup, backend-hold, and origin-write failures for new, active, and released holds, and the retry that records the new origin.
 - `test_interrupted_origin_move_does_not_inherit_the_previous_answer` exercises failed restoration, TERM interruption, active and expired holds, earlier-answer replay, and normal released-work completion against the [hold failure semantics](#creating-a-hold-hold) and inventory checks above.
-- An answered call that markdown Done retention moved into the Done archive still passes `verify`, `complete`, and scout teardown, while an archived close carrying no recorded answer still refuses teardown, and an attested call found nowhere is refused by name.
+- An answered call that markdown Done retention moved into the Done archive still passes `verify`, `complete`, and research worker teardown, while an archived close carrying no recorded answer still refuses teardown, and an attested call found nowhere is refused by name.
 
 ### Answers, stamps, and deferral
 
@@ -500,7 +500,7 @@ The suites do not test the accepted merge-to-cleanup re-hold window or asynchron
 - The chat channel reaches the same intake.
 - Hold-set stamping precedes visible hold state, preserves an active lifecycle's timestamp, and resets after release.
 - Interrupted answer closure retains the stamp until close and restores resolution-first ordering on retry.
-- Deferral through `--until` leaves `captain_actionable` false until due.
+- Deferral through `--until` leaves `user_actionable` false until due.
 
 ### Legacy paths
 
@@ -511,17 +511,17 @@ The suites do not test the accepted merge-to-cleanup re-hold window or asynchron
 
 Two of the suite's cases pin how a task body is read back rather than any decision behavior, because both paths that read one are otherwise silent when they get it wrong.
 
-The first case covers holding a task that carries a body, and cleanup's retention of a captain-held row.
+The first case covers holding a task that carries a body, and cleanup's retention of a user-held row.
 Both work where the installed JSON::PP defaults `allow_nonref` off and therefore rejects the JSON-encoded bare string a shown scalar field arrives as.
 The case forces that older default back off and probes that the simulation really does reject a bare scalar, so it cannot pass vacuously on a lenient library.
-A fleet host does carry such a library, and both failures reproduce on it natively with no shim, so that behavior is observed and not only simulated.
+A workers host does carry such a library, and both failures reproduce on it natively with no shim, so that behavior is observed and not only simulated.
 The case still forces the older default rather than depending on the installed one, which is what makes it deterministic on any host.
 
 The second case covers a retained body's non-ASCII characters, which survive cleanup's rewrite as their exact UTF-8 bytes.
 The case asserts bytes rather than decoded strings.
 A codepoint at or below U+00FF is the one a stream with no raw layer emits as a single latin-1 byte, and comparing decoded strings cannot see that.
 It uses one row per character class, because any character above U+00FF makes the whole string print as UTF-8 and would mask the latin-1 case in a mixed body.
-That latin-1 byte loss also reproduces natively on the fleet host carrying the older library, with no shim.
+That latin-1 byte loss also reproduces natively on the workers host carrying the older library, with no shim.
 
 ### Markdown-to-beads migration family
 
@@ -531,18 +531,18 @@ It proves:
 - `verify` and `complete` resolve an attested legacy id through a migrated row's marker note.
 - They resolve it through the configured prefix when no row carries a note, naming the resolved row in the completion line.
 - They resolve it through the marker note of a pre-collapse derived identity.
-- A marker-noted row wins over an unrelated captain-held row occupying the bare prefix namesake.
+- A marker-noted row wins over an unrelated user-held row occupying the bare prefix namesake.
 - An unresolvable id is refused once naming the id (never an empty name).
 - The attested id stays in `decision_keys=` for idempotent re-verification.
 
 One case in that family needs no beads install and always runs.
-It uses a stubbed tasks-axi that fails any markdown file override, and proves the captain-hold hold, answer, and close mutations reach a beads-configured home without one.
+It uses a stubbed tasks-axi that fails any markdown file override, and proves the user-hold hold, answer, and close mutations reach a beads-configured instance without one.
 
 ### Reconcile coverage
 
 The reconcile path is pinned in the same suite:
 
-- A reconcile answer arriving through the keyed-answer intake is refused, in the default close mode and in the `release` mode a captain-gated work card declares.
+- A reconcile answer arriving through the keyed-answer intake is refused, in the default close mode and in the `release` mode a user-gated work card declares.
   It leaves both tasks held with no resolution record or request.
 - Only the separately bound captured-source intake records one durable request per task, idempotently across a replay.
 
@@ -588,6 +588,6 @@ Projection regressions live in one suite:
 The exact commands and their summarized outputs are recorded in the shipping PR's evidence.
 To refresh this record, run:
 
-- The suites above: the nine `tests/fm-captain-hold-*.test.sh` suites, `tests/fm-classify-decision-key.test.sh`, and `tests/fm-fleet-snapshot-view.test.sh`.
+- The suites above: the nine `tests/fm-user-hold-*.test.sh` suites, `tests/fm-classify-decision-key.test.sh`, and `tests/fm-fleet-snapshot-view.test.sh`.
 - `tests/fm-send-resolve-key.test.sh` and `tests/fm-procevent.test.sh`.
 - `bin/fm-lint.sh`.

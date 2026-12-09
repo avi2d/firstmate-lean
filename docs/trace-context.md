@@ -16,16 +16,16 @@ This feature adds only that carrier seam.
 When enabled, for each spawn Firstmate resolves one W3C `traceparent` carrier for the task - minted as a fresh root on the task's first spawn and reused verbatim from the meta on relaunch - and:
 
 - forms it as `00-<32 hex trace id>-<16 hex span id>-<2 hex flags>`, with random ids for a new root;
-- delivers it as the `TRACEPARENT` environment variable immediately before launch, through the same backend-specific environment channel that already ships `GOTMPDIR`; and
+- delivers it as the `TRACEPARENT` environment variable immediately before launch, through the same backend-specific environment channel that already PR workers `GOTMPDIR`; and
 - records the identical value as `traceparent=` in `state/<id>.meta`.
 
 `TRACEPARENT` as an environment variable is a Firstmate convention carrying a W3C-formatted value: W3C Trace Context standardizes the `traceparent` HTTP header, not an env var, and OpenTelemetry SDKs do not read it from the environment automatically, so a downstream observer must explicitly read this env value or the `traceparent=` meta field.
 This feature parents no SDK span by itself.
 
 Because the injected carrier and the recorded carrier are the same string, an observer that reads the metadata reconstructs exactly the identity the child received.
-The pre-launch environment hook passes the context to Pi and Pi-signed ships and scouts.
+The pre-launch environment hook passes the context to Pi and Pi-signed PR workers and research workers.
 This is the same coverage `GOTMPDIR` already has and requires no trace-specific `launch_template()` behavior.
-Ship and scout spawns reach that site on the Herdr backend.
+PR worker and research worker spawns reach that site on the Herdr backend.
 
 ## Root and recovery semantics
 
@@ -39,28 +39,28 @@ The point of these rules is one trace per task: never merge unrelated tasks, and
   A corrupt recorded value is re-minted as a fresh root rather than propagated.
 
 An operator shell's leftover `TRACEPARENT` cannot leak into new task identities.
-Disabling propagation is an intentional trace boundary: a disabled home injects no carrier into a newly launched or relaunched agent even when the task meta already contains a valid `traceparent=`.
+Disabling propagation is an intentional trace boundary: a disabled instance injects no carrier into a newly launched or relaunched agent even when the task meta already contains a valid `traceparent=`.
 An actual disabled relaunch regenerates the task meta without `traceparent=`, so a later enabled relaunch roots a new trace instead of resuming the identity from before the boundary; reusing an already-alive remote endpoint is not a relaunch and preserves the carrier that agent already holds.
 
 ### Enablement is home-session-scoped
 
-Each locked `bin/fm-session-start.sh` run resolves that home's `config/trace-context` plus `FM_TRACE_CONTEXT` exactly once into session-scoped effective state.
+Each locked `bin/fm-session-start.sh` run resolves that instance's `config/trace-context` plus `FM_TRACE_CONTEXT` exactly once into session-scoped effective state.
 The decision is atomically published through a same-directory temporary file and bound to the current session lock, so a failed publication cannot reactivate a stale `on` record from an earlier session.
-Every spawn from that home reads only the frozen `on` or `off` decision.
-Later config or environment edits are ignored until that home starts a new session.
+Every spawn from that instance reads only the frozen `on` or `off` decision.
+Later config or environment edits are ignored until that instance starts a new session.
 Missing, stale, unreadable, invalid, or unsuccessfully published effective state defaults safely to `off`.
 
 
 
-Changing the setting across the whole fleet requires a manual full fleet restart so every home starts a new session and freezes the new decision.
-Firstmate does not monitor setting drift, detect mismatches, refuse launches, or automatically stop or restart any home.
+Changing the setting across the whole workers requires a manual full workers restart so every instance starts a new session and freezes the new decision.
+Firstmate does not monitor setting drift, detect mismatches, refuse launches, or automatically stop or restart any instance.
 
 ## Sampling
 
 A new root sets the W3C trace flags to `01` (sampled).
 This is a deliberate, source-owned choice:
 
-- The capability is **opt-in** and default-off, so a home that enables it is asking for its spawns to be traced; an unsampled (`00`) root would produce a trace id that most downstream parent-based samplers drop, yielding nothing for the operator who opted in.
+- The capability is **opt-in** and default-off, so an instance that enables it is asking for its spawns to be traced; an unsampled (`00`) root would produce a trace id that most downstream parent-based samplers drop, yielding nothing for the operator who opted in.
 - **A recorded carrier keeps its flags verbatim.**
   Recovery reuses the task's recorded carrier byte-for-byte, flags included, so a task's sampling decision is stable across restarts.
   Firstmate chooses the flag only when it mints a *root*, which is the only way a new carrier is created.
@@ -94,7 +94,7 @@ This is a deliberate, source-owned choice:
 ## Relationship to OpenTelemetry and later increments
 
 Firstmate learns nothing about OpenTelemetry, any exporter, collector, storage, or UI.
-It emits a standard W3C carrier and records the same identity; a downstream observer owns everything else and discovers active propagation from the home session's frozen decision or the `traceparent=` field.
+It emits a standard W3C carrier and records the same identity; a downstream observer owns everything else and discovers active propagation from the instance session's frozen decision or the `traceparent=` field.
 Native lifecycle-event emission, extra stable IDs, intake metadata, and any embedded OTLP are deliberately deferred until a running observer demonstrates a concrete fidelity gap that the derived artifacts cannot cover.
 
 ## Verification

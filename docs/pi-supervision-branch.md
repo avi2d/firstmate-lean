@@ -15,10 +15,10 @@ This document stays the owner and the contract.
 | What the branch handles and what stays on main | [Overview](#overview) |
 | Which file owns each part of the design | [Components and their owners](#components-and-their-owners) |
 | Why delivery never freezes the user's terminal | [Off-thread delivery](#off-thread-delivery) |
-| How a captain-facing event whose wake was lost still surfaces | [Lost-wake outcome backstop](#lost-wake-outcome-backstop) |
+| How a user-facing event whose wake was lost still surfaces | [Lost-wake outcome backstop](#lost-wake-outcome-backstop) |
 | What the branch sees of the user's conversation | [How the branch knows what the user said](#how-the-branch-knows-what-the-user-said) |
 | How outcomes are classified, shown, and acknowledged | [Two-stage noise filter](#two-stage-noise-filter) |
-| How home-wide heartbeat reviews are routed | [Heartbeat routing](#heartbeat-routing) |
+| How instance-wide heartbeat reviews are routed | [Heartbeat routing](#heartbeat-routing) |
 | Prompt caching and the branch model | [Cost model and the byte-stable prefix](#cost-model-and-the-byte-stable-prefix) |
 | Which tests pin this contract | [Verification](#verification) |
 
@@ -29,7 +29,7 @@ Fleet supervision on the Pi primary harness runs on a second conversation - the 
 ### What the branch handles while attended
 
 Supervision is default-on.
-Once a Pi primary session owns this home's fleet lock, the branch handles two kinds of work:
+Once a Pi primary session owns this instance's fleet lock, the branch handles two kinds of work:
 
 - Eligible task-local rows from ordinary actionable wakes.
   A row is one queued wake entry.
@@ -51,8 +51,8 @@ They then open one sequence-keyed processing turn on main, which stays open unti
 
 ### Design source
 
-The design source is the captain-approved forked-supervision architecture board.
-That board is a captain-private fleet record: a self-contained HTML explainer with the measured cache and judgment evidence.
+The design source is the user-approved forked-supervision architecture board.
+That board is a user-private workers record: a self-contained HTML explainer with the measured cache and judgment evidence.
 This document records the shape it landed as, and the delivering PR cites the board artifact itself.
 
 ### Pi-only scope
@@ -61,10 +61,10 @@ This in-process supervision branch is Pi-only by construction:
 
 - The branch lives in `.pi/extensions/fm-branch-supervision.ts`, which only a Pi primary ever loads.
   No other harness gains branch supervision behavior.
-- In a home with no branch state, the bash-side additions remain inert (`tests/fm-branch-supervision.test.sh`).
+- In an instance with no branch state, the bash-side additions remain inert (`tests/fm-branch-supervision.test.sh`).
   `bin/fm-lease-lib.sh` owns how a pre-existing lease is honored on any harness.
-  A home on any harness that already has an outcome store still receives the shared drain compatibility recovery described in [Lost-wake outcome backstop](#lost-wake-outcome-backstop).
-- It does not change which harness is primary and never moves a home to Pi.
+  An instance on any harness that already has an outcome store still receives the shared drain compatibility recovery described in [Lost-wake outcome backstop](#lost-wake-outcome-backstop).
+- It does not change which harness is primary and never moves an instance to Pi.
 
 
 ## Components and their owners
@@ -225,7 +225,7 @@ The next reconciliation only advances the cursor.
 - The per-task lease contract.
 - The main-only role partition.
 - The deliberate CONFUSED-AGENT-GRADE threat model these guards target.
-  That threat model was captain-decided; adversarial-grade separation is out of scope and tracked as follow-up design work.
+  That threat model was user-decided; adversarial-grade separation is out of scope and tracked as follow-up design work.
 
 `bin/fm-lease.sh` is the command surface.
 A lease whose claim is older than `FM_LEASE_TTL_SECONDS` is stale for every reader, and the default is 1800 seconds.
@@ -409,9 +409,9 @@ The other half is processing, because a blocker, a decision, or a ready PR needs
    When a row is marked terminal, main supplies a typed handoff for that sequence with an exact excerpt of its captain-facing reply.
    For `reported` or `blocker-routed`, write the visible report before the tool call in the same assistant message, including when calling through codemode.
    If the report is a separate final reply, wait for the next processing request and use `already-reported` to quote that reply without repeating it.
-   The tool checks assistant text on the current session branch, not a future final reply, the contents of a tool call, or thinking, which the captain never sees.
+   The tool checks assistant text on the current session branch, not a future final reply, the contents of a tool call, or thinking, which the user never sees.
    It compares the text as rendered, so a quote may keep or drop emphasis, strikethrough and inline-code markers, heading, list and quote markers, and a link's address, and may join paragraphs and list items with one space.
-   A quote that does not match a visible report in the same assistant message is refused as a mismatch, not as a misplaced report: copy a passage as the captain sees it instead of resending the report.
+   A quote that does not match a visible report in the same assistant message is refused as a mismatch, not as a misplaced report: copy a passage as the user sees it instead of resending the report.
    Omit handoffs for rows not marked terminal.
    The branch note and a closed backlog item are not evidence of main's reply.
 
@@ -439,7 +439,7 @@ After that, the request rides the user's next prompt, so an ignored request cann
 Changed sequence membership and a session replacement each start that budget over.
 
 Routine outcomes never enter this path and never reach main at all.
-A home with no processed marker, including an upgrade or switch from the supervision host, re-presents delivered user rows dated and check-first until acknowledged; see the marker contract in `bin/fm-branch-outcome.sh`.
+An instance with no processed marker, including an upgrade or switch from the supervision host, re-presents delivered user rows dated and check-first until acknowledged; see the marker contract in `bin/fm-branch-outcome.sh`.
 
 ### Ownership and verdict rules
 
@@ -486,11 +486,11 @@ The branch runs its normal operating procedure for the wake (`bin/fm-branch-prom
 | Review result | Report |
 | --- | --- |
 | Found literally nothing worth reporting | Verdict `routine`, `task=fleet`, and `silent=true`. It is stored without reaching main. |
-| A home-wide routine action | Omits `silent`. It is stored without reaching main. |
+| An instance-wide routine action | Omits `silent`. It is stored without reaching main. |
 
 Only a captain-worthy finding reports verdict `captain` and appends a visible user outcome entry.
 
-Every other home-wide or unresolvable wake keeps today's wake-to-main path.
+Every other instance-wide or unresolvable wake keeps today's wake-to-main path.
 That includes watcher-failure alarms, which are never offered to the branch.
 
 ## Cost model and the byte-stable prefix
@@ -499,7 +499,7 @@ The user accepted the normal provider prompt-caching strategy:
 
 - A byte-identical branch prefix generated once per firstmate version.
 - The same tool set in the same order on every request.
-- One shared `prompt_cache_key` per home for all branch sessions.
+- One shared `prompt_cache_key` per instance for all branch sessions.
   It is set in a `before_provider_request` hook, and only for providers whose requests already carry that field.
 
 Main keeps its own per-session key.
@@ -536,8 +536,8 @@ That is why `bin/fm-branch-prompt.sh`'s header is the contract's single owner an
 
 ## Cleanup after task completion
 
-Ordinary cleanup of landed ships and completed scouts needs no authority relocation; [`bin/fm-branch-prompt.sh`](../bin/fm-branch-prompt.sh) owns the branch's cleanup instructions, including lease acquisition and refusal reporting.
-The generated prompt includes the [scout-completion](../.agents/skills/scout-completion/SKILL.md) and [captain-hold-lifecycle](../.agents/skills/captain-hold-lifecycle/SKILL.md) policies verbatim so their completion gate reaches hosts without automatic skill loading.
+Ordinary cleanup of landed PR workers and completed research workers needs no authority relocation; [`bin/fm-branch-prompt.sh`](../bin/fm-branch-prompt.sh) owns the branch's cleanup instructions, including lease acquisition and refusal reporting.
+The generated prompt includes the [research-completion](../.agents/skills/research-completion/SKILL.md) and [user-hold-lifecycle](../.agents/skills/user-hold-lifecycle/SKILL.md) policies verbatim so their completion gate reaches hosts without automatic skill loading.
 
 ## Verification
 

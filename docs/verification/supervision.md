@@ -29,7 +29,7 @@ Pi-signed uses the same extension and was not installed for a separate run.
 
 ### Pi `/new` provider prerequisite
 
-The real offline Pi regression ran on 2026-11-20 with Pi 1.5.1, an isolated home and session directory, a barrier-controlled native digest, and a deterministic local `streamSimple` provider.
+The real offline Pi regression ran on 2026-11-20 with Pi 1.5.1, an isolated instance and session directory, a barrier-controlled native digest, and a deterministic local `streamSimple` provider.
 The provider makes no HTTP request and requires no user credential.
 Its missing-native branch deliberately requests `bin/fm-session-start.sh`, so an escaped first call reproduces the duplicate-producing manual path rather than passing vacuously.
 
@@ -93,7 +93,7 @@ tests/fm-crew-state.test.sh
 
 ## No-mistakes run ledger and terminal run fields
 
-The terminal-reading precedence rules in `bin/fm-crew-state.sh`, which bound both failed and done readings, read the run ledger's rows and a terminal run's `pr` field, so both were confirmed against the installed CLI on 2026-09-04 with no-mistakes v1.60.2 (eb4e379).
+The terminal-reading precedence rules in `bin/fm-worker-state.sh`, which bound both failed and done readings, read the run ledger's rows and a terminal run's `pr` field, so both were confirmed against the installed CLI on 2026-09-04 with no-mistakes v1.60.2 (eb4e379).
 
 Column layout and newest-first ordering:
 
@@ -115,7 +115,7 @@ ls -la ~/.no-mistakes/logs/01M186HDY76G4RJHW5Z7CFHQDB
 ```
 
 Observed result: `intent.log`, the run's first step, has mtime `30 Aug 10:03`, matching that run's ledger date `2026-08-30 10:03`, while `ci.log`, its last step, has mtime `30 Aug 11:13`.
-The column therefore cannot order a status-log record against the moment a run finished, which is why the reader orders the crew's own word against the run not at all and answers unknown where currency cannot be proven.
+The column therefore cannot order a status-log record against the moment a run finished, which is why the reader orders the worker's own word against the run not at all and answers unknown where currency cannot be proven.
 
 A terminal run that never reached its `pr` step emits no `pr` field at all:
 
@@ -190,8 +190,8 @@ On 2026-09-22 the deterministic transition suite additionally proved that replac
 On 2026-09-02 the same suite, the strict typecheck, and the credential-free real-SDK guard were rerun against `@earendil-works/pi-coding-agent` 0.84.4 after the extension stopped waiting for `before_agent_start` before settling a main delivery; [`runtime-backends.md`](runtime-backends.md#2026-09-02-streaming-time-watcher-delivery) owns the exact commands and output.
 Observed guarantee: a wake delivered while main was streaming was followed by a verified successor and by delivery of the next actionable close, a replacement replayed only the follow-up Pi had not consumed, an exhausted restoration delivered its typed failure without launching an arm past the retry bound, and a verified successor that failed while a branch settlement still held its wake took the ordinary bounded retry once that delivery settled.
 
-The once-per-generation recovery bound and immediate handling-successor poll were verified on 2026-08-21 with the tracked Pi extension, real watcher processes, and an isolated home.
-The regression forced handling confirmation to fail, observed one recovery follow-up across the former repeat window, confirmed the successor remained live, and then proved a separate handling successor durably queued a crew event within the bounded poll window.
+The once-per-generation recovery bound and immediate handling-successor poll were verified on 2026-08-21 with the tracked Pi extension, real watcher processes, and an isolated instance.
+The regression forced handling confirmation to fail, observed one recovery follow-up across the former repeat window, confirmed the successor remained live, and then proved a separate handling successor durably queued a worker event within the bounded poll window.
 
 ```sh
 bin/fm-test-run.sh tests/fm-watch-recovery-loop.test.sh

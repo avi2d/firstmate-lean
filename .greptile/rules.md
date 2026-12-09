@@ -5,7 +5,7 @@ already argued out on one pull request is not re-litigated on the next one. Each
 rule states the conditions it depends on, because a rule with its conditions
 dropped stops being a decision and becomes a blind spot.
 
-## A captain-facing surface is not automatically a `VISION.md` violation
+## A user-facing surface is not automatically a `VISION.md` violation
 
 This is the supervisor's working interpretation rather than settled repository policy; whether `VISION.md` itself should be reconciled remains an open question belonging to the user; and the conditions listed below are what this interpretation depends on.
 
@@ -15,7 +15,7 @@ That line protects who is answerable for work. Read alongside the sentence it
 shares a paragraph with, it governs workers reporting outward, not the surfaces
 the user uses to contact Firstmate.
 
-Do not flag a captain-facing front end as violating that line while **all** of
+Do not flag a user-facing front end as violating that line while **all** of
 these hold:
 
 - it never claims to be the supervisor, and says so in its own instructions;

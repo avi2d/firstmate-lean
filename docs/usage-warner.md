@@ -9,7 +9,7 @@ It never requests a credential refresh or a Keychain prompt.
 
 ## Opt-in is load-bearing
 
-An unconfigured home sees no behaviour change: `check` stays completely silent, and `arm` refuses outright rather than registering a check that would never have anything to warn about.
+An unconfigured instance sees no behaviour change: `check` stays completely silent, and `arm` refuses outright rather than registering a check that would never have anything to warn about.
 
 ## Configuring thresholds (config/usage-warner)
 
@@ -55,7 +55,7 @@ Neither replaces the other, and arming both is reasonable: this one warns per wi
 
 ## Arming
 
-Arm once per home with `bin/fm-usage-warner.sh arm` and remove it with `bin/fm-usage-warner.sh disarm`.
+Arm once per instance with `bin/fm-usage-warner.sh arm` and remove it with `bin/fm-usage-warner.sh disarm`.
 The shim writer refuses a symlink at its destination and renames a completed file into place.
 [`configuration.md`](configuration.md#local-claude-usage-warner-configusage-warner) describes what each command writes or removes and when `arm` refuses.
 

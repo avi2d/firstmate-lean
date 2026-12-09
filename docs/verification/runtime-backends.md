@@ -4,7 +4,7 @@ Audience: maintainer verification.
 
 This record contains reusable version-scoped evidence for active runtime guarantees.
 The backend guides own current setup, safety boundaries, and limitations.
-Exact task chronology, branch names, temporary homes, local paths, process ids, thread ids, and delivery transcripts remain in private reports or PR evidence.
+Exact task chronology, branch names, temporary instances, local paths, process ids, thread ids, and delivery transcripts remain in private reports or PR evidence.
 In the output below, `<user>` replaces a local account name.
 
 ## Remote-only worker commands
@@ -12,7 +12,7 @@ In the output below, `<user>` replaces a local account name.
 Verified on 2026-12-07 on Linux with Pi 1.8.0 and Claude Code 2.1.309.
 Both replays use synthetic model responses and harmless Bash stand-ins for `bun` and `tsc`.
 Pi runs the commands through Code Mode, and Claude Code uses the settings rendered for a raw launch.
-Both replays check that the refusal includes the example routing message from the home config.
+Both replays check that the refusal includes the example routing message from the instance config.
 
 To repeat the check for installed tools:
 
@@ -92,7 +92,7 @@ The current [inbox protocol](../inbox.md) explains the worker path and pending-i
 
 ## Waiting-worker command ceilings
 
-The `# Waiting` section of the ship and scout briefs (`bin/fm-brief.sh`) has a worker hold every external wait inside one blocking shell command, bounded by what its harness lets one command run.
+The `# Waiting` section of the PR worker and research worker briefs (`bin/fm-brief.sh`) has a worker hold every external wait inside one blocking shell command, bounded by what its harness lets one command run.
 That section is generated only when `config/wait-no-turns` is present.
 Those bounds were read from the installed vendor code on 2026-09-11, macOS arm64, with Pi 0.85.1, codex-cli 0.154.0, and Claude Code 2.1.268.
 
@@ -415,10 +415,10 @@ ok - real Herdr lab: a home that configured nothing is projected by default
 ok - real Herdr lab validation completed on Herdr 0.8.0 with the default-session tripwire intact
 ```
 
-The projected spawn in that run used the historical empty opt-in file, so a home that had already enabled the projection keeps it without any migration step.
-One concurrent cross-home recovery case refused under contention on a loaded machine and passed on an immediate rerun; recovery-path presentation lock contention remains a deliberate hard refusal by default rather than a flat fallback, which default-on makes reachable from any Herdr home.
+The projected spawn in that run used the historical empty opt-in file, so an instance that had already enabled the projection keeps it without any migration step.
+One concurrent cross-home recovery case refused under contention on a loaded machine and passed on an immediate rerun; recovery-path presentation lock contention remains a deliberate hard refusal by default rather than a flat fallback, which default-on makes reachable from any Herdr instance.
 Callers that need concurrent recoveries to serialize can pass `fm-spawn.sh --herdr-resume-lock-wait`.
-The flag applies to a fresh ship or scout spawn, and the multi-task path forwards it to each per-pair spawn.
+The flag applies to a fresh PR worker or research worker spawn, and the multi-task path forwards it to each per-pair spawn.
 It has no effect on `--relaunch`, because that path takes no exact-resume presentation-order lock.
 That run measured the default-on projection on Herdr 0.8.0 only, while the focus-flash regression below was last run on 0.7.5 before the flip, so neither run covered a defective release under default-on projection; the version floor and the focus-flash suite's Part C close that gap.
 
@@ -429,7 +429,7 @@ HERDR_LAB_HELPER=bin/fm-herdr-lab.sh \
   tests/fm-herdr-session-cleanup-e2e.test.sh
 ```
 
-Observed guarantee: one exact home-local, journal-correlated, one-tab and one-pane childless idle shell was closed after restoration while the exact non-target focus and default fleet session remained unchanged, and a repeat run was a no-op.
+Observed guarantee: one exact home-local, journal-correlated, one-tab and one-pane childless idle shell was closed after restoration while the exact non-target focus and default workers session remained unchanged, and a repeat run was a no-op.
 
 ### Workspace-removal focus safety
 
@@ -466,7 +466,7 @@ evidence: herdr=0.8.0 protocol=19 steal_live=0 floor_verdict=0 default-session-t
 ```
 
 The same guarded named-lab command passed on 2026-09-03 against Herdr 0.8.2 after this regression joined the required `real-herdr-gated` lane.
-It reported `steal_live=0 floor_verdict=0 default-session-tripwire=armed`, with the fleet's default session unchanged before and after.
+It reported `steal_live=0 floor_verdict=0 default-session-tripwire=armed`, with the workers's default session unchanged before and after.
 
 Part C is the case the suite could not reach before: a doomed pane whose shell holds a persistent background child fails the lone-idle-shell proof on every sample, so the plan takes the plain explicit close, in the geometry where the closing workspace's right neighbour is a spacer rather than the focused anchor.
 On 0.7.5 that fallback exposed a bounded four-sample wrong-focus window and restored the anchor exactly; on 0.8.0 the same fallback exposed none, which is why default-on projection is floored at 0.8.0 rather than mitigated further below it.
@@ -536,7 +536,7 @@ The classifier itself, the config preference it composes with, and the one-warni
 tests/fm-backend-herdr.test.sh
 ```
 
-Observed guarantees: every measured release classifies as the table records; either the protocol or the version signal alone carries an at-or-above verdict, and each divergent pair flips once the carrying signal is removed; client and running selected-session server verdicts compose conservatively, an unreadable server-running state and losing both release signals report indeterminate and fall back flat, the default is rechecked after server ensure before projection publication, an unconfigured home is projected only at or above the floor, an explicit `on`, including the historical empty opt-in file, is honored below it, and the below-floor warning is emitted once per home per detected release rather than once per spawn.
+Observed guarantees: every measured release classifies as the table records; either the protocol or the version signal alone carries an at-or-above verdict, and each divergent pair flips once the carrying signal is removed; client and running selected-session server verdicts compose conservatively, an unreadable server-running state and losing both release signals report indeterminate and fall back flat, the default is rechecked after server ensure before projection publication, an unconfigured instance is projected only at or above the floor, an explicit `on`, including the historical empty opt-in file, is honored below it, and the below-floor warning is emitted once per instance per detected release rather than once per spawn.
 
 The whole real-Herdr lane was run on 2026-08-05 against both the CI-pinned Herdr 0.7.4 protocol 16, which is below the floor, and Herdr 0.8.0 protocol 19, which is at it:
 
@@ -704,7 +704,7 @@ The Herdr refusal when a shell accepts the command but does not move is not exer
 
 Measured 2026-09-10 on macOS aarch64 against Herdr 0.9.0 (protocol 22) and Pi 0.85.1 in an isolated `fm-lab-` session (upstream issue #4115, duplicates #3639, #3487, #2908, #3545).
 
-Herdr keeps a Pi registration after the Pi process has exited to a shell when a nested interactive shell sits under the pane's top shell, which is the crew shape `treehouse get` leaves behind; a plain `/quit` directly under the top shell, and a `kill -9` of Pi, both released it on this version.
+Herdr keeps a Pi registration after the Pi process has exited to a shell when a nested interactive shell sits under the pane's top shell, which is the worker shape `treehouse get` leaves behind; a plain `/quit` directly under the top shell, and a `kill -9` of Pi, both released it on this version.
 Reproduced in the lab with a nested `zsh` under the pane shell, then `pi` with no prompt, then `/quit`:
 
 ```sh
@@ -793,7 +793,7 @@ The doorbell was withheld, an explicit send was refused, and `fm-spawn --relaunc
 
 ```text
 agent_state=dead agent_alive=dead composer=unknown busy=unknown
-fm-send: doorbell not typed because the agent in fm-lab-sandbox-liveness-88824-28407:w1:p1 has exited; the steer is durably recorded at /tmp/fm-sandbox-liveness-misread/proof.qQP2sT/home-BASE/state/sbx1.inbox/001.msg for recovery (stuck-crewmate-recovery), and the watcher will not re-ring a dead pane
+fm-send: doorbell not typed because the agent in fm-lab-sandbox-liveness-88824-28407:w1:p1 has exited; the steer is durably recorded at /tmp/fm-sandbox-liveness-misread/proof.qQP2sT/home-BASE/state/sbx1.inbox/001.msg for recovery (stuck-worker-recovery), and the watcher will not re-ring a dead pane
 error: text not submitted to fm-lab-sandbox-liveness-88824-28407:w1:p1 (delivery unconfirmed; verdict=unknown; tried explicit target 'fm-lab-sandbox-liveness-88824-28407:w1:p1' matched /tmp/fm-sandbox-liveness-misread/proof.qQP2sT/home-BASE/state/sbx1.meta; backend=herdr)
 spawned sbx1 harness=pi kind=ship mode=no-mistakes yolo=off window=fm-lab-sandbox-liveness-88824-28407:w1:p1 worktree=/tmp/fm-sandbox-liveness-misread/proof.qQP2sT/wt
  Steering: . '/tmp/fm-sbx1+f07c64f3aa0ffbdf483f2ec2d9e74d011ac4d2a8e991502e296b9f77e5c24109/launch.s1792235365.97923...
@@ -959,11 +959,11 @@ ok - real herdr 0.9.5 + pi 1.5.1: fm-peek --scrollback reads above the viewport
 ### Fullscreen Pi workers
 
 Pi workers launch in Pi's default fullscreen TUI ([`fm-spawn.sh --help`](../../bin/fm-spawn.sh) owns the launch).
-Measured 2026-10-05 on Darwin arm64 against Herdr 0.9.3 and Pi 1.0.2, in an isolated `fm-lab-` session with a lab home.
-A fullscreen scout spawned by `bin/fm-spawn.sh` ran beside a scout launched with `--tui-mode regular`, with turns from a scripted provider extension.
+Measured 2026-10-05 on Darwin arm64 against Herdr 0.9.3 and Pi 1.0.2, in an isolated `fm-lab-` session with a lab instance.
+A fullscreen research worker spawned by `bin/fm-spawn.sh` ran beside a research worker launched with `--tui-mode regular`, with turns from a scripted provider extension.
 Every check below gave the same answer in both modes:
 
-- `bin/fm-crew-state.sh` while idle, mid-turn, after a finished turn, and after exit.
+- `bin/fm-worker-state.sh` while idle, mid-turn, after a finished turn, and after exit.
 - Busy classification while idle, mid-turn, and stalled mid-turn, from the Pi extension.
 - Composer state while empty, while holding typed text, after clearing, and after relaunch.
 - A `bin/fm-send.sh` steer read and moved to `handled/` when sent mid-turn, when idle, and after relaunch, and the doorbell skipped over a typed draft without touching it.
@@ -975,7 +975,7 @@ The stale and wedge hash is the one supervision read that needed a change, recor
 
 ### Pane status authority across a relaunch
 
-Measured 2026-09-21 on Linux x86_64 against Herdr 0.9.1 (client protocol 22) and Pi 0.86.1, in an isolated `fm-lab-` session (`bin/fm-herdr-lab.sh`), after the same freeze was observed live on a relaunched Pi crewmate whose pane read `idle` while its validation pipeline ran.
+Measured 2026-09-21 on Linux x86_64 against Herdr 0.9.1 (client protocol 22) and Pi 0.86.1, in an isolated `fm-lab-` session (`bin/fm-herdr-lab.sh`), after the same freeze was observed live on a relaunched Pi worker whose pane read `idle` while its validation pipeline ran.
 
 The stale registration above is not only a recovery-classification problem, because it is the pane's status AUTHORITY and it is bound to one agent session identity.
 Herdr applies a lifecycle or session report only when it matches what it bound, so an agent started FRESH in that pane reports a new session into a pane that ignores it.
@@ -1009,7 +1009,7 @@ On Herdr 0.9.1 two repair paths were measured and did not work, so #5161 resumed
 
 Resuming handed the replacement its predecessor's whole conversation, so a relaunch no longer does it.
 
-Measured 2026-11-03 on Linux x86_64 against Herdr 0.9.5 and Pi 1.4.0 with Herdr's Pi integration version 9, in an isolated `fm-lab-` session, with the crew shape above.
+Measured 2026-11-03 on Linux x86_64 against Herdr 0.9.5 and Pi 1.4.0 with Herdr's Pi integration version 9, in an isolated `fm-lab-` session, with the worker shape above.
 A sessionless `pane report-agent --source herdr:pi --agent pi --state idle --seq <microseconds>` sent after the quit does clear the binding.
 The fresh Pi then binds its own new session file and its reports apply:
 
@@ -1041,7 +1041,7 @@ A session after relaunch: turns=1
 
 ## Pi supervision branch
 
-The supervision-branch extension (`.pi/extensions/fm-branch-supervision.ts`, [docs/pi-supervision-branch.md](../pi-supervision-branch.md)) builds its second session through the Pi SDK surface: `createAgentSession` (including its `model`, `modelRuntime`, and `thinkingLevel` options), `DefaultResourceLoader` with `extensionFactories`, `SessionManager`, `createBashToolDefinition` with a `spawnHook`, `sendCustomMessage` for routine notes, `appendEntry` and `registerEntryRenderer` for captain outcomes, the `before_provider_request` hook, the command context's model registry for picker candidates, a fresh `ModelRuntime` for isolated-branch resolution, and Pi's own `getSupportedThinkingLevels`/`clampThinkingLevel` plus its `getThinkingLevel` and `thinking_level_select` extension surface for effort.
+The supervision-branch extension (`.pi/extensions/fm-branch-supervision.ts`, [docs/pi-supervision-branch.md](../pi-supervision-branch.md)) builds its second session through the Pi SDK surface: `createAgentSession` (including its `model`, `modelRuntime`, and `thinkingLevel` options), `DefaultResourceLoader` with `extensionFactories`, `SessionManager`, `createBashToolDefinition` with a `spawnHook`, `sendCustomMessage` for routine notes, `appendEntry` and `registerEntryRenderer` for user outcomes, the `before_provider_request` hook, the command context's model registry for picker candidates, a fresh `ModelRuntime` for isolated-branch resolution, and Pi's own `getSupportedThinkingLevels`/`clampThinkingLevel` plus its `getThinkingLevel` and `thinking_level_select` extension surface for effort.
 In TUI mode, its `/supervision-model` model list is drawn with Pi's own `SelectList`, `Input`, `fuzzyFilter`, and `DynamicBorder` through the extension context's `ui.custom` surface, which is what bounds and searches a long catalog.
 
 Processing-retry visibility was verified on 2026-09-27 against Pi 0.87.1 with a local intercepted provider stream, without credentials or an external provider request:
@@ -1076,8 +1076,8 @@ Evidence produced 2026-08-25 on macOS 26.5.2 arm64, Node v24.13.1:
   That case imports the real `SelectList`, `Input`, `fuzzyFilter`, and `DynamicBorder`, renders a 42-row catalog through the real `SelectList` at the visible bound the extension asks for, and fails naming the installed version if Pi stops exporting a primitive or stops bounding what it renders; it skips when no npm package is installed, and the portable stubbed cases in the same file hold the ordering, search, and branch-only-pin behavior everywhere.
 - Strict typecheck: `tests/fm-pi-primary-types.test.sh` printed `ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.81.1` with the branch extension and its imported libraries included.
   [The extension's effort-vocabulary assertion](../../.pi/extensions/fm-branch-supervision.ts) owns that invariant; the [typecheck](../../tests/fm-pi-primary-types.test.sh) owns the checked SDK matrix.
-- Historical custom-message provider conversion: on 2026-08-26, `FM_PI_BRANCH_LIVE_E2E=1 bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh` against installed `@earendil-works/pi-coding-agent` 0.84.1 printed `ok - real Pi SDK 0.84.1 delivers a custom message to the provider as user text carrying only content, so the captain outcome's typed envelope is what reaches the model`.
-  The guard passes a typed captain outcome and a plain rendered routine note through Pi's exported `convertToLlm`, proves that `customType` and `display` are not model-visible identity, and classifies the resulting provider text with `bin/fm-operational-input.sh`.
+- Historical custom-message provider conversion: on 2026-08-26, `FM_PI_BRANCH_LIVE_E2E=1 bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh` against installed `@earendil-works/pi-coding-agent` 0.84.1 printed `ok - real Pi SDK 0.84.1 delivers a custom message to the provider as user text carrying only content, so the user outcome's typed envelope is what reaches the model`.
+  The guard passes a typed user outcome and a plain rendered routine note through Pi's exported `convertToLlm`, proves that `customType` and `display` are not model-visible identity, and classifies the resulting provider text with `bin/fm-operational-input.sh`.
   This evidence explains the superseded model-relay path but is no longer the captain-delivery contract.
 
 ### 2026-08-28 Pi 0.84.4 SDK compatibility refresh
@@ -1211,7 +1211,7 @@ A second regression holds a branch settlement open while the verified successor 
 ### 2026-09-04 off-thread supervision outcome delivery
 
 The real-TUI responsiveness guard, focused extension suite, store suite, and strict typecheck were run on macOS 26.5.0 arm64, Node v24.13.1, tmux 3.6a, against the signed Pi launcher 0.82.0 for the TUI arms and the npm `@earendil-works/pi-coding-agent` 0.81.1 package for the typecheck.
-The lab used a scratch `FM_HOME`, a scratch project holding a copy of the tracked extension, a private tmux socket, a scratch session directory, and `--offline`; only `/new` was ever sent, so no model turn ran and no request left the machine, and the captain's own Pi session was not touched.
+The lab used a scratch `FM_HOME`, a scratch project holding a copy of the tracked extension, a private tmux socket, a scratch session directory, and `--offline`; only `/new` was ever sent, so no model turn ran and no request left the machine, and the user's own Pi session was not touched.
 
 ```sh
 FM_PI_BRANCH_RESPONSIVENESS_E2E=1 bash tests/fm-pi-branch-responsiveness-live-e2e.test.sh
@@ -1235,7 +1235,7 @@ That skip is the renderer case declining to render a verdict on a Pi older than 
 It names the installed version and the floor rather than degrading quietly, and a package whose version cannot be read at all is still a failure.
 
 The same guard against the pre-change extension in the same lab measured a 676.9 ms worst keystroke echo while delivering two outcomes and a 295.3 ms worst echo with nothing to deliver, against a 49.2 ms extension-free floor, and failed as designed.
-Measured through the same real `fm_branch_report` tool and real `bin/` scripts with a 1 ms interval timer, the largest single block of the JavaScript thread fell from 273 ms to 2.0 ms for a routine outcome, from 286 ms to 2.0 ms for a captain outcome, and from 134 ms to 1.9 ms for main's acknowledgement, against a 1.3-2.2 ms idle-loop floor.
+Measured through the same real `fm_branch_report` tool and real `bin/` scripts with a 1 ms interval timer, the largest single block of the JavaScript thread fell from 273 ms to 2.0 ms for a routine outcome, from 286 ms to 2.0 ms for a user outcome, and from 134 ms to 1.9 ms for main's acknowledgement, against a 1.3-2.2 ms idle-loop floor.
 Those absolute figures are specific to this host and Pi version; the guards assert the relationship (delivery must stay in the class of the same machine's own floor) rather than a remembered millisecond number.
 
 ## Pi worker model-stream observation
@@ -1264,7 +1264,7 @@ The guard runs the generated worker extension through Pi's real resource loader,
 Synthetic transport holds an accepted response, supplies substantive and empty events, enters a tool phase, and completes a subsequent request.
 The real provider callback is also exercised outside the foreground agent loop to disconfirm background-request tracking.
 An isolated copy of the toolkit injects one stalled writer command and a descendant that retains output, proving the real extension's deadline ends both processes and Pi continues through its remaining phases.
-No external provider, credentials, primary extension, or live fleet is used.
+No external provider, credentials, primary extension, or live workers is used.
 The signed executable was absent and is not credited as live-verified on this version.
 The portable busy-state, adapter-wiring, and watcher-triage suites own generation/request rejection and inspection notification behavior.
 
@@ -1288,7 +1288,7 @@ FM_PI_CODEX_NATIVE_LIVE=1 bash tests/fm-pi-codex-native.test.sh
 ```
 
 Observed result: `"result": "PASS"`.
-The guard runs the real Pi runtime, native adapter, three FirstMate primary extensions, native MCP transport, and FirstMate's durable outcome scripts in an isolated home.
+The guard runs the real Pi runtime, native adapter, three FirstMate primary extensions, native MCP transport, and FirstMate's durable outcome scripts in an isolated instance.
 It verifies native `ultra` on initial and operational turns and after restart, startup operational input, watcher arming, a notification while main is idle, outcome read and one acknowledgement, refusal of a duplicate acknowledgement, and no reprocessing after restart.
 Its native App Server peer and watcher-close process are deterministic fixtures; it does not claim a real backend or a live model was tested by that command.
 `tests/fm-busy-state.test.sh`, `tests/fm-busy-adapter-wiring.test.sh`, and `tests/fm-watch-triage.test.sh` cover separate progress notification, unchanged semantic busy state, rejection of a superseded worker's events, and progress refreshing the busy-age bound without fabricating a completed turn.
@@ -1332,7 +1332,7 @@ Changing output, failed results, foreign ownership, absent opt-in, unknown group
 The resumed SDK session retained the stop across marked operational input, extension input and a journal reopen, then accepted deliberate RPC user input.
 No provider fetch occurred after a stop notice, including the small-context compaction case.
 
-Installed Pi 1.4.0 separately passed the token-free RPC guard below, using a synthetic in-process provider, a fake Bash tool and private home/session directories.
+Installed Pi 1.4.0 separately passed the token-free RPC guard below, using a synthetic in-process provider, a fake Bash tool and private instance/session directories.
 It executed the known multiline grouped read three times, aborted before a fourth execution, refused an operational reset, accepted a fresh RPC user reset and persisted one stop notice plus a proven-owner activation receipt.
 The guard verifies that its Pi process group exits during cleanup.
 

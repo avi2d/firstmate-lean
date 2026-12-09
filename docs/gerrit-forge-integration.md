@@ -1,7 +1,7 @@
 # Gerrit forge integration
 
 This note is the design reasoning for giving Firstmate a forge axis, worked through Gerrit because Gerrit is the case that forces it.
-It is written for whoever integrates a forge with Firstmate rather than for the operator of any one fleet, so it argues about axes, vocabulary, and ownership, and never about which projects should be registered how.
+It is written for whoever integrates a forge with Firstmate rather than for the operator of any one workers, so it argues about axes, vocabulary, and ownership, and never about which projects should be registered how.
 Every question it raises is answered, and each decision is stated in the body where the reasoning for it sits rather than collected into a list at the end.
 
 The mechanics it reasons about have their own owners.
@@ -106,7 +106,7 @@ A candidate that needs a new value each time some other axis gains one is not an
 
 An earlier candidate made shape a mode: `direct-PR` would mean a topic'd stack, and a new `direct-change` would mean a single squashed change.
 It fails immediately.
-`no-mistakes` needs the same distinction the moment it ships to Gerrit, so it splits too; `local-only` needs it as well, since a ready branch is already either one commit or several.
+`no-mistakes` needs the same distinction the moment it PR workers to Gerrit, so it splits too; `local-only` needs it as well, since a ready branch is already either one commit or several.
 Three modes become six, and every mode added afterwards arrives needing two names instead of one.
 Shape is not varying *with* mode there, it is varying *inside* every value of mode, which is the signature of a property that has been folded into the wrong axis.
 
@@ -115,7 +115,7 @@ Shape is not varying *with* mode there, it is varying *inside* every value of mo
 Shape already exists on GitHub, it predates Gerrit entirely, and it is load-bearing in four places today:
 
 - `bin/fm-pr-merge.sh` defaults a GitHub merge to `--squash` when the caller selects no method.
-- `bin/fm-fleet-sync.sh`'s branch pruning reasons about it explicitly, dropping the ancestry check on the grounds that pull requests in this fleet are squash-merged, so a merged branch is never an ancestor and such a check would prune nothing.
+- `bin/fm-fleet-sync.sh`'s branch pruning reasons about it explicitly, dropping the ancestry check on the grounds that pull requests in this workers are squash-merged, so a merged branch is never an ancestor and such a check would prune nothing.
 - `bin/fm-teardown.sh`'s landed-work test accepts content present in the default branch precisely because a squash collapses the branch's commits and per-commit patch identities stop matching.
 - `bin/fm-ff-lib.sh` reconciles a clean remote code-root divergence through a content-level merge proof, as happens after an upstream squash merge.
 
@@ -166,7 +166,7 @@ The origin URL already selects which tool to call, the tool then declares its ow
 Be precise about what that removes and what it does not.
 It removes the per-project declaration, which is the part capable of disagreeing with reality.
 It does not remove the mapping, because something must still get from a remote URL to the right tool before any tool can be asked anything, and that something is Firstmate.
-The question is therefore not whether Firstmate holds forge knowledge, since it does either way, but whether it holds one thin host-pattern mapping for the whole fleet or one annotation per project.
+The question is therefore not whether Firstmate holds forge knowledge, since it does either way, but whether it holds one thin host-pattern mapping for the whole workers or one annotation per project.
 
 Framed that way the mapping has a real advantage, for a reason that has nothing to do with Gerrit.
 A host pattern is written once and is then either wrong for every project on that host or right for every project on it, which is a failure mode that announces itself on first use.
@@ -218,7 +218,7 @@ This is a property of Gerrit and no amount of tooling changes it.
 Every mechanism that reasons about a remote branch therefore has no counterpart here - the gone-upstream prune in `bin/fm-fleet-sync.sh`, the remote-reachability leg of `bin/fm-teardown.sh`'s landed-work test, and the `refs/pull/<n>/head` fetch in `bin/fm-review-diff.sh`.
 There is no separate namespace either, because there are no forks, so the change is the only remote artifact the work ever has.
 The teardown test and the review diff each already have a fallback that reasons about content or about the local branch, and on Gerrit the fallback is not a fallback, it is the only path.
-The prune has no fallback at all: a `refs/for/<branch>` push creates no upstream tracking ref, so nothing ever reads `[gone]`, the prune never fires, and ship branches accumulate locally after teardown.
+The prune has no fallback at all: a `refs/for/<branch>` push creates no upstream tracking ref, so nothing ever reads `[gone]`, the prune never fires, and PR worker branches accumulate locally after teardown.
 That raises the stakes on the content leg of the landed-work test specifically, since it becomes the sole proof that unlanded work is not about to be discarded.
 This is also a property of Gerrit.
 
@@ -248,7 +248,7 @@ The forge property Firstmate carries for GitLab is no property at all, only a ta
 The question this raises for Gerrit is whether the stack-versus-squash glue belongs on the same side of that line.
 **It does: the shape mechanics live in the forge tool.**
 Section 3 settles what that tool is asked to be: it executes the mechanics and is never asked to declare its own semantics, because the project record already carries the binding.
-A third candidate home came onto the board after this choice was made, and it is argued below rather than left implicit.
+A third candidate instance came onto the board after this choice was made, and it is argued below rather than left implicit.
 
 The case for it is that this is forge mechanics through and through.
 Producing a stack of changes under a topic means giving each commit a `Change-Id`, pushing once to `refs/for/<branch>` with a topic option, and reasoning about the parent chain that makes the stack a stack.
@@ -314,7 +314,7 @@ That matters more on a forkless forge, for the reason section 4 gives: the worke
 
 ### A third place the mechanics could live
 
-Two homes for the shape mechanics have been weighed so far, Firstmate and a forge tool Firstmate calls.
+Two instances for the shape mechanics have been weighed so far, Firstmate and a forge tool Firstmate calls.
 There is a third, and it deserves arguing as a peer rather than a footnote, because it was not in view when the choice above was made.
 no-mistakes already carries a multi-forge abstraction, with a `Provider` type, per-provider packages, and a per-repository execution context, and Gerrit support could be contributed there natively following the pattern its six existing providers follow.
 
@@ -330,12 +330,12 @@ It removes one caller of the forge tool's publication mechanics rather than the 
 
 The case against is a dependency the other two options do not carry.
 Gerrit support upstream lands when that project decides it lands, at whatever scope its maintainers accept, and a forge needed now cannot be scheduled against someone else's roadmap.
-A tool under our own hand ships when we ship it.
+A tool under our own hand delivers when we deliver it.
 The honest reading is that the upstream route removes the publication duplication on the pipeline-driven path, not all of it, and pays for that with a schedule we do not control.
 
 **So: build ours now, contribute upstream later.**
 The two are sequential rather than exclusive, which is what makes the timing objection survivable.
-A forge tool built now ships against a schedule we hold, and its publication mechanics are the part that could later be contributed upstream once they are known to work, at which point the pipeline-driven path stops calling Firstmate's tool to publish, while `direct-PR` publication, merging, the merge poll and the stack watch stay in it.
+A forge tool built now PR workers against a schedule we hold, and its publication mechanics are the part that could later be contributed upstream once they are known to work, at which point the pipeline-driven path stops calling Firstmate's tool to publish, while `direct-PR` publication, merging, the merge poll and the stack watch stay in it.
 Choosing the upstream route first would have meant waiting; choosing it second costs only that the publication code is written before it is shared.
 
 ### Watching a stack

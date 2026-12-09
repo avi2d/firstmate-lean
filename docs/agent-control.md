@@ -48,24 +48,24 @@ Use `relaunch` to start from the recorded brief instead of relying on a private 
 
 ## Transactional relaunch
 
-`relaunch` is the only verb that changes durable records, so it runs as a transaction with a journal at `state/<id>.control-relaunch`, the prior record preserved beside it, and a ship or scout's prior instructions preserved when a progress note is appended.
+`relaunch` is the only verb that changes durable records, so it runs as a transaction with a journal at `state/<id>.control-relaunch`, the prior record preserved beside it, and a PR worker or research worker's prior instructions preserved when a progress note is appended.
 
 1. **Resolve the profile.**
    An explicit `--harness`, `--model`, or `--effort` wins.
-      A ship or scout keeps the harness already recorded for it, because that harness comes from firstmate's dispatch-profile judgment at intake and must not be silently re-read from configuration.
+      A PR worker or research worker keeps the harness already recorded for it, because that harness comes from firstmate's dispatch-profile judgment at intake and must not be silently re-read from configuration.
    A recorded raw-command basename that differs from its resolved adapter cannot reproduce the command actually running, so relaunch refuses before the checkpoint unless the caller passes an explicit `--harness` to choose the replacement runtime deliberately.
    A harness change resets model and effort unless they are named too, because a model chosen for one adapter does not transfer to another.
-   A Pi replacement must also pass the home's [worker account pin](configuration.md#worker-account-pin-configpi-account), so a pin that no longer resolves or is signed out refuses before the old agent stops.
+   A Pi replacement must also pass the instance's [worker account pin](configuration.md#worker-account-pin-configpi-account), so a pin that no longer resolves or is signed out refuses before the old agent stops.
    A recorded [Claude account](configuration.md#claude-accounts-configclaude-accounts) follows a relaunch that keeps the same harness and model or lands on a Pi `claude-bridge/<id>` model, under the same pre-stop sign-in check, and is dropped for any other profile.
    An explicit `--claude-account <name>` sets or replaces the account for the replacement.
    `--claude-account default` relaunches with no account.
-   A ship or scout replacement on a Pi `claude-bridge/<id>` model with no account refuses before the old agent stops, whether or not `config/claude-accounts` declares one, exactly as a fresh spawn does.
-      Ship and scout replacements also pass the [worker tool exclusion checks](configuration.md#worker-tool-exclusions-configcrew-exclude-tools) at this step.
+   A PR worker or research worker replacement on a Pi `claude-bridge/<id>` model with no account refuses before the old agent stops, whether or not `config/claude-accounts` declares one, exactly as a fresh spawn does.
+      PR worker and research worker replacements also pass the [worker tool exclusion checks](configuration.md#worker-tool-exclusions-configworker-exclude-tools) at this step.
 2. **Safe checkpoint.**
    The recorded worktree must exist and be a worktree root; its head and dirty state are recorded.
    A worktree that another live task's record also names is refused, naming both tasks, because that copy may now hold the other task's work.
 3. **Record the note.**
-   A ship or scout relaunch requires `--note`, because the replacement inherits the local copy but none of the conversation; the note is appended to the instructions it reads.
+   A PR worker or research worker relaunch requires `--note`, because the replacement inherits the local copy but none of the conversation; the note is appended to the instructions it reads.
 4. **Stop the old agent** through the `exit` verb, with its postcondition.
 5. **Launch the replacement** through its single owner, `bin/fm-spawn.sh --relaunch`, which reuses the recorded worktree instead of creating one, adopts the recorded endpoint when it still exists, clears the previous harness's per-task wiring, and arms a fresh busy generation.
    When the recorded endpoint is proven gone rather than merely idle or unreachable, the launch owner creates one fresh endpoint in that same worktree and the republished record rebinds the task to it.
@@ -106,11 +106,11 @@ What a reclaim is not:
 
 - It is **not a teardown**. The worktree is reused exactly as the previous agent left it; nothing unlanded is ever discarded, and the ordinary `--note` requirement still applies.
 - It does **not** change the task's identity. The task id, its armed poll and registration, and its status log are untouched; only the endpoint binding in the record moves.
-  Its instructions are the one exception, and only in the way an ordinary relaunch already changes them: a ship or scout reclaim appends the required `--note` under a `## Progress note (<timestamp>)` heading in `data/<id>/brief.md`, so re-read that brief rather than assuming it is byte-identical - a reclaim that failed and was retried leaves one block per attempt.
-- It is **not** a peer seat's operation. `fm-control` resolves an exact task id against **this** home's `state/`, so only the home that owns the task can reclaim it.
+  Its instructions are the one exception, and only in the way an ordinary relaunch already changes them: a PR worker or research worker reclaim appends the required `--note` under a `## Progress note (<timestamp>)` heading in `data/<id>/brief.md`, so re-read that brief rather than assuming it is byte-identical - a reclaim that failed and was retried leaves one block per attempt.
+- It is **not** a peer seat's operation. `fm-control` resolves an exact task id against **this** instance's `state/`, so only the instance that owns the task can reclaim it.
 
 The re-created endpoint is placed exactly as a fresh spawn places one.
-When this home projects, it gets its own presentation workspace, as [`docs/herdr-backend.md`](herdr-backend.md) "Presentation spaces" describes.
+When this instance projects, it gets its own presentation workspace, as [`docs/herdr-backend.md`](herdr-backend.md) "Presentation spaces" describes.
 Otherwise it is a flat `fm-<id>` tab.
 Before projecting, the reclaim retires a presentation journal left by the gone endpoint when that journal is bound to exactly that endpoint, or is unbound and its workspace is gone.
 Any other journal keeps the reclaim on the flat layout rather than guess.
@@ -119,7 +119,7 @@ Relocating a task onto another herdr server would be an identity change publishe
 A seat that *claims* a herdr launcher pane belonging to a different session is refused rather than allowed to place the endpoint somewhere else, so reclaim such a task from a seat in the recorded session.
 A seat with no herdr launcher pane at all is not refused.
 That is a plain ssh or cron shell, which is the ordinary way an operator reclaims.
-Placement then falls back to the recorded session's labeled home workspace, so the endpoint still lands in the session the record names.
+Placement then falls back to the recorded session's labeled instance workspace, so the endpoint still lands in the session the record names.
 The reclaim pins the recorded **session** but not the **workspace**.
 Placement follows the reclaiming seat exactly as a fresh spawn's does, so the new endpoint is projected beneath, or placed flat inside, *that seat's* workspace rather than the recorded `herdr_workspace_id`.
 The record is republished consistently and no work is lost, but the task's `herdr_workspace_id` moves with it.
@@ -143,7 +143,7 @@ The worktree and the task's records are unaffected either way.
 ## Fail-closed boundaries
 
 - Targeting is exact.
-  Only a bare task id with a `state/<id>.meta` record in this home is accepted, and that record must pass the shared endpoint-identity validation.
+  Only a bare task id with a `state/<id>.meta` record in this instance is accepted, and that record must pass the shared endpoint-identity validation.
   A legacy `fm-<id>` window label, an explicit `session:window` endpoint, and a record whose `endpoint_task_id` names another task are all refused.
 - An unverified harness is refused rather than guessed at.
 - An implicit relaunch from a prefixed raw-command basename is refused before the agent or durable state is touched because its original launch command cannot be reconstructed.
@@ -159,7 +159,7 @@ The worktree and the task's records are unaffected either way.
   Absence is claimed only from positive evidence of it.
   A `dead` endpoint is adopted only when `fm_backend_launch_pane_state` also shows its pane running a bare shell with no harness anywhere under it, because the launch is typed into that pane and a live agent the classifier missed would receive it as a prompt.
   `relaunch` checks the same before it records or stops anything.
-  For a ship or scout it also refuses, by name, a recorded worktree that is the home, the code root, or a repository's primary checkout (its git dir equals its git common dir), so a worker only ever comes back in its own task worktree.
+  For a PR worker or research worker it also refuses, by name, a recorded worktree that is the instance, the code root, or a repository's primary checkout (its git dir equals its git common dir), so a worker only ever comes back in its own task worktree.
   This check lives only in the launch owner, so on the `relaunch` verb it fires after the old agent has stopped and the transaction ends as a failed launch.
   It also requires the shell to be in the recorded worktree: the endpoint gets one explicit `cd` to the recorded path, with one resend if the path has not moved after about 10 seconds because the shell may not be ready for it, then a pre-launch path read that refuses before any harness starts unless it confirms the endpoint is sitting in the recorded copy.
 

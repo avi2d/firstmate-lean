@@ -5,7 +5,7 @@ Status: accepted.
 
 ## Context
 
-Claude Code cloud sessions run a task on Anthropic's hosts and bill a separate cloud credit, so a ship task can run without a local agent.
+Claude Code cloud sessions run a task on Anthropic's hosts and bill a separate cloud credit, so a PR worker task can run without a local agent.
 The command line creates a session only from an interactive terminal, sends follow-ups non-interactively, and has no verb that reads session state.
 The only state reader is a beta HTTP API authenticated with the account's login token, which Firstmate would have to read from the system keychain.
 
@@ -17,7 +17,7 @@ It forwards the durable steering inbox with `claude -p --cloud`.
 It treats GitHub as the source of truth.
 A ready pull request from the task branch is the done signal, and the relay fast-forwards the local copy onto its head before reporting it.
 A configured deadline is the only stuck or failed signal, and the session API and the keychain stay unread.
-Restrict the adapter to direct-PR ships on GitHub, because no-mistakes runs on this machine and local-only never reaches GitHub.
+Restrict the adapter to direct-PR PR workers on GitHub, because no-mistakes runs on this machine and local-only never reaches GitHub.
 
 ## Consequences
 
