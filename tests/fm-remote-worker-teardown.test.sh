@@ -171,6 +171,66 @@ leftover=$(find "$HOME_DIR/state" -path "$HOME_DIR/state/status-archive" -prune 
 pass "a vacated remote worker leaves no state and raises no alarm"
 
 seed
+stale_size=$(wc -c < "$HOME_DIR/state/w1.status" | tr -d ' ')
+if command -v shasum >/dev/null 2>&1; then
+  stale_hash=$(shasum -a 256 "$HOME_DIR/state/w1.status" | awk '{print $1}')
+  stale_empty=$(shasum -a 256 /dev/null | awk '{print $1}')
+else
+  stale_hash=$(sha256sum "$HOME_DIR/state/w1.status" | awk '{print $1}')
+  stale_empty=$(sha256sum /dev/null | awk '{print $1}')
+fi
+stale_block="$TMP_ROOT/stale.block"
+{
+  printf 'schema=fm-remote-delta.v1\n'
+  printf 'status=continuity-broken\n'
+  printf 'path=state/w1.status\n'
+  printf 'from_offset=%s\n' "$stale_size"
+  printf 'to_offset=0\n'
+  printf 'from_prefix_sha256=%s\n' "$stale_hash"
+  printf 'to_prefix_sha256=%s\n' "$stale_empty"
+  printf 'payload_sha256=%s\n' "$stale_empty"
+  printf 'payload_bytes=0\n'
+  printf 'reason=missing\n\n'
+} > "$stale_block"
+stale_bytes=$(wc -c < "$stale_block" | tr -d ' ')
+{
+  printf 'schema=fm-remote-feed.v1\n'
+  printf 'tasks=1\n'
+  printf 'task=w1\n'
+  printf 'bytes=%s\n' "$stale_bytes"
+  cat "$stale_block"
+} > "$TMP_ROOT/stale.result"
+mkdir -p "$HOME_DIR/state/remote-feeds/lab"
+rm -f "$TMP_ROOT/stop-feed-loop"
+feed_pump() {
+  while [ ! -e "$TMP_ROOT/stop-feed-loop" ]; do
+    {
+      printf 'schema=fm-remote-feed-cursor.v1\n'
+      printf 'offset=%s\n' "$stale_size"
+      printf 'prefix_sha256=%s\n' "$stale_hash"
+    } > "$HOME_DIR/state/remote-feeds/lab/w1.cursor"
+    FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-procevent-remote-feed.sh" ingest lab "$TMP_ROOT/stale.result" >/dev/null 2>&1 || true
+  done
+}
+feed_pump &
+out=$(FM_TEST_HOP_MODE=ok FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-teardown.sh" w1 2>&1) || {
+  : > "$TMP_ROOT/stop-feed-loop"
+  wait
+  fail "remote cleanup refused: $out"
+}
+: > "$TMP_ROOT/stop-feed-loop"
+wait
+[ ! -e "$HOME_DIR/state/w1.meta" ] || fail "a racing feed left the task record behind"
+[ ! -e "$HOME_DIR/state/w1.status" ] || fail "a feed break that landed mid-teardown recreated the retired status"
+FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-procevent-remote-feed.sh" retire-task lab w1 >/dev/null \
+  || fail "feed retirement after teardown failed"
+[ ! -e "$HOME_DIR/state/remote-feeds/lab/w1.cursor" ] || fail "feed retirement left the racing cursor behind"
+out=$(FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-procevent-remote-feed.sh" ingest lab "$TMP_ROOT/stale.result" 21 2>&1) \
+  || fail "a stale result after teardown failed: $out"
+[ ! -e "$HOME_DIR/state/w1.status" ] || fail "a stale result after teardown recreated the status"
+pass "a feed break racing teardown leaves no status behind"
+
+seed
 rm -f "$TMP_ROOT/alarms" "$TMP_ROOT/held" "$TMP_ROOT/release" "$TMP_ROOT/released"
 FM_HOME="$HOME_DIR" FM_STATE_OVERRIDE="$HOME_DIR/state" bash -c '
   . "$1/bin/fm-wake-lib.sh"

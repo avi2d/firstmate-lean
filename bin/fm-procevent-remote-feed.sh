@@ -518,7 +518,7 @@ stage_mirror_lines() {
 
 ingest_task_block() {
   local route=$1 task=$2 block=$3 seq=$4 class schema status path from to from_hash to_hash payload_hash payload_bytes reason
-  local actual_bytes actual_hash line doc local_doc appended=0 cursor_already=0 lock status_file source_record tmp
+  local actual_bytes actual_hash line doc local_doc appended=0 cursor_already=0 lock status_file source_record tmp cursor_file cursor_retired=0
   local fetch_rc append_rc offered='' delivered_map='' mirrored='' status_additions='' source_additions='' undelivered=''
   validate_route "$route"
   validate_task "$task"
@@ -551,6 +551,30 @@ ingest_task_block() {
     printf 'ingested: %s appended=0 offset=%s record=absent\n' "$task" "$to"
     return 0
   fi
+  cursor_file=$(cursor_path "$route" "$task")
+  read_cursor "$cursor_file"
+  if [ ! -e "$cursor_file" ] && [ ! -L "$cursor_file" ]; then
+    cursor_retired=1
+  fi
+  # A retired cursor restarts at zero, so a block continuing an older prefix is stale.
+  if [ "$cursor_retired" = 1 ] && { [ "$CURSOR_OFFSET" -ne "$from" ] || [ "$CURSOR_HASH" != "$from_hash" ]; }; then
+    fm_lock_release "$lock"
+    printf 'ingested: %s appended=0 offset=%s record=retired\n' "$task" "$to"
+    return 0
+  fi
+  if [ "$CURSOR_OFFSET" -eq "$to" ] && [ "$CURSOR_HASH" = "$to_hash" ]; then
+    cursor_already=1
+  elif [ "$CURSOR_OFFSET" -ne "$from" ] || [ "$CURSOR_HASH" != "$from_hash" ]; then
+    fm_lock_release "$lock"
+    die "feed block does not continue the current cursor for $task"
+  fi
+  # Without a local log there is no continuity to break.
+  if [ "$class" = continuity-broken ] && [ ! -e "$status_file" ] && [ ! -L "$status_file" ]; then
+    write_cursor "$cursor_file" "$to" "$to_hash" || { fm_lock_release "$lock"; die "cannot adopt the proven feed cursor"; }
+    fm_lock_release "$lock"
+    printf 'ingested: %s appended=0 offset=%s break=%s\n' "$task" "$to" "$reason"
+    return 0
+  fi
   if [ ! -e "$status_file" ]; then
     (umask 077; : > "$status_file") \
       || { fm_lock_release "$lock"; die "cannot create parent status log"; }
@@ -568,7 +592,6 @@ ingest_task_block() {
   fi
   chmod 600 "$source_record" \
     || { fm_lock_release "$lock"; die "cannot secure remote feed mirror identity"; }
-  read_cursor "$(cursor_path "$route" "$task")"
   if [ "$CURSOR_OFFSET" -eq "$to" ] && [ "$CURSOR_HASH" = "$to_hash" ]; then
     cursor_already=1
   elif [ "$CURSOR_OFFSET" -ne "$from" ] || [ "$CURSOR_HASH" != "$from_hash" ]; then
@@ -786,7 +809,7 @@ cmd_retire() {
   )
 }
 
-# The caller removes the task record first, so a racing ingest cannot recreate the cursor for a listed task.
+# The caller retires the feed before retiring the status log, so a later fetch meets a fresh cursor and a missing remote log stays quiet.
 cmd_retire_task() {
   local route=${1:-} task=${2:-} lock receipt seq ingest_lock
   validate_route "$route"
@@ -795,12 +818,12 @@ cmd_retire_task() {
   (
     fm_lock_acquire_wait "$lock" || die "cannot lock remote feed lifecycle for $route"
     LIFECYCLE_LOCK=$lock
-    trap 'cleanup_temp_paths; fm_lock_release "$LIFECYCLE_LOCK"' EXIT
-    rm -f -- "$(cursor_path "$route" "$task")" || die "cannot retire the feed cursor for $task"
     ingest_lock=$(ingest_lock_path "$STATE" "$task")
     fm_lock_acquire_wait "$ingest_lock" || die "cannot lock remote feed ingest for $task"
-    rm -f -- "$(mirrored_source_path "$task")" || { fm_lock_release "$ingest_lock"; die "cannot retire the mirror identity for $task"; }
-    fm_lock_release "$ingest_lock"
+    INGEST_LOCK=$ingest_lock
+    trap 'cleanup_temp_paths; fm_lock_release "$INGEST_LOCK"; fm_lock_release "$LIFECYCLE_LOCK"' EXIT
+    rm -f -- "$(cursor_path "$route" "$task")" || die "cannot retire the feed cursor for $task"
+    rm -f -- "$(mirrored_source_path "$task")" || die "cannot retire the mirror identity for $task"
     for receipt in "$CURSOR_ROOT/$route/$task".*.ingested; do
       seq=${receipt#"$CURSOR_ROOT/$route/$task".}
       seq=${seq%.ingested}
