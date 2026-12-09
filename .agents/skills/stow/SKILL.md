@@ -84,13 +84,14 @@ Every `/stow` invocation performs this complete pass, even when the session cont
 
 1. Run `bin/fm-startup-memory-budget.sh report` before considering a write.
    Record its effective budget and each file's estimated-token total.
-   The budget is per home: this home's three files against this home's own allowance, never a fleet total.
+   The budget is per home: every file the report lists against this home's own allowance, never a fleet total.
    The helper's stable estimate is the documented conservative local approximation, not provider-exact accounting.
    If it rejects the setting or a memory file, do not infer a default or silently continue.
    Report that concrete exception and do not call the session reset-safe.
    Treat an absent local file as absent, not as an invitation to manufacture content.
    Note any `Memory layering` declaration in them (schema: `docs/configuration.md`) and which declared tiers this session can reach; every later step consults it.
-   In a primary home, all three are curation inputs under their existing ownership rules.
+   In a primary home, every listed file is a curation input under its existing ownership rules.
+   `data/projects.md` is the project registry that the `project-management` skill owns, so treat it as a read-only shared file here: never tier, archive, or offload its rows, and route any reduction its size needs to that owner.
    Every mutation in the rest of this pass, including reinforcement, retiering, decay archival, legacy migration, consolidation, budget archival, and offload, applies only to an editable memory file.
    When a read-only shared entry appears to require one of those changes, leave it untouched, report the required change as an ownership exception, and route it to the primary owner.
 3. Build one whole-file retention plan before editing, ordered by likelihood of informing a future session.

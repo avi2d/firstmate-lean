@@ -504,6 +504,43 @@ EOF
   pass "context digest distinguishes ABSENT, empty-but-present, and populated files"
 }
 
+test_budget_counts_every_file_the_digest_prints_not_a_hand_kept_subset() {
+  local rec root home fakebin out report printed counted file contract
+  rec=$(new_world printed-counted)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  mkdir -p "$root/docs"
+  cp "$ROOT/docs/captain-base.md" "$root/docs/captain-base.md"
+  printf '%s\n' 'PRINTED_COUNTED_PROJECTS_CANARY' > "$home/data/projects.md"
+  printf '%s\n' 'PRINTED_COUNTED_CAPTAIN_CANARY' > "$home/data/captain.md"
+  printf '%s\n' 'PRINTED_COUNTED_LEARNINGS_CANARY' > "$home/data/learnings.md"
+  printf '%s\n' 100000 > "$home/config/startup-memory-budget"
+
+  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  printed=$(printf '%s\n' "$out" | awk -v rule="$(printf '%080d' 0 | tr 0 =)" -v sub_rule="$(printf '%080d' 0 | tr 0 -)" '
+    prev == rule && $0 == "CONTEXT" { inside = 1 }
+    prev == rule && $0 == "NEXT STEP" { inside = 0 }
+    inside && $0 == sub_rule { print label }
+    { label = prev = $0 }' | sed -n 's/ (shared)$//; /\.md$/p' | sort)
+  report=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$root" "$ROOT/bin/fm-startup-memory-budget.sh" report) \
+    || fail "budget report failed: $report"
+  counted=$(printf '%s\n' "$report" | sed -n 's/^file=\([^ ]*\) .*/\1/p' | sort)
+
+  assert_contains "$printed" "data/projects.md" "the digest memory labels were not found, so the comparison is vacuous: $out"
+  assert_equals "$printed" "$counted" "the budget counts a different set than the digest prints in full"
+  for file in PROJECTS CAPTAIN LEARNINGS; do
+    assert_contains "$out" "PRINTED_COUNTED_${file}_CANARY" "the digest did not print a counted file in full"
+  done
+  contract=$(printf '%s\n' "$out" | sed -n '/^Below is a summary/,/ in full\.$/p')
+  for file in $printed; do
+    assert_contains "$contract" "$file" "the read-once contract does not name a file the digest prints"
+  done
+  pass "the budget counts every file the digest prints in full"
+}
+
 # --- lock refusal: read-only path --------------------------------------------
 
 test_lock_refusal_read_only_path() {
@@ -2897,6 +2934,7 @@ test_remote_startup_does_not_serialize_independent_workers_or_lose_pending_recov
 test_hung_remote_probes_share_one_deadline_instead_of_truncating_the_digest
 test_startup_reports_configured_heavy_limit_instead_of_stale_value
 test_context_digest_absent_empty_present
+test_budget_counts_every_file_the_digest_prints_not_a_hand_kept_subset
 test_lock_refusal_read_only_path
 test_lock_write_failure_read_only_path
 test_trace_context_effective_state_is_frozen_after_lock

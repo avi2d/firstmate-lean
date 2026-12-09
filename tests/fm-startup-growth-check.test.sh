@@ -56,7 +56,7 @@ test_initial_baseline_is_silent_and_records_metadata() {
   assert_grep $'last_eval\t1000' "$home/state/.startup-growth-check" "baseline did not record the evaluation time"
   assert_grep $'AGENTS.md\ttracked\tpresent' "$home/state/.startup-growth-check" "baseline did not record tracked startup metadata"
   assert_grep $'data/learnings.md\tmemory\tpresent' "$home/state/.startup-growth-check" "baseline did not record memory metadata"
-  assert_grep $'data/projects.md\tprinted-memory\tpresent' "$home/state/.startup-growth-check" "baseline did not record printed projects metadata"
+  assert_grep $'data/projects.md\tmemory\tpresent' "$home/state/.startup-growth-check" "baseline did not record projects memory metadata"
 }
 
 test_same_day_poll_does_not_touch_surfaces() {
@@ -122,7 +122,7 @@ test_gradual_growth_below_daily_threshold_is_reported_cumulatively() {
   [ -z "$out" ] || fail "reported growth was repeated after the baseline was rebased: $out"
 }
 
-test_printed_memory_growth_is_reported_without_entering_the_budget_total() {
+test_projects_growth_is_reported_and_raises_the_budget_total() {
   local rec root home result out before after
   rec=$(make_world printed)
   root=${rec%%|*}
@@ -131,11 +131,11 @@ test_printed_memory_growth_is_reported_without_entering_the_budget_total() {
   before=$(budget_total "$home")
   add_bytes "$home/data/projects.md" 900
   result=$(run_check "$root" "$home" 87401)
-  [ "$(status_part "$result")" = 0 ] || fail "printed-memory check failed: $(output_part "$result")"
+  [ "$(status_part "$result")" = 0 ] || fail "projects memory check failed: $(output_part "$result")"
   out=$(output_part "$result")
-  assert_contains "$out" 'printed-memory growth data/projects.md +300 estimated_tokens (+900 bytes' "printed startup memory growth was not reported"
+  assert_contains "$out" 'startup-growth: memory growth data/projects.md +300 estimated_tokens (+900 bytes' "projects memory growth was not reported"
   after=$(budget_total "$home")
-  assert_equals "$before" "$after" "printed startup memory changed the budget total it must not own"
+  assert_equals "$((before + 300))" "$after" "projects memory growth was left out of the budget total"
 }
 
 test_first_content_of_an_optional_file_is_baselined_silently() {
@@ -159,7 +159,7 @@ test_first_content_of_an_optional_file_is_baselined_silently() {
   result=$(run_check "$root" "$home" 173802)
   [ "$(status_part "$result")" = 0 ] || fail "post-baseline growth check failed: $(output_part "$result")"
   out=$(output_part "$result")
-  assert_contains "$out" 'printed-memory growth data/projects.md +300 estimated_tokens (+900 bytes' "growth above the silently established baseline was not reported"
+  assert_contains "$out" 'memory growth data/projects.md +300 estimated_tokens (+900 bytes' "growth above the silently established baseline was not reported"
 }
 
 test_established_baseline_survives_disappearance_and_restoration() {
@@ -187,7 +187,7 @@ test_established_baseline_survives_disappearance_and_restoration() {
   result=$(run_check "$root" "$home" 260203)
   [ "$(status_part "$result")" = 0 ] || fail "post-restoration growth check failed: $(output_part "$result")"
   out=$(output_part "$result")
-  assert_contains "$out" 'printed-memory growth data/projects.md +300 estimated_tokens (+900 bytes' "growth above the preserved baseline was not reported after restoration"
+  assert_contains "$out" 'memory growth data/projects.md +300 estimated_tokens (+900 bytes' "growth above the preserved baseline was not reported after restoration"
 }
 
 test_budget_overrun_reports_and_separates_prompt_cost() {
@@ -256,7 +256,7 @@ test_due_unsafe_inputs_are_reported_but_absent_optional_memory_is_not() {
   [ "$(status_part "$result")" = 0 ] || fail "unsafe check failed: $(output_part "$result")"
   out=$(output_part "$result")
   assert_contains "$out" 'unsafe memory data/learnings.md' "unsafe symlinked memory was not reported"
-  assert_not_contains "$out" 'missing printed-memory data/projects.md' "absent optional printed memory should not be reported"
+  assert_not_contains "$out" 'missing memory data/projects.md' "absent optional projects memory should not be reported"
   result=$(run_check "$root" "$home" 173802)
   [ "$(status_part "$result")" = 0 ] || fail "repeated unsafe check failed: $(output_part "$result")"
   out=$(output_part "$result")
@@ -563,7 +563,7 @@ test_initial_baseline_is_silent_and_records_metadata
 test_same_day_poll_does_not_touch_surfaces
 test_due_growth_reports_once_and_dedupes
 test_gradual_growth_below_daily_threshold_is_reported_cumulatively
-test_printed_memory_growth_is_reported_without_entering_the_budget_total
+test_projects_growth_is_reported_and_raises_the_budget_total
 test_first_content_of_an_optional_file_is_baselined_silently
 test_established_baseline_survives_disappearance_and_restoration
 test_budget_overrun_reports_and_separates_prompt_cost
