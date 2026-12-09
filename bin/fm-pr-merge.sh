@@ -2480,6 +2480,7 @@ github_unlisted_sync_reason() {
     lowered=$(printf '%s' "$headline" | tr '[:upper:]' '[:lower:]')
     case "$lowered" in
       "merge remote-tracking branch 'origin/"*) continue ;;
+      "merge remote-tracking branch 'refs/remotes/origin/"*) continue ;;
       "merge remote-tracking branch '"*/*) ;;
       "merge "*" of "*)
         src=${lowered#* of }

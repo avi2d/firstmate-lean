@@ -1162,12 +1162,13 @@ write_github_sync_signals() {
 
 test_unregistered_sync_is_refused_not_squashed() {
   local case_dir rc signal title branch headline
-  for signal in title branch remote-tracking pull-url upstream-merge; do
+  for signal in title branch remote-tracking remote-tracking-refs pull-url upstream-merge; do
     title='feat: task change' branch=fm/repo-change headline='feat: task change'
     case "$signal" in
       title) title='chore: sync upstream main' ;;
       branch) branch=fm/pi-claude-bridge-sync-upstream-4601750 ;;
       remote-tracking) headline="Merge remote-tracking branch 'upstream/main'" ;;
+      remote-tracking-refs) headline="Merge remote-tracking branch 'refs/remotes/upstream/main' into fm/repo-change" ;;
       pull-url) headline="Merge branch 'main' of https://github.com/upstream-org/repo" ;;
       upstream-merge) headline='Merge upstream/main (87f67d1..4601750)' ;;
     esac
@@ -1197,6 +1198,7 @@ test_unregistered_sync_is_refused_not_squashed() {
     add_gh_mocks "$case_dir" 1717171717171717171717171717171717171717
     write_github_sync_signals "$case_dir" "$title" fm/repo-change "$title" \
       "Merge remote-tracking branch 'origin/main' into fm/repo-change" \
+      "Merge remote-tracking branch 'refs/remotes/origin/main' into fm/repo-change" \
       "Merge branch 'main' of github.com:example/repo"
     set +e
     run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/17 \
