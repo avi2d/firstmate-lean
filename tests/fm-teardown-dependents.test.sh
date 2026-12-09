@@ -14,7 +14,7 @@ BASE_PATH=${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
 SHARED_BASE=$(fm_test_base_path_sans "$BASE_PATH" docker local-apps)
 
 make_case() {
-  local name=$1 case_dir=$2 fakebin=""
+  local name=$1 case_dir fakebin
   case_dir="$TMP_ROOT/$name"
   fakebin="$case_dir/fakebin"
   mkdir -p "$case_dir/state" "$case_dir/config" "$case_dir/data" "$fakebin" "$case_dir/tasktmp"
