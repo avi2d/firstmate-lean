@@ -1,7 +1,7 @@
 ---
 name: person-hold-lifecycle
 description: >-
-  Load before treating an investigation, research worker report, structured review, or Lavish review as complete, before ending a visual review that exposed a person decision, when recording or routing the person's answer, and on any RECORD DIVERGENCE line the wake drain prints.
+  Load before treating an investigation, scout report, structured review, or Lavish review as complete, before ending a visual review that exposed a person decision, when recording or routing the person's answer, and on any RECORD DIVERGENCE line the wake drain prints.
 user-invocable: false
 metadata:
   internal: true
@@ -25,8 +25,8 @@ When the held work already has an open worker decision with a different key, pas
 Do not link a different blocker or infer a match from wording.
 When the wake drain reports an unlinked worker wait, check its key before linking it and leave the person hold open.
 After inventorying the whole report and review surface, firstmate runs `bin/fm-person-hold.sh complete` with every person-held task id, or with `--none` when nothing waits on the person.
-A research worker may attest its own empty inventory only through the narrow command exception in its generated brief's Definition of done.
-For a non-empty inventory or a refused command, the research worker reports to firstmate rather than writing metadata or backlog records.
+A scout may attest its own empty inventory only through the narrow command exception in its generated brief's Definition of done.
+For a non-empty inventory or a refused command, the scout reports to firstmate rather than writing metadata or backlog records.
 A completed investigation and an ended visual review use this same owner and completion command; a visual tool, including Lavish, never owns a parallel completion policy.
 Run the command in the originating work's authoritative `FM_HOME`.
 Do not close a person-held task merely because the originating investigation completed, its report was archived, its visual review ended, or its task was torn down.
@@ -35,7 +35,7 @@ Only `answer` with the person's words or an evidence-backed `reconcile close` ma
 
 Never close anything the person owns without recording what he actually said: `bin/fm-person-hold.sh answer` writes his exact words into the task and closes a question-shaped call, while `--release` frees a person-gated work item to proceed.
 A merge approval uses that existing release path because approval permits the merge to proceed; cleanup closes the work only after it lands and records what shipped.
-Closing a held row at merge approval instead records completion before landing, so the backlog claims completion before the work actually PR workers.
+Closing a held row at merge approval instead records completion before landing, so the backlog claims completion before the work actually ships.
 When the answer changes what a task must build, follow `AGENTS.md` section 7's mid-task ask rule to preserve the person's words in the brief and steer the worker.
 When the person says "later", that is an answer too: re-hold with `bin/fm-person-hold.sh hold <id> --reason "<reason>" --until <date>` so the item leaves the live Person's Call and resurfaces on its date, instead of leaving a live-looking card or fabricating a closure.
 "A keyed answer resolves its matching person-held task" is one capability with one owner, `bin/fm-person-hold.sh answers`, and every channel that carries a person answer feeds it the same task id and answer; a channel never maps keys to tasks, records a decision, or resolves anything itself.

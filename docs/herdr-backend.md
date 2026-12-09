@@ -116,7 +116,7 @@ Herdr 0.7.5 exports `HERDR_ENV`, `HERDR_PANE_ID`, `HERDR_SESSION`, `HERDR_SOCKET
 Firstmate's own commands inherit them.
 Older injection shapes are unverified, so a claimed launcher pane without the injected socket identity cannot be trusted.
 
-With presentation spaces disabled, a worker or research worker is created in the exact workspace that identity currently resolves to.
+With presentation spaces disabled, a worker or scout is created in the exact workspace that identity currently resolves to.
 That workspace is read live from Herdr rather than from the injected snapshot, so the worker always appears beside the agent that launched it.
 Duplicate labels elsewhere in the session are irrelevant, and the globally focused workspace is never the target.
 
@@ -164,7 +164,7 @@ Closing its last tab can remove the workspace, and the next spawn recreates it.
 
 ## Presentation spaces
 
-Each new worker or research worker is placed in a disposable one-task workspace by default, on Herdr 0.8.0 and newer.
+Each new worker or scout is placed in a disposable one-task workspace by default, on Herdr 0.8.0 and newer.
 This section calls that one-task workspace the projection.
 A projection uses the [worker name from the brief](configuration.md#add-numbered-tasks) in its label when the brief supplies one.
 Without the projection, tasks use the ordinary flat layout described under [Watching and task containers](#watching-and-task-containers).
@@ -457,7 +457,7 @@ Any of these preserves the candidate and lets session startup continue with at m
   Every earlier degradation on the fresh projected-create path (no session server, contended presentation lock, absent or ambiguous parent) still warns and continues flat.
 - Recovery of an existing presentation journal refuses by default when the shared presentation lock is contended, rather than falling back flat.
   Pass `fm-spawn.sh --herdr-resume-lock-wait` to opt that recovery into waiting for the lock instead, so concurrent recoveries can serialize.
-  The flag applies to a fresh PR worker or research worker spawn that recovers a journal.
+  The flag applies to a fresh ship or scout spawn that recovers a journal.
   The multi-task path forwards the flag to each per-pair spawn.
   `fm-spawn.sh --relaunch` takes no exact-resume presentation-order lock, so the flag has no effect there.
   Dead-owner reclaim still stops the wait when a holder crashed.
@@ -533,7 +533,7 @@ Other     *
 
 ### Tags and status order
 
-For each PR worker and research worker task recorded in the instance with Herdr endpoint metadata, Firstmate reports display-only metadata tokens under the source `firstmate`:
+For each ship and scout task recorded in the instance with Herdr endpoint metadata, Firstmate reports display-only metadata tokens under the source `firstmate`:
 
 | Token | On | Value |
 | --- | --- | --- |
@@ -787,7 +787,7 @@ That shell starts in the directory of the pane's top shell, which for a worker p
 It carries none of the launch's exports, so the resumed agent has no `FM_TASK_ID`, task inbox, launch environment boundary, or model and effort flags.
 Firstmate cannot make that command safe: a `cd` in the subshell, an OSC 7 directory report, and a `tab create --env` value all fail to survive the restart.
 
-So `bin/fm-worker-state.sh` judges the live agent of every PR worker and research worker before any other source, through `fm_backend_task_isolation`.
+So `bin/fm-worker-state.sh` judges the live agent of every ship and scout before any other source, through `fm_backend_task_isolation`.
 It reads the working directory of the pane's outermost harness process from the kernel, and its environment where `/proc` exposes one.
 An agent outside the recorded worktree, or one whose environment lacks this task's `FM_TASK_ID`, reads `blocked` from the pane, naming the cause and `bin/fm-control.sh <id> relaunch`.
 The watcher's stale path then no longer absorbs that worker as provably working, so its next quiet spell reaches Firstmate.

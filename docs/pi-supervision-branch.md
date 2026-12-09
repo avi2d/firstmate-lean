@@ -536,8 +536,8 @@ That is why `bin/fm-branch-prompt.sh`'s header is the contract's single owner an
 
 ## Cleanup after task completion
 
-Ordinary cleanup of landed PR workers and completed research workers needs no authority relocation; [`bin/fm-branch-prompt.sh`](../bin/fm-branch-prompt.sh) owns the branch's cleanup instructions, including lease acquisition and refusal reporting.
-The generated prompt includes the [research-completion](../.agents/skills/research-completion/SKILL.md) and [person-hold-lifecycle](../.agents/skills/person-hold-lifecycle/SKILL.md) policies verbatim so their completion gate reaches hosts without automatic skill loading.
+Ordinary cleanup of landed ships and completed scouts needs no authority relocation; [`bin/fm-branch-prompt.sh`](../bin/fm-branch-prompt.sh) owns the branch's cleanup instructions, including lease acquisition and refusal reporting.
+The generated prompt includes the [scout-completion](../.agents/skills/scout-completion/SKILL.md) and [person-hold-lifecycle](../.agents/skills/person-hold-lifecycle/SKILL.md) policies verbatim so their completion gate reaches hosts without automatic skill loading.
 
 ## Verification
 

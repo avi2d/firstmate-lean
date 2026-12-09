@@ -106,7 +106,7 @@ A candidate that needs a new value each time some other axis gains one is not an
 
 An earlier candidate made shape a mode: `direct-PR` would mean a topic'd stack, and a new `direct-change` would mean a single squashed change.
 It fails immediately.
-`no-mistakes` needs the same distinction the moment it PR workers to Gerrit, so it splits too; `local-only` needs it as well, since a ready branch is already either one commit or several.
+`no-mistakes` needs the same distinction the moment it ships to Gerrit, so it splits too; `local-only` needs it as well, since a ready branch is already either one commit or several.
 Three modes become six, and every mode added afterwards arrives needing two names instead of one.
 Shape is not varying *with* mode there, it is varying *inside* every value of mode, which is the signature of a property that has been folded into the wrong axis.
 
@@ -218,7 +218,7 @@ This is a property of Gerrit and no amount of tooling changes it.
 Every mechanism that reasons about a remote branch therefore has no counterpart here - the gone-upstream prune in `bin/fm-fleet-sync.sh`, the remote-reachability leg of `bin/fm-teardown.sh`'s landed-work test, and the `refs/pull/<n>/head` fetch in `bin/fm-review-diff.sh`.
 There is no separate namespace either, because there are no forks, so the change is the only remote artifact the work ever has.
 The teardown test and the review diff each already have a fallback that reasons about content or about the local branch, and on Gerrit the fallback is not a fallback, it is the only path.
-The prune has no fallback at all: a `refs/for/<branch>` push creates no upstream tracking ref, so nothing ever reads `[gone]`, the prune never fires, and PR worker branches accumulate locally after teardown.
+The prune has no fallback at all: a `refs/for/<branch>` push creates no upstream tracking ref, so nothing ever reads `[gone]`, the prune never fires, and ship branches accumulate locally after teardown.
 That raises the stakes on the content leg of the landed-work test specifically, since it becomes the sole proof that unlanded work is not about to be discarded.
 This is also a property of Gerrit.
 
@@ -335,7 +335,7 @@ The honest reading is that the upstream route removes the publication duplicatio
 
 **So: build ours now, contribute upstream later.**
 The two are sequential rather than exclusive, which is what makes the timing objection survivable.
-A forge tool built now PR workers against a schedule we hold, and its publication mechanics are the part that could later be contributed upstream once they are known to work, at which point the pipeline-driven path stops calling Firstmate's tool to publish, while `direct-PR` publication, merging, the merge poll and the stack watch stay in it.
+A forge tool built now ships against a schedule we hold, and its publication mechanics are the part that could later be contributed upstream once they are known to work, at which point the pipeline-driven path stops calling Firstmate's tool to publish, while `direct-PR` publication, merging, the merge poll and the stack watch stay in it.
 Choosing the upstream route first would have meant waiting; choosing it second costs only that the publication code is written before it is shared.
 
 ### Watching a stack

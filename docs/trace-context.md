@@ -16,16 +16,16 @@ This feature adds only that carrier seam.
 When enabled, for each spawn Firstmate resolves one W3C `traceparent` carrier for the task - minted as a fresh root on the task's first spawn and reused verbatim from the meta on relaunch - and:
 
 - forms it as `00-<32 hex trace id>-<16 hex span id>-<2 hex flags>`, with random ids for a new root;
-- delivers it as the `TRACEPARENT` environment variable immediately before launch, through the same backend-specific environment channel that already PR workers `GOTMPDIR`; and
+- delivers it as the `TRACEPARENT` environment variable immediately before launch, through the same backend-specific environment channel that already ships `GOTMPDIR`; and
 - records the identical value as `traceparent=` in `state/<id>.meta`.
 
 `TRACEPARENT` as an environment variable is a Firstmate convention carrying a W3C-formatted value: W3C Trace Context standardizes the `traceparent` HTTP header, not an env var, and OpenTelemetry SDKs do not read it from the environment automatically, so a downstream observer must explicitly read this env value or the `traceparent=` meta field.
 This feature parents no SDK span by itself.
 
 Because the injected carrier and the recorded carrier are the same string, an observer that reads the metadata reconstructs exactly the identity the child received.
-The pre-launch environment hook passes the context to Pi and Pi-signed PR workers and research workers.
+The pre-launch environment hook passes the context to Pi and Pi-signed ships and scouts.
 This is the same coverage `GOTMPDIR` already has and requires no trace-specific `launch_template()` behavior.
-PR worker and research worker spawns reach that site on the Herdr backend.
+ship and scout spawns reach that site on the Herdr backend.
 
 ## Root and recovery semantics
 

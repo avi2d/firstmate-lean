@@ -4,7 +4,7 @@ Audience: maintainer verification.
 
 This record supports the opt-in `bin/fm-dispatch-resolve.sh` contract owned by [`../configuration.md`](../configuration.md) ("Typed dispatch resolution") and the declared rule and profile fields owned there under "Worker dispatch profiles".
 It records only facts that must be re-established when a decision provider, its API, or firstmate's dispatch rules change.
-Task chronology, the person's rules, and the briefs themselves stay in the private research worker report.
+Task chronology, the person's rules, and the briefs themselves stay in the private scout report.
 
 ## The API the tool depends on
 
@@ -64,7 +64,7 @@ Request for the bug-fix brief, as the resolver sent it (the relay forwarded it u
   "state": {
     "task": {
       "project": "web-app",
-      "brief": "## Person's intent\nFix the pagination bug on the orders list: the last page repeats the first item of the previous page. Root cause: the offset is computed with <= instead of < in orders_query.go.\n\n## Firstmate spec\nChange the comparison, add a regression test for the last page, and do not refactor the query builder.\n"
+      "brief": "## Person's intent\nFix the pagination bug on the orders list: the last page repeats the first item of the previous page. Root cause: the offset is computed with <= instead of < in orders_query.go.\n\n## Orchestrator spec\nChange the comparison, add a regression test for the last page, and do not refactor the query builder.\n"
     }
   },
   "questions": {
@@ -125,7 +125,7 @@ The key came only from `OPENAI_API_KEY` in the environment and reached `curl` on
 Quota came from one fixed quota fixture, as in the 2026-09-17 run.
 
 Rules: a generic five-rule file - an `approval: person` hardest-tier rule that excludes routine builds, ports, and installers; routine feature, port, or installer work with one `all_models` floor; bug fixes with a stated root cause; trivial mechanical edits; and read-only investigations or audits - plus the shipped neutral none option.
-Briefs: 25 synthetic briefs in the scaffold's task-section shape, hand-labeled before the run: four per rule, four of them research workers carrying the research worker contract line, two that match no rule, and three borderline ones (a large file split, a rounding fix, and a routine signed Linux installer).
+Briefs: 25 synthetic briefs in the scaffold's task-section shape, hand-labeled before the run: four per rule, four of them scouts carrying the scout contract line, two that match no rule, and three borderline ones (a large file split, a rounding fix, and a routine signed Linux installer).
 The 25 real and synthetic briefs of the Jev run are not reproduced here, so these runs compare with it in shape only.
 
 | Measure | Result |
@@ -156,7 +156,7 @@ Request for the bug-fix brief, as sent:
 ```json
 {
   "model": "gpt-6-luna",
-  "input": "{\"task\":{\"project\":\"web-app\",\"brief\":\"## Person's intent\\nFix the pagination bug on the orders list: the last page repeats the first item of the previous page. Root cause: the offset is computed with <= instead of < in orders_query.go.\\n\\n## Firstmate spec\\nChange the comparison, add a regression test for the last page, and do not refactor the query builder.\\n\"}}",
+  "input": "{\"task\":{\"project\":\"web-app\",\"brief\":\"## Person's intent\\nFix the pagination bug on the orders list: the last page repeats the first item of the previous page. Root cause: the offset is computed with <= instead of < in orders_query.go.\\n\\n## Orchestrator spec\\nChange the comparison, add a regression test for the last page, and do not refactor the query builder.\\n\"}}",
   "questions": [
     {
       "type": "choice",
@@ -248,8 +248,8 @@ Two default-labeled briefs became ambiguous.
 
 ## Task sections and per-rule confidence floors
 
-Run 2026-09-23 against `jev-latest` (answering as `jev-1.13.0`), comparing the resolver before this change (whole brief as state) with the resolver after it (only `## Person's intent` and `## Firstmate spec`).
-Each fixture brief was scaffolded with `bin/fm-brief.sh` (PR worker `--mode no-mistakes` or `--scout`), its two placeholders filled, and both resolvers run on the same file against the same rules.
+Run 2026-09-23 against `jev-latest` (answering as `jev-1.13.0`), comparing the resolver before this change (whole brief as state) with the resolver after it (only `## Person's intent` and `## Orchestrator spec`).
+Each fixture brief was scaffolded with `bin/fm-brief.sh` (ship `--mode no-mistakes` or `--scout`), its two placeholders filled, and both resolvers run on the same file against the same rules.
 
 Generic rules: a hardest-tier rule that requires the brief itself to call the work unusually difficult or high-risk and excludes routine builds, ports, and installers; routine feature, port, or installer builds; bug fixes with a stated root cause; trivial mechanical edits; and read-only investigations or audits.
 Sixteen fixtures: ten clear-cut briefs (two per rule) and six borderline ones (a large port with signed installers, an installer after a broken upgrade, a large file split, a table migration, an unexplained slowdown, and a retry policy).
@@ -257,21 +257,21 @@ Sixteen fixtures: ten clear-cut briefs (two per rule) and six borderline ones (a
 | Measure | Whole brief | Task sections |
 | --- | --- | --- |
 | Top rule matched the label | 16 of 16 | 16 of 16 |
-| Input tokens per PR worker brief | 4,327 to 4,379 | 583 to 624 |
-| Input tokens per research worker brief | 2,861 to 2,874 | 584 to 597 |
+| Input tokens per ship brief | 4,327 to 4,379 | 583 to 624 |
+| Input tokens per scout brief | 2,861 to 2,874 | 584 to 597 |
 | Borderline top-rule confidence below 0.99 | 0.77 split, 0.72 slowdown | 0.59 split, 0.70 slowdown |
 
 The top rule matched the label on 16 of 16 fixtures under both shapes, so on these generic briefs the change did not improve routing accuracy.
 Every clear-cut fixture answered at probability 0.99 or 1.0 under both shapes, so the scaffold boilerplate neither caused nor prevented a wrong pick.
 The one routing difference is a regression: the large-file-split fixture went from clear (confidence 0.77, probability 0.82 on its labeled routine-build rule) to `ambiguous` (confidence 0.59, probability 0.66, the rest going to the neutral option), just under the 0.6 floor.
-The gain that holds across the set is size: about 4,350 input tokens down to about 600 per PR worker brief.
+The gain that holds across the set is size: about 4,350 input tokens down to about 600 per ship brief.
 
 ### A routine port the hardest tier over-claims
 
 Run 2026-09-23 against `jev-latest` (answering as `jev-1.13.0`).
-The brief was a generic scaffolded PR worker brief for a routine port of a macOS-only capture helper to Windows plus a Windows installer, described as a straightforward port, with a long never-do-X safety list in its spec.
+The brief was a generic scaffolded ship brief for a routine port of a macOS-only capture helper to Windows plus a Windows installer, described as a straightforward port, with a long never-do-X safety list in its spec.
 The rules were the same generic five-rule set with two changes: a loosely worded top-tier rule ("Large or hard engineering work that needs the strongest model, such as a multi-platform build or anything where a mistake is costly.") and the routine rule broadened to "Implementation where the worker must design parts of the solution itself within an existing codebase."
-The task-sections row is the shape this change sends: the two task sections, with no kind line because it is a PR worker brief.
+The task-sections row is the shape this change sends: the two task sections, with no kind line because it is a ship brief.
 
 | Shape | Runs | Input tokens | Top-tier rule probability | Confidence | Implementation rule probability |
 | --- | --- | --- | --- | --- | --- |
@@ -282,13 +282,13 @@ Extraction does not prevent the top-tier pick; a loosely worded rule is matched 
 With `min_confidence: 0.95` declared on the top-tier rule, the task-sections shape returned `ambiguous` in 3 of 3 runs, because the pick's probability was below its floor and no other option cleared its own floor.
 Additionally declaring `min_confidence: 0.05` on the implementation rule returned a `fallback:` line to that rule in 3 of 3 runs.
 
-Two scaffolded research worker briefs (592 and 605 input tokens, sent with the `Brief kind: research worker (report only)` line) matched the investigation rule at probability 1.0 in 4 of 4 runs.
+Two scaffolded scout briefs (592 and 605 input tokens, sent with the `Brief kind: scout (report only)` line) matched the investigation rule at probability 1.0 in 4 of 4 runs.
 A free-form brief with neither task section (561 input tokens, sent whole with no kind line) matched the trivial-edit rule at probability 1.0.
 
-Negative finding: an intermediate variant that also sent `Brief kind: PR worker, mode=no-mistakes` moved the same routine port brief to the top-tier rule at probability 0.96 to 0.97 in 7 of 7 runs, above a 0.95 floor.
-The delivery mode is the same on most PR worker briefs and says nothing about difficulty, so it is deliberately not sent.
+Negative finding: an intermediate variant that also sent `Brief kind: ship, mode=no-mistakes` moved the same routine port brief to the top-tier rule at probability 0.96 to 0.97 in 7 of 7 runs, above a 0.95 floor.
+The delivery mode is the same on most ship briefs and says nothing about difficulty, so it is deliberately not sent.
 
-These live runs cover the research worker line, the free-form whole-brief fallback, the ship-brief package, the top-tier floor turning the pick `ambiguous`, and the fallback to a runner-up.
+These live runs cover the scout line, the free-form whole-brief fallback, the ship-brief package, the top-tier floor turning the pick `ambiguous`, and the fallback to a runner-up.
 The remaining behavior is covered only by the offline tests below: a fenced heading inside a section, the boundaries of the global 0.6 confidence check with no declared floors, the probability-based floor examples, the tie case, and rejection of an out-of-range `min_confidence`.
 
 ## Offline behavior
@@ -299,7 +299,7 @@ With the default base, it proves the absent key (environment and `.env`) prints 
 It proves absent, default-only, and empty-rules files return `no rules to match` without a model or quota request, while a broken rules-file symlink exits 2 as unreadable.
 It proves the documented starter configuration resolves its Pi default through the declared Claude provider, a `.env` key turns the tool on, and the environment wins over it.
 It proves the key is absent from child environments, never appears on `curl` argv, and arrives only as the bearer header on the descriptor.
-It proves the default typesafe.ai request keeps its default endpoint and model, carries only the project, the brief's task sections read by the shared brief-heading parser with a research worker line only for a research worker brief and never a PR worker brief's delivery mode (or the whole brief when it has neither section), and rule Choice with one option per rule plus the fixed neutral none option, and never carries `why`, `use`, or quota.
+It proves the default typesafe.ai request keeps its default endpoint and model, carries only the project, the brief's task sections read by the shared brief-heading parser with a scout line only for a scout brief and never a ship brief's delivery mode (or the whole brief when it has neither section), and rule Choice with one option per rule plus the fixed neutral none option, and never carries `why`, `use`, or quota.
 It also proves OpenRouter requires an explicit provider and model, accepts the environment or `.env` key, sends the same Choice request to the Decisions API, preserves clear and ambiguous output, withholds a never-send match, and handles malformed responses and HTTP errors.
 The fake `curl` and `subquo` prove that the OpenRouter key stays out of their argv and environments.
 It proves the credential source declaration with a fake `security` standing in for the macOS Keychain and a fake `uname`, so no case reads the real Keychain.

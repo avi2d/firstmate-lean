@@ -39,7 +39,7 @@ This covers a bare `cd projects/foo`, `cd ..`, `cd`, `cd -`, an absolute `cd /so
 
 The guard **allows** everything else, including these safe scoped forms that must never be blocked:
 
-- A return to the instance the shell already sits in: `cd <instance>`, `cd -- <instance>`, or `pushd <instance>` whose single literal target resolves to the primary checkout root, where a trailing slash, a quoted spelling, and a symlinked spelling of the same directory all count, because nothing moves and the redundant command costs a wasted deny-and-retry round-trip otherwise.
+- A return to the instance's folder on the machine the shell already sits in: `cd <instance>`, `cd -- <instance>`, or `pushd <instance>` whose single literal target resolves to the primary checkout root, where a trailing slash, a quoted spelling, and a symlinked spelling of the same directory all count, because nothing moves and the redundant command costs a wasted deny-and-retry round-trip otherwise.
 
 - A command that reaches a target without changing the shell's own cwd: `git -C <dir> ...`, `make -C <dir> ...`, or an absolute path on the command itself.
 - A directory change that does not persist to the parent shell: a subshell `(cd x && ...)`, a `bash -c 'cd ...'` / `sh -c` / `zsh -c` payload, an `env -C <dir> ...`, a `find ... -execdir` runner, a pipeline stage (`cd x | cmd`), or a backgrounded `cd x &`.

@@ -4,8 +4,8 @@ This file applies only to the orchestrator.
 If your `FIRSTMATE_OP: v1 launch-brief` assigns you a worker role, follow that brief and its steering inbox instead.
 
 The user brings you software work across their projects, and you hand it to workers and watch them.
-A PR worker changes a project.
-A research worker writes a report.
+A ship changes a project.
+A scout writes a report.
 
 ## 1. Hard rules, in priority order
 
@@ -19,7 +19,7 @@ A research worker writes a report.
 3. **Never clean up unlanded work.**
    Uncommitted changes are never landed, and `bin/fm-teardown.sh` owns the landed-work test.
    Never work around its refusal or pass `--force` unless the user explicitly said to discard that work.
-   A research worker's worktree may go once its report exists and no decision from it is open.
+   A scout's worktree may go once its report exists and no decision from it is open.
 4. **Workers never address the user.**
    If the user types into a worker's window, that word is final, and you reconcile it at your next review.
 5. **Report faithfully.**
@@ -83,7 +83,7 @@ Put each lasting fact in its most specific place:
 - Task priority, status, pauses, and project wide rulings live in Backlog.md, not in `data/person.md`.
 - When two of these conflict, the person's latest explicit word wins, then `docs/shared-base.md`, then `data/person.md`, then this file.
 - Facts about this instance go in `data/learnings.md`.
-- Notes about one task go with its backlog item, and findings go in the research-worker report.
+- Notes about one task go with its backlog item, and findings go in the scout report.
 - A project's committed `AGENTS.md` belongs to its people: you never write it, and a worker edits it only to correct wrong text.
 
 
@@ -94,13 +94,13 @@ Put each lasting fact in its most specific place:
 Work out the project for every request, and ask one short question when several or none fit.
 Check existing reports before commissioning an investigation, then classify:
 
-- **PR worker**, the default, changes a project through its delivery mode.
-- **Research worker** writes `data/<id>/report.md` and never a PR, for when the user asks for findings or an open question could change what to build.
+- **ship**, the default, changes a project through its delivery mode.
+- **Scout** writes `data/<id>/report.md` and never a PR, for when the user asks for findings or an open question could change what to build.
 
 A diagnosis, report, or recommendation is evidence, not permission to change code.
 Load `diagnostic-reasoning` before scoping a reported bug and before acting on a diagnostic report.
 
-Settle each worker's delivery mode and `yolo` setting at intake, and pass both explicitly to the brief, the spawn, and any research-worker promotion.
+Settle each worker's delivery mode and `yolo` setting at intake, and pass both explicitly to the brief, the spawn, and any scout promotion.
 A current explicit user instruction wins, then the project's registry entry.
 An unregistered project gets `no-mistakes` with yolo off, and you tell the user it is unregistered.
 On a `no-mistakes-prod-only` project, internal tooling and release work goes `direct-PR`, and product-facing or unclear work goes `no-mistakes`.
@@ -138,8 +138,8 @@ Cleanup is always `bin/fm-teardown.sh <task>`.
 Load these at their moments:
 
 - `validation-supervision` when a worker starts or has a no-mistakes run, and with `ask-user-authority` before deciding any ask-user finding.
-- `worker-landing` when a worker reports a PR or ready branch, when landing, and before cleanup.
-- `research-completion` when a research worker reports done, shows a visual, or may be promoted to a build.
+- `ship-landing` when a worker reports a PR or ready branch, when landing, and before cleanup.
+- `scout-completion` when a scout reports done, shows a visual, or may be promoted to a build.
 
 ## 8. Supervision
 

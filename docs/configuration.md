@@ -84,7 +84,7 @@ Each effective `FM_HOME` contains private operational directories.
 
 - The project registry.
 - User preferences and optional shared user preferences.
-- Learnings, backlog, briefs, research worker reports, optional task status archives, and the optional per-task no-mistakes pipeline-spend ledger.
+- Learnings, backlog, briefs, scout reports, optional task status archives, and the optional per-task no-mistakes pipeline-spend ledger.
 - Explicitly installed content-addressed extension packages under `data/extensions/packages/`.
 
 `state/` holds runtime records:
@@ -125,7 +125,7 @@ Untracked files and directories whose names begin with `scratchpad` are also git
 ## Orchestrator behavior (AGENTS.md)
 
 The shared orchestrator behavior lives in [`AGENTS.md`](../AGENTS.md).
-Edit it like any prompt when the workers is empty.
+Edit it like any prompt when no workers exist.
 While tasks are in flight, dispatch shared-repo edits to a worker.
 
 ## Calm preference (config/calm)
@@ -426,7 +426,7 @@ An ID refusal tells you the next ID once the project is known.
 Existing tasks keep their IDs, including IDs that end in words instead of a number.
 
 When you scaffold a brief for a numbered ticket, Firstmate looks up that ID and adds up to three words from the ticket's title to the worker name.
-For example, ticket `example-site-2` titled "Blog reading page" gets the worker name `example-site-2-blog-reading-page` and default PR worker branch `fm/example-site-2-blog-reading-page`.
+For example, ticket `example-site-2` titled "Blog reading page" gets the worker name `example-site-2-blog-reading-page` and default ship branch `fm/example-site-2-blog-reading-page`.
 The name is stored in the brief so later title edits do not rename a worker or its branch.
 Use the original ID for every task command and for the brief and state directories.
 Treehouse chooses the directory of the leased worktree.
@@ -602,12 +602,12 @@ See [`fleet-ledger.md`](fleet-ledger.md) for the opt-in setup, record contract, 
 ## Merge on green
 
 `bin/fm-merge-on-green.sh` decides and acts, and `bin/fm-procevent-merge-on-green.sh` runs it every 20 seconds as this instance's process-event source, so it keeps running between supervision turns and stops when the instance goes still.
-`bin/fm-pr-check.sh` arms that source when it records a pull request for a yolo task, a yolo PR worker arms it at spawn, and an existing instance arms it once with `bin/fm-procevent-merge-on-green.sh arm`.
+`bin/fm-pr-check.sh` arms that source when it records a pull request for a yolo task, a yolo ship arms it at spawn, and an existing instance arms it once with `bin/fm-procevent-merge-on-green.sh arm`.
 Each instance sweeps only the tasks in its own `state/`, and the source id carries a hash of that state directory because process-event claims are machine-wide.
 
 A pull request merges only when every one of these holds, each read by the program rather than judged by an agent:
 
-- The task is a PR worker task recording `yolo=on`, and the project's registry entry still carries `+yolo`.
+- The task is a ship task recording `yolo=on`, and the project's registry entry still carries `+yolo`.
 - The pull request is on GitHub, open, and not a draft.
 - At least one check run passed on the head, no check is still running, and every one that reported passed.
   A head with no reported checks waits unless the [main-only CI policy](#main-only-ci-configci-main-only) applies.
@@ -619,7 +619,7 @@ A pull request merges only when every one of these holds, each read by the progr
 - The pull request is the newest one the task's `done:` or `ready:` reports name.
   When the record still holds an earlier pull request that has already landed, the newest report wins.
   A recorded pull request that has not landed keeps its claim.
-- When no `pr=` was recorded, the GitHub pull request the newest report names is adopted once the forge shows its head branch is the task's PR worker branch.
+- When no `pr=` was recorded, the GitHub pull request the newest report names is adopted once the forge shows its head branch is the task's ship branch.
   A report may name the pull request with its URL or with its bare number, and a bare number resolves through the task copy.
 - A URL the task does not own is never adopted.
 - The worker's latest `done:` or `ready:` report names this pull request, and no `working`, `paused`, or `failed` report follows it.
@@ -650,7 +650,7 @@ If there is still no verdict after 24 hours, Firstmate reports that it could not
 A refused merge or a failed update is retried at the same head only after `FM_MERGE_ON_GREEN_RETRY_SECS`, 300 seconds by default.
 A merge refused for security-sensitive paths instead holds the task for the user once, and that head is never retried.
 A pull request skipped for what the forge reported, such as a red check, is read again only every `FM_MERGE_ON_GREEN_SKIP_RECHECK_SECS`, 60 seconds by default, so a standing red pull request does not spend a forge read on every sweep.
-A task its own record rules out, because it is not a PR worker task, its yolo is off, or its project lacks `+yolo`, is skipped before any report is resolved through the forge.
+A task its own record rules out, because it is not a ship task, its yolo is off, or its project lacks `+yolo`, is skipped before any report is resolved through the forge.
 Reports are read newest first, so a waiting task with a long history costs no forge read per sweep.
 Every other pull request, including a red, pending, draft, conflicting, held, or boundary-touching one, stays open on the supervised path.
 
@@ -661,7 +661,7 @@ GitLab, Forgejo, and Gerrit pull requests are not merged on green.
 ## Firstmate role (config/firstmate-role)
 
 The optional local, gitignored `config/firstmate-role` declares this instance's relationship to the firstmate repository itself.
-Every instance defaults to **user/operator** with no firstmate-upstream publication authority: ordinary project work and `/updatefirstmate` pulls are unaffected, but without an explicit grant no PR worker task on the firstmate repository may carry a publishing contract.
+Every instance defaults to **user/operator** with no firstmate-upstream publication authority: ordinary project work and `/updatefirstmate` pulls are unaffected, but without an explicit grant no ship task on the firstmate repository may carry a publishing contract.
 For the agent's local diagnosis, workaround, and draft-only response to a firstmate bug, see [`firstmate-self-repo`](../.agents/skills/firstmate-self-repo/SKILL.md#when-a-firstmate-bug-surfaces-in-ordinary-use).
 
 The file holds exactly one directive line, with blank lines and `#` comment lines ignored:
@@ -690,7 +690,7 @@ A task's project counts as the firstmate repository when it shares the code root
 ## Waiting worker spends no turns (config/wait-no-turns)
 
 The optional local, gitignored `config/wait-no-turns` presence flag opts this instance into keeping a waiting worker from spending turns until it is answered.
-With it present, PR worker and research worker briefs gain a `# Waiting` section and tell waiting workers to end their turn instead of polling the inbox.
+With it present, ship and scout briefs gain a `# Waiting` section and tell waiting workers to end their turn instead of polling the inbox.
 The `# Waiting` section has a worker hold no wait on CI or the pipeline in a long command: it names the CI run id or its own no-mistakes run id in a `paused:` line and ends its turn.
 The watcher sends that worker a terminal message when the named CI run completes, and rings it when its named no-mistakes run parks at a gate owed to the worker or finishes.
 The run is named as `CI run <id>`, `ci_run=<id>` or its actions URL, and a `#` or `:` before the id is fine.
@@ -715,7 +715,7 @@ Tests run only in CI, for every project of every instance.
 Firstmate's CI runs on every pull request and on `main`.
 Its full behavior suite runs on `main` only.
 [`CONTRIBUTING.md`](../CONTRIBUTING.md#maintaining-required-checks) owns that schedule.
-Every PR worker and research worker brief carries a `# Local tests` section saying that the repository's own tests never run on the worker machine, in any repository, including any `package.json` test script and any test runner.
+Every ship and scout brief carries a `# Local tests` section saying that the repository's own tests never run on the worker machine, in any repository, including any `package.json` test script and any test runner.
 That section is the brief's only instruction about local tests.
 The section allows a throwaway check: a small script written in the worker's temporary folder outside the repository, run once to see one behavior, never committed, and finishing in about a minute without a browser, simulator, or App.
 Build, lint, and typecheck commands may still run.
@@ -733,7 +733,7 @@ Its refusal tells the worker to push the branch and read the pull request's chec
 
 The optional local, gitignored `config/local-tests-allowed` presence flag opts this instance out.
 With it present, generated briefs carry no `# Local tests` section, the pipeline's test step runs, and the spawn installs the guard only for the projects `config/remote-only-tests` lists.
-The flag is read when a brief, a research worker promotion, or a spawn is rendered, so a worker already under way keeps its brief and its guard.
+The flag is read when a brief, a scout promotion, or a spawn is rendered, so a worker already under way keeps its brief and its guard.
 The flag is a home-local preference.
 
 ## Base branch at merge time
@@ -753,8 +753,8 @@ The flag is a home-local preference.
 
 The optional local, gitignored `config/pr-register-scan` presence flag opts this instance into recording, without the supervisor, each PR a task reports.
 With the flag present, the watcher's check sweep runs `bin/fm-pr-check.sh scan` before the merge polls.
-The scan reads each PR worker task's newest `done:` line that names a `PR <url>`, and records that PR through the ordinary registration path when the task has no `pr=`, or has that same `pr=` but no published merge poll.
-It skips research worker records, a `pr=` that names another PR, and a PR whose merge was already reported or whose poll was retired.
+The scan reads each ship task's newest `done:` line that names a `PR <url>`, and records that PR through the ordinary registration path when the task has no `pr=`, or has that same `pr=` but no published merge poll.
+It skips scout records, a `pr=` that names another PR, and a PR whose merge was already reported or whose poll was retired.
 A refused registration, such as a draft, prints one `check: pr-register:` wake for each task and PR, and later sweeps retry without a new wake, so a PR marked ready later is recorded.
 With the file absent, the check sweep scans remote workers only.
 Local workers need a manual `bin/fm-pr-check.sh <id> <PR url>` run.
@@ -780,7 +780,7 @@ The file is a home-local site choice; `bin/fm-nm-run-lib.sh` owns the exact reso
 
 ## Lane capacity (config/lane-capacity)
 
-The optional local, gitignored `config/lane-capacity` file says how many PR worker and research worker lanes this instance should run at once, and when it should stop taking more.
+The optional local, gitignored `config/lane-capacity` file says how many ship and scout lanes this instance should run at once, and when it should stop taking more.
 `bin/fm-capacity.sh` reads it to report how many lanes are open for queued work, alongside running lanes, 1-minute load against logical cores, free memory, free disk, and, where orc is installed, the heavy queue's running and queued calls.
 With the file absent nothing changes: the report prints counts and host figures only, never invents a target, never advises holding dispatch, and nothing is published; a malformed value is reported as invalid rather than guessed.
 The file is a per-machine choice, so each instance owns its own numbers.
@@ -921,7 +921,7 @@ With the file absent the watcher runs no guard, writes no record, and keeps the 
 
 ### Example operator family
 
-Firstmate PR workers no default guard for this; host-specific families belong to the operator's own layer.
+Firstmate ships no default guard for this; host-specific families belong to the operator's own layer.
 For example, an operator whose workers hold numbered tickets in a local queue directory could list a guard like this:
 
 ```sh
@@ -976,18 +976,18 @@ The flag is a home-local supervision-noise preference.
 ## Spawn base from the primary checkout (config/spawn-base-primary-checkout)
 
 The optional local, gitignored `config/spawn-base-primary-checkout` presence flag opts this instance into a default-off base for fresh task worktrees on projects that land work locally.
-Without it, every fresh PR worker or research worker worktree on a project with an origin remote resets to `origin/<default>`, or to `origin/<base>` for a named base branch.
+Without it, every fresh ship or scout worktree on a project with an origin remote resets to `origin/<default>`, or to `origin/<base>` for a named base branch.
 
 ### Which tasks it changes
 
-With it present, a fresh local-only PR worker, or a research worker spawned without `--base-branch`, starts from the primary checkout's `<default>` when that branch strictly contains origin's tip.
+With it present, a fresh local-only ship, or a scout spawned without `--base-branch`, starts from the primary checkout's `<default>` when that branch strictly contains origin's tip.
 A local-only project lands work there through `bin/fm-merge-local.sh` and never pushes, so `origin/<default>` stays at the last push, and a fresh task would otherwise start behind work already landed and load the project's instruction files from that stale tree.
-A no-mistakes or direct-PR PR worker and any task with a named base branch still start from origin's tip, because that work is delivered against origin.
+A no-mistakes or direct-PR ship and any task with a named base branch still start from origin's tip, because that work is delivered against origin.
 When the primary checkout's `<default>` and origin's have diverged, the spawn prints a note and starts from origin's tip.
 A project without an origin remote is unaffected, and a relaunch never changes the base a task already has.
 
-`bin/fm-review-diff.sh` reads the same flag, so a local-only PR worker or a research worker is reviewed against the branch it delivers to and its diff shows only its own work, while a no-mistakes or direct-PR PR worker stays anchored on `origin/<default>`.
-`bin/fm-promote.sh` reads it too, telling a research worker promoted to no-mistakes or direct-PR on a project with an origin remote to return to origin's default branch rather than the primary checkout's.
+`bin/fm-review-diff.sh` reads the same flag, so a local-only ship or a scout is reviewed against the branch it delivers to and its diff shows only its own work, while a no-mistakes or direct-PR ship stays anchored on `origin/<default>`.
+`bin/fm-promote.sh` reads it too, telling a scout promoted to no-mistakes or direct-PR on a project with an origin remote to return to origin's default branch rather than the primary checkout's.
 
 The flag is per instance, which keep their own project clones and opt in separately.
 Only its presence is read, at each fresh spawn, review, and promotion.
@@ -1261,13 +1261,13 @@ Use the [Pi project trust reference](../.agents/skills/harness-adapters/referenc
 
 ## Worker sandbox
 
-The optional local, gitignored `config/agent-sandbox` file runs pi research workers and pi no-mistakes PR workers inside a nono program sandbox on the Mac.
+The optional local, gitignored `config/agent-sandbox` file runs pi scouts and pi no-mistakes ships inside a nono program sandbox on the Mac.
 An absent file leaves every launch exactly as it was, so instances that never opt in are unaffected.
 The file holds one line with the pinned nono version, such as `0.80.0`.
 A instance with the file set refuses the spawn when nono is missing or its version differs from the pin, instead of launching unsandboxed.
 `fm-spawn.sh` renders a per-task profile at `state/<id>.nono.json` and launches the worker through it with its own pi directory, its own temp directory, a domain allow list, and the model key held outside the sandbox.
-A no-mistakes PR worker additionally receives the daemon data directory and read-write git directories, so its pipeline client can reach the gate.
-That grant reaches state the daemon mediates for other tasks, so a PR worker is isolated from secrets and user files but not from all other task state.
+A no-mistakes ship additionally receives the daemon data directory and read-write git directories, so its pipeline client can reach the gate.
+That grant reaches state the daemon mediates for other tasks, so a ship is isolated from secrets and user files but not from all other task state.
 A claude-bridge worker receives a dedicated token route instead of the proxy key: the setup token stays outside the sandbox, a supervisor-side capture hands it to the nono proxy, and the worker sees only a phantom placeholder in `ANTHROPIC_AUTH_TOKEN` with its config redirected to a task-owned directory.
 The opencode-go and claude-bridge providers are routed through the sandbox today.
 A claude-bridge worker without a passing setup token, and a worker on any other provider, launches unsandboxed with a warning.
@@ -1279,7 +1279,7 @@ Mechanics live in `bin/fm-agent-sandbox.sh` and its `--help` output.
 
 ## Worker tool exclusions (config/worker-exclude-tools)
 
-The optional local, gitignored `config/worker-exclude-tools` hides named tools from this instance's PR worker and research worker workers, for example to keep an MCP server's write tools out of reach while its read tools stay available.
+The optional local, gitignored `config/worker-exclude-tools` hides named tools from this instance's ship and scout workers, for example to keep an MCP server's write tools out of reach while its read tools stay available.
 The contract is runtime-neutral: a runtime must support hiding the listed tool names or refuse the launch, and a non-empty list is never silently ignored.
 With no file, or a file with no entries, every launch on every runtime is unchanged.
 
@@ -1291,7 +1291,7 @@ The file is read from this instance's own configuration directory on every launc
 
 | Runtime | With a non-empty list |
 | --- | --- |
-| `pi`, `pi-signed` | Hides listed tool names, MCP tools included, on every PR worker and research worker spawn and relaunch. |
+| `pi`, `pi-signed` | Hides listed tool names, MCP tools included, on every ship and scout spawn and relaunch. |
 | Every other runtime, and a raw launch command | The launch refuses with an error naming `config/worker-exclude-tools`, because that runtime has no verified way to hide tools. |
 
 A relaunch validates the list and the replacement runtime's support before stopping the running worker, so an exclusion-list refusal preserves the running agent.
@@ -1426,8 +1426,8 @@ Before creating a worker, `fm-spawn.sh --claude-account <name>` requires a mappe
 The map selects the login, and the sign-in check does not compare its identity to the subquo account ID.
 That check runs with the same cleared environment as the worker account pin check.
 The spawn prints and records `claude_account=<name>`.
-A PR worker or research worker for a project placed on an [machine](remote-workers.md) runs that check on the host, against the host's own `config/claude-accounts`, and refuses before this instance records the task when the host does not map the account or runs code too old to apply it.
-A PR worker or research worker spawn or relaunch on a Pi `claude-bridge/<id>` model that names no account refuses, whether or not the map declares one, before any of those exist, or before the running worker stops, and names `--claude-account` and the declared accounts.
+A ship or scout for a project placed on an [machine](remote-workers.md) runs that check on the host, against the host's own `config/claude-accounts`, and refuses before this instance records the task when the host does not map the account or runs code too old to apply it.
+A ship or scout spawn or relaunch on a Pi `claude-bridge/<id>` model that names no account refuses, whether or not the map declares one, before any of those exist, or before the running worker stops, and names `--claude-account` and the declared accounts.
 A relaunch that keeps the same harness and model, or lands on a Pi `claude-bridge/<id>` model, keeps the account under the same check before the running worker stops, and a relaunch onto another profile drops it.
 `fm-control.sh <id> relaunch --claude-account <name>` sets or replaces the account for the replacement.
 
@@ -1440,7 +1440,7 @@ The optional local, gitignored `config/lavish-axi-host` contains one non-empty a
 
 Once a board exists, the process-event adapter derives the polling address from that board's own saved Lavish session instead; its header owns the lookup contract.
 When the file is absent, worker launches do not add a board address and retain the existing ambient-environment behavior.
-Outside a machine, research worker briefs carry the board address that reaches a board served on the worker's own machine: the configured server address, or loopback when no address is configured, on the ambient `LAVISH_AXI_PORT` or the server's own `4387` default.
+Outside a machine, scout briefs carry the board address that reaches a board served on the worker's own machine: the configured server address, or loopback when no address is configured, on the ambient `LAVISH_AXI_PORT` or the server's own `4387` default.
 A machine's briefs follow [Supervisor Lavish address](#supervisor-lavish-address-configlavish-axi-supervisor-address) instead.
 
 Malformed or unreadable values refuse the launch before the worker starts.
@@ -1455,7 +1455,7 @@ The optional local, gitignored `config/lavish-axi-supervisor-address` in a machi
 Write it with `bin/fm-remote-home-seed.sh --exec --lavish-address HOST:PORT`; a later seed without the flag leaves the file as it is.
 Only an instance with `.fm-exec-home` reads the file.
 
-| Machine state | Research worker brief board address | `fm-procevent-lavish.sh arm` output |
+| Machine state | Scout brief board address | `fm-procevent-lavish.sh arm` output |
 | --- | --- | --- |
 | File present | The configured address | `board-url:` on the configured address, keeping the session path and query |
 | File absent | The host's own address, with a statement that the supervisor's machine may not reach it | `board-url:` unchanged, plus a `note:` line saying the same |
@@ -1466,12 +1466,12 @@ The board listener still polls the host's own server from the board's saved sess
 
 ## Instance brief include (config/brief-include.md)
 
-The optional local, gitignored `config/brief-include.md` adds standing worker instructions to every PR worker and research worker brief.
+The optional local, gitignored `config/brief-include.md` adds standing worker instructions to every ship and scout brief.
 This keeps private brief content out of tracked files.
 When the file exists, `bin/fm-brief.sh` appends its text as the scaffold's last section, `# Instance brief additions`.
 The scaffold leaves out lines it already emits for local tests and CI proof.
 Only macOS workers receive the `# Simulator` section.
-Instance additions defer to every other section, including a PR worker contract added when a research worker is promoted.
+Instance additions defer to every other section, including a ship contract added when a scout is promoted.
 
 An absent or blank file changes nothing, while a present path that is not a readable regular file, or text carrying its own `Delivery contract: mode=` line, stops the scaffold before anything is written.
 The text is static, never executed or expanded, and local to each instance.
@@ -1499,7 +1499,7 @@ The [Herdr backend guide](herdr-backend.md#destructive-lab-safety) describes the
 
 ## Worker launch environment (config/launch-env-allowlist)
 
-The optional local, gitignored `config/launch-env-allowlist` limits the ambient environment passed to new and relaunched PR worker and research worker workers.
+The optional local, gitignored `config/launch-env-allowlist` limits the ambient environment passed to new and relaunched ship and scout workers.
 With no file, ambient inheritance remains unfiltered: selected harness markers are cleared, while the provider, long-lived terminal daemon, and shell initialization determine which other variables reach the worker.
 
 Do not assume every worker inherits the invoking Firstmate process's current environment.
@@ -1525,7 +1525,7 @@ SSH_AUTH_SOCK
 
 ### Variables retained and where values come from
 
-Firstmate retains basic instance, executable search, terminal, locale, temporary-directory, and backend routing variables, plus its explicit launch assignments, its PR worker and research worker task marker, the compact-adviser kill switch described below, and enabled task trace.
+Firstmate retains basic instance, executable search, terminal, locale, temporary-directory, and backend routing variables, plus its explicit launch assignments, its ship and scout task marker, the compact-adviser kill switch described below, and enabled task trace.
 [`fm-spawn.sh --help`](../bin/fm-spawn.sh) owns the exact retained names and parsing mechanics.
 
 Other ambient names must be listed explicitly, including custom credential-store locations, proxy settings, and certificate overrides when required by the selected tools.
@@ -1561,7 +1561,7 @@ Regression coverage executes emitted launch commands with synthetic nonsecret va
 
 ### Compact adviser setting
 
-Every worker and research worker Firstmate launches starts with `COMPACT_ADVISER_DISABLE=1` in its environment, on a fresh spawn and on a relaunch alike, so an unattended session never activates the compact adviser.
+Every worker and scout Firstmate launches starts with `COMPACT_ADVISER_DISABLE=1` in its environment, on a fresh spawn and on a relaunch alike, so an unattended session never activates the compact adviser.
 This guarantee also covers raw launch commands and launches filtered by `config/launch-env-allowlist`.
 It does not depend on the destination environment already containing the variable.
 
@@ -1583,7 +1583,7 @@ The hooks directory is read-only, so a hook manager run inside a workers pane (l
 
 ## Heavy queue on the worker PATH
 
-When orc is installed, every PR worker and research worker launch runs `orc heavy path` on the machine that hosts the worker and puts the folder it prints first on the worker's PATH, so the worker's test, build, and browser tools wait their turn in that machine's heavy queue.
+When orc is installed, every ship and scout launch runs `orc heavy path` on the machine that hosts the worker and puts the folder it prints first on the worker's PATH, so the worker's test, build, and browser tools wait their turn in that machine's heavy queue.
 A worker on a machine gets that host's own folder, because the launch runs there.
 When orc is missing, or the worker is sandboxed or in the cloud, the worker launches with its PATH unchanged and the spawn prints one note saying why.
 When `orc heavy path` fails, prints no folder, or runs past `FM_HEAVY_PATH_TIMEOUT` seconds, 20 by default, a local launch does the same.
@@ -1593,7 +1593,7 @@ On a machine, the spawn or relaunch stops instead and prints orc's own error, so
 ## Supervised worker limit
 
 A instance supervises at most 8 live workers at once, counted across every runner: its local machine and every machine it routes work to.
-The 8 PR workers in git, in [`bin/fm-worker-limit-lib.sh`](../bin/fm-worker-limit-lib.sh), so every instance gets it without local setup.
+The 8 ships in git, in [`bin/fm-worker-limit-lib.sh`](../bin/fm-worker-limit-lib.sh), so every instance gets it without local setup.
 The optional local, gitignored `config/worker-limit` overrides it for one instance with a single positive integer:
 
 ```text
@@ -1602,7 +1602,7 @@ The optional local, gitignored `config/worker-limit` overrides it for one instan
 ```
 
 Blank lines and text after `#` are ignored.
-A second number, a value that is not a positive integer, or an unreadable file refuses every fresh PR worker or research worker spawn until it is fixed.
+A second number, a value that is not a positive integer, or an unreadable file refuses every fresh ship or scout spawn until it is fixed.
 
 A worker holds a place from launch until its latest status is done or failed, or its record carries a ready PR.
 A worker waiting on a decision, a blocker, or a set time still holds its place, because the instance still supervises it.
@@ -1637,11 +1637,11 @@ The default load limit is 10 on macOS and 16 on Linux.
 Session start reports the effective heavy limit for the local machine and each configured execution route, or reports when it cannot read one.
 `@core-budget` caps trailing-hour core hours on the Mac with a standing 6, so a heavy start waits while the hour already burned that budget and resumes on its own once use drops back under, while a light start never waits.
 On a Linux host that two Firstmate instances share without a common local root, each instance lists the other in `config/linux-load-siblings`, and the same two lines cap heavy starts across both instances.
-Where `config/linux-load-siblings` lists sibling instances, a place is also held by every PR worker or research worker in those instances.
+Where `config/linux-load-siblings` lists sibling instances, a place is also held by every ship or scout in those instances.
 The declaration is matched by the spawning clone's directory name, so clones of the same origin share the cap only when they use that same directory name.
 A clone of that origin under a different directory name finds no declaration and is not capped, though its workers are still counted as holders for a same-origin clone that is capped.
 When every place is held, `bin/fm-spawn.sh` launches nothing, creates no record, leaves the backlog item queued, prints one `deferred:` line naming the holders, and exits 75, so Firstmate dispatches the item again once a place frees.
-A malformed or unreadable file refuses every fresh PR worker or research worker spawn until it is fixed, rather than guessing the intended limit, and so does a local instance's state directory or task record that cannot be read while counting a capped project's holders.
+A malformed or unreadable file refuses every fresh ship or scout spawn until it is fixed, rather than guessing the intended limit, and so does a local instance's state directory or task record that cannot be read while counting a capped project's holders.
 Firstmate cannot see which part of a worker's life uses the resource, so the number bounds whole workers from launch to handoff, and the tightest resource every worker needs should decide it.
 [`bin/fm-project-capacity-lib.sh`](../bin/fm-project-capacity-lib.sh) owns the file format, what holds a place, and why concurrent spawns cannot both take the last one.
 
@@ -1659,11 +1659,11 @@ my-web-app
 Each other line names one project by its registered name, which is its clone directory name and may contain spaces, while blank lines and lines that are `#` or begin with `#` and whitespace are comments.
 `@stagger-minutes` is the minimum gap, in whole minutes, between two browser-suite starts on this machine, and it may appear at most once.
 A brief also marks its own task as a browser-suite worker with a line that is exactly `Browser suite: yes`, for a browser suite in a project the file does not list.
-A browser-suite worker always starts heavy: a `--weight light` spawn is raised to heavy with a note, so it waits on the core budget like any heavy start, and it holds a heavy worker place under the machine-wide settings of [project capacity](#project-capacity-configproject-capacity) as every PR worker or research worker does.
-A fresh browser-suite PR worker or research worker that starts inside the gap after the previous browser-suite start launches nothing, prints one `deferred:` line naming how many minutes remain, leaves its backlog item queued, and exits 75, so Firstmate dispatches it again once the gap passes.
+A browser-suite worker always starts heavy: a `--weight light` spawn is raised to heavy with a note, so it waits on the core budget like any heavy start, and it holds a heavy worker place under the machine-wide settings of [project capacity](#project-capacity-configproject-capacity) as every ship or scout does.
+A fresh browser-suite ship or scout that starts inside the gap after the previous browser-suite start launches nothing, prints one `deferred:` line naming how many minutes remain, leaves its backlog item queued, and exits 75, so Firstmate dispatches it again once the gap passes.
 The start time is recorded only once a browser-suite start passes every other admission gate and brief check, and a start that fails after that point still holds the gap until it passes.
 The stagger does not delay other workers or relaunches.
-A malformed or unreadable file refuses every fresh PR worker or research worker spawn until it is fixed, rather than guessing which projects or gap were meant.
+A malformed or unreadable file refuses every fresh ship or scout spawn until it is fixed, rather than guessing which projects or gap were meant.
 [`bin/fm-browser-suite-lib.sh`](../bin/fm-browser-suite-lib.sh) owns the file format, the brief marker, and the machine-shared start record.
 
 ## Project tiers
@@ -1741,13 +1741,13 @@ To split an instance:
 
 ## Worker dispatch profiles (config/worker-dispatch.json)
 
-`config/worker-dispatch.json` is an optional local, gitignored file containing natural-language rules that firstmate reads before dispatching a worker or research worker.
+`config/worker-dispatch.json` is an optional local, gitignored file containing natural-language rules that firstmate reads before dispatching a worker or scout.
 Firstmate chooses the best matching rule with judgment; shell scripts do not match the natural-language rules.
 Firstmate resolves the rule's profile object or array under `AGENTS.md` section 4 and `quota-array-dispatch`, then passes only concrete `--harness`, `--model`, and `--effort` flags to `fm-spawn.sh`.
 
 **Spawn requirements**
 
-- When the file exists, `fm-spawn.sh` enforces that contract by refusing worker and research worker spawns that lack an explicit harness (`--harness`, a positional adapter, or a raw launch command).
+- When the file exists, `fm-spawn.sh` enforces that contract by refusing worker and scout spawns that lack an explicit harness (`--harness`, a positional adapter, or a raw launch command).
 - An explicit harness alone is not proof the rules were read, so the same spawn also refuses when the task data directory holds neither the resolver output saved as `data/<id>/dispatch-resolve.out` with a clear status whose profile line matches the launch nor the selection record at `data/<id>/dispatch-selection.md`.
 - The selection record names the matched rule by index such as `rule_1` or `default` for the default array, carries exactly one candidate line per entry of that rule's `use` array with each line naming its harness and model plus `provider=` and either numeric `remaining=<percent>%` or an explicit `quota=unavailable`, `quota=unmeasured`, or `quota=shared`, and chooses a profile that is one of those candidates and equals the launch, so an unknown rule, a missing candidate, a candidate with no quota reading, or a chosen profile outside the candidates is refused.
 - A resolver clear result satisfies the check on its own.
@@ -1896,7 +1896,7 @@ See [`docs/examples/worker-dispatch.json`](examples/worker-dispatch.json) for a 
 - The resolver validates those declarations itself before any request.
 - Without a typesafe key, bootstrap retains its pre-existing verified-harness baseline.
 - Missing `jq` is reported through the normal `MISSING: jq` install-consent flow.
-- While the file remains present, no worker or research worker spawn may proceed without an explicit resolved harness; malformed configuration must be reported and corrected rather than selected around.
+- While the file remains present, no worker or scout spawn may proceed without an explicit resolved harness; malformed configuration must be reported and corrected rather than selected around.
 
 **Inheritance**
 
@@ -1907,7 +1907,7 @@ Inheritance preserves the link thereafter.
 
 ## Typed dispatch resolution (.env FM_DISPATCH_PROVIDER, FM_DISPATCH_MODEL)
 
-`bin/fm-dispatch-resolve.sh` resolves one concrete worker or research worker profile from a written brief through typesafe.ai, OpenRouter, any System One-compatible host, or OpenAI, so the rule match that firstmate otherwise reasons out in its own context becomes one short tool turn.
+`bin/fm-dispatch-resolve.sh` resolves one concrete worker or scout profile from a written brief through typesafe.ai, OpenRouter, any System One-compatible host, or OpenAI, so the rule match that firstmate otherwise reasons out in its own context becomes one short tool turn.
 `FM_DISPATCH_PROVIDER` selects `typesafe`, `openrouter`, `systemone`, or `openai`, and `FM_DISPATCH_MODEL` selects the model.
 Each setting comes from the calling environment or the instance's gitignored `.env` through `bin/fm-env-lib.sh`; a non-empty environment value wins.
 The accessor reads dispatch keys without logging their values.
@@ -1955,17 +1955,17 @@ Firstmate invokes the resolve path directly after writing the brief, without a p
 **What the model receives**
 
 When on and at least one rule exists, the tool sends the project name and the brief's task-specific text as state and asks one Choice question.
-Research worker briefs use rules whose `when` contains the word `research worker`, case-insensitively.
+Scout briefs use rules whose `when` contains the word `scout`, case-insensitively.
 Other briefs use the remaining rules.
-Both include the fixed neutral option for no matching rule, and a research worker with no research worker rules uses the default without a model call.
+Both include the fixed neutral option for no matching rule, and a scout with no scout rules uses the default without a model call.
 The model never sees quota, catalogs, `why`, `use`, approvals, or confidence floors.
 OpenRouter's Decisions API and a `systemone` host accept the same Choice request shape and return the same typed answer, including confidence and a probability per option.
 For OpenAI's Decisions API the resolver rewrites that request into OpenAI's shape - the state as JSON text `input` and one `choice` question named `rule` whose `choices` are the same options - and maps the answer's per-option probability array back; a refusal, a missing or duplicated rule answer, or duplicated option values is rejected as malformed.
 Every provider then uses the same response validation and post-model gates.
-The task-specific text is the brief's `## Person's intent` and `## Firstmate spec` sections under `# Task` that `bin/fm-brief.sh` scaffolds, read by the same parser that feeds `fm-spawn.sh` validation and the no-mistakes `--intent` contract; a brief with neither section is sent whole.
+The task-specific text is the brief's `## Person's intent` and `## Orchestrator spec` sections under `# Task` that `bin/fm-brief.sh` scaffolds, read by the same parser that feeds `fm-spawn.sh` validation and the no-mistakes `--intent` contract; a brief with neither section is sent whole.
 
-When the sections are sent from a research worker brief, the line `Brief kind: research worker (report only)` comes first, taken from the scaffold's research worker contract line; PR worker briefs and briefs sent whole get no kind line.
-A PR worker brief's delivery mode is deliberately not sent, because in live runs naming it pushed a routine PR worker brief toward the hardest tier (see [the verification record](verification/dispatch-resolve.md)).
+When the sections are sent from a scout brief, the line `Brief kind: scout (report only)` comes first, taken from the scaffold's scout contract line; ship briefs and briefs sent whole get no kind line.
+A ship brief's delivery mode is deliberately not sent, because in live runs naming it pushed a routine ship brief toward the hardest tier (see [the verification record](verification/dispatch-resolve.md)).
 
 The scaffold's standard setup, rules, and definition-of-done text is the same in every brief, so leaving it out keeps its safety language from reading as a signal about the task.
 
@@ -2494,7 +2494,7 @@ Arm the check once per instance with `bin/fm-fork-drift-check.sh arm`.
 - Counting behind and ahead fetches both histories into a temporary directory, so an instance watching several large forks may need a larger budget and timeout.
   The fetches are read-only and no project clone is touched.
 - A `fork drift:` wake names the project, the counts, and the upstream head or tag.
-  Load the `fork-drift-sync` skill to dispatch the merge-commit sync PR worker, merge the green pull request, and run that project's existing rollout.
+  Load the `fork-drift-sync` skill to dispatch the merge-commit sync ship, merge the green pull request, and run that project's existing rollout.
 
 **Upstream sync merges**
 
@@ -3186,8 +3186,8 @@ FM_CONFIG_OVERRIDE=      # alternate config dir, mainly for tests
 FM_PROC_ROOT_OVERRIDE=   # alternate /proc root for Linux process-identity readers, mainly for tests
 FM_BACKEND=             # optional runtime backend override for new spawns; only herdr is accepted
 FM_TRACE_CONTEXT=       # optional trace-context override; see "Trace context propagation"
-FM_TASK_ID=             # internal task-worker marker fm-spawn.sh delivers to PR worker and research worker environments, never set by hand; bin/fm-test-run.sh refuses to execute in the repository primary checkout while it is set
-FM_TASK_INBOX=          # internal: absolute path of the task's steering inbox (state/<id>.inbox) that fm-spawn.sh exports into every PR worker and research worker launch, never set by hand; the steering doorbell names "$FM_TASK_INBOX"
+FM_TASK_ID=             # internal task-worker marker fm-spawn.sh delivers to ship and scout environments, never set by hand; bin/fm-test-run.sh refuses to execute in the repository primary checkout while it is set
+FM_TASK_INBOX=          # internal: absolute path of the task's steering inbox (state/<id>.inbox) that fm-spawn.sh exports into every ship and scout launch, never set by hand; the steering doorbell names "$FM_TASK_INBOX"
 HERDR_SESSION=default  # herdr-only: named session for normal backend ops; not enough for destructive cleanup (docs/herdr-backend.md)
 FM_BACKEND_HERDR_SUBMIT_POLLS=6  # herdr-only: agent-state samples spread across each Enter attempt's budget when confirming a submit (docs/herdr-backend.md "Current transport behavior")
 FM_BACKEND_HERDR_SUBMIT_MIN_SLEEP=0.6  # herdr-only: minimum per-Enter confirmation budget before polling agent-state after an idle baseline

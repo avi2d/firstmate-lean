@@ -28,8 +28,8 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-remote-sync-lib.sh`  | Parent-side archive, path rewrite, and unreadable-path warning that `fm-spawn.sh` and `fm-remote-sync.sh` share |
 | `fm-person-hold.sh`     | Hold tasks for the person, record the person's answers, gate investigation completion, and report record divergence between the status log and the backlog |
 | `fm-decision-hold.sh`    | One-release compatibility shim mapping the retired decision commands onto fm-person-hold.sh |
-| `fm-brief.sh`            | Scaffold PR worker (explicit `--mode`, plus the project's registered `--forge` and `--pr`), research worker and Herdr-lab briefs, with Person's intent and Firstmate spec subsections on PR worker/scout |
-| [`fm-dod-lib.sh`](../bin/fm-dod-lib.sh) | Own PR worker/scout worker role scope, PR worker definitions of done, the named-head reachability gate on PR worker `done:` acceptance, and the no-mistakes `--intent` contract |
+| `fm-brief.sh`            | Scaffold ship (explicit `--mode`, plus the project's registered `--forge` and `--pr`), scout and Herdr-lab briefs, with Person's intent and Firstmate spec subsections on ship/scout |
+| [`fm-dod-lib.sh`](../bin/fm-dod-lib.sh) | Own ship/scout worker role scope, ship definitions of done, the named-head reachability gate on ship `done:` acceptance, and the no-mistakes `--intent` contract |
 | `fm-brief-heading-lib.sh` | Single owner of reading a brief's sections, shared by the `--intent` contract, spawn and promotion validation, and `fm-dispatch-resolve.sh`; a heading line inside the task text does not end the `# Task` section or a subsection |
 | `fm-herdr-lab.sh`        | Provision and guardedly operate an isolated, never-default Herdr lab session         |
 | `fm-herdr-lab-viewer.py` | The pty engine behind `fm-herdr-lab.sh viewer`: one real foreground Herdr client on a non-zero window grid |
@@ -52,7 +52,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-remote-readiness-lib.sh` | Shared execution-home readiness gate: check and, when needed, repair then re-check through `fm-remote-doctor.sh` |
 | [`fm-project-origin-lib.sh`](../bin/fm-project-origin-lib.sh) | Accepted origin-form owner shared by both remote provisioning boundaries |
 | `fm-lavish-address-lib.sh` | Lavish `host:port` validation and a machine's supervisor-reachable board URL |
-| `fm-spawn.sh`            | Spawn PR worker and research worker workers, including `id=repo` batches on the resolved harness and runtime backend. The project is a path, a bare name, or `projects/<name>` |
+| `fm-spawn.sh`            | Spawn ship and scout workers, including `id=repo` batches on the resolved harness and runtime backend. The project is a path, a bare name, or `projects/<name>` |
 | `fm-git-strip-ai-trailers.sh` | Strip known AI commit trailers at commit-msg time and install that hook, plus any forge=external push guard, for a workers launch |
 | `fm-home-write-diff.sh` | Record `~/.claude` and `~/.pi/agent` at spawn and report what changed there at cleanup, read-only |
 | `fm-git-push-guard.sh`  | Refuse a forge=external task's pushes to the shared origin and of task-prefixed branches, and write its per-task guard record ([design](external-review-forge.md)) |
@@ -61,7 +61,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-agent-process-lib.sh` | Backend-neutral harness-process name classifier shared by recovery-grade adapters |
 | `fm-shell-line-lib.sh` | Single owner of the history guard: every pane-shell line carries one leading space shells skip, while agent-composer text stays verbatim |
 | `backends/herdr.sh`      | Herdr session-provider adapter with its own required CI lane                         |
-| `fm-project-mode.sh`     | Resolve a project's registered delivery posture, forge binding, PR-text binding, or ship-branch prefix from `data/projects.md` for project sync, instance seeding, and the forge and PR-text agreements a PR worker spawn or research worker promotion applies |
+| `fm-project-mode.sh`     | Resolve a project's registered delivery posture, forge binding, PR-text binding, or ship-branch prefix from `data/projects.md` for project sync, instance seeding, and the forge and PR-text agreements a ship spawn or scout promotion applies |
 | `fm-forge-detect.sh`     | Propose a clone's forge binding from its origin remote for project-add intake, never recording it |
 | [`fm-merge-local.sh`](../bin/fm-merge-local.sh) | Fast-forward a `local-only` project's local default branch to the approved recorded commit |
 | `fm-review-diff.sh`      | Review a worker branch or resolved PR head against the authoritative base          |
@@ -131,8 +131,8 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-pr-reviewers.sh`     | Read-only: suggest reviewers from GitHub's own author mapping of recent commits on a pull request's changed files, never requesting one |
 | `fm-merge-outcome-lib.sh` | Publish a confirmed merge's durable, role-routed supervision outcome                 |
 | `fm-merge-authority-lib.sh` | Resolve merge authority at the gate, persist it against the accepted canonical PR, and identity-check its later poll consumption |
-| `fm-promote.sh`          | Promote a research worker task in place to a protected PR worker task with an explicit delivery mode, write the PR worker instructions carrying that mode's definition of done, and supersede the task's brief so a later relaunch cannot revive stale research worker delivery text |
-| `fm-teardown.sh`         | Fail-closed teardown: return landed PR worker worktrees, require completed research worker deliverables |
+| `fm-promote.sh`          | Promote a scout task in place to a protected ship task with an explicit delivery mode, write the ship instructions carrying that mode's definition of done, and supersede the task's brief so a later relaunch cannot revive stale scout delivery text |
+| `fm-teardown.sh`         | Fail-closed teardown: return landed ship worktrees, require completed scout deliverables |
 | `fm-harness.sh`          | Detect the running harness, resolve worker harness, model, and effort, and validate the native-only `ultra` effort |
 | `fm-lock.sh`             | Per-home firstmate session lock                                                      |
 | `fm-inbox.sh`            | The user's out-of-band capture surface: queue a note (optionally idempotent by request id), announce or repair its wake, record a durable primary reply, and emit bounded receipts and primary-readiness JSON |

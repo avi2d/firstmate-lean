@@ -92,7 +92,7 @@ The current [inbox protocol](../inbox.md) explains the worker path and pending-i
 
 ## Waiting-worker command ceilings
 
-The `# Waiting` section of the PR worker and research worker briefs (`bin/fm-brief.sh`) has a worker hold every external wait inside one blocking shell command, bounded by what its harness lets one command run.
+The `# Waiting` section of the ship and scout briefs (`bin/fm-brief.sh`) has a worker hold every external wait inside one blocking shell command, bounded by what its harness lets one command run.
 That section is generated only when `config/wait-no-turns` is present.
 Those bounds were read from the installed vendor code on 2026-09-11, macOS arm64, with Pi 0.85.1, codex-cli 0.154.0, and Claude Code 2.1.268.
 
@@ -418,7 +418,7 @@ ok - real Herdr lab validation completed on Herdr 0.8.0 with the default-session
 The projected spawn in that run used the historical empty opt-in file, so an instance that had already enabled the projection keeps it without any migration step.
 One concurrent cross-home recovery case refused under contention on a loaded machine and passed on an immediate rerun; recovery-path presentation lock contention remains a deliberate hard refusal by default rather than a flat fallback, which default-on makes reachable from any Herdr instance.
 Callers that need concurrent recoveries to serialize can pass `fm-spawn.sh --herdr-resume-lock-wait`.
-The flag applies to a fresh PR worker or research worker spawn, and the multi-task path forwards it to each per-pair spawn.
+The flag applies to a fresh ship or scout spawn, and the multi-task path forwards it to each per-pair spawn.
 It has no effect on `--relaunch`, because that path takes no exact-resume presentation-order lock.
 That run measured the default-on projection on Herdr 0.8.0 only, while the focus-flash regression below was last run on 0.7.5 before the flip, so neither run covered a defective release under default-on projection; the version floor and the focus-flash suite's Part C close that gap.
 
@@ -429,7 +429,7 @@ HERDR_LAB_HELPER=bin/fm-herdr-lab.sh \
   tests/fm-herdr-session-cleanup-e2e.test.sh
 ```
 
-Observed guarantee: one exact home-local, journal-correlated, one-tab and one-pane childless idle shell was closed after restoration while the exact non-target focus and default workers session remained unchanged, and a repeat run was a no-op.
+Observed guarantee: one exact home-local, journal-correlated, one-tab and one-pane childless idle shell was closed after restoration while the exact non-target focus and default worker session remained unchanged, and a repeat run was a no-op.
 
 ### Workspace-removal focus safety
 
@@ -466,7 +466,7 @@ evidence: herdr=0.8.0 protocol=19 steal_live=0 floor_verdict=0 default-session-t
 ```
 
 The same guarded named-lab command passed on 2026-09-03 against Herdr 0.8.2 after this regression joined the required `real-herdr-gated` lane.
-It reported `steal_live=0 floor_verdict=0 default-session-tripwire=armed`, with the workers's default session unchanged before and after.
+It reported `steal_live=0 floor_verdict=0 default-session-tripwire=armed`, with the workers' default session unchanged before and after.
 
 Part C is the case the suite could not reach before: a doomed pane whose shell holds a persistent background child fails the lone-idle-shell proof on every sample, so the plan takes the plain explicit close, in the geometry where the closing workspace's right neighbour is a spacer rather than the focused anchor.
 On 0.7.5 that fallback exposed a bounded four-sample wrong-focus window and restored the anchor exactly; on 0.8.0 the same fallback exposed none, which is why default-on projection is floored at 0.8.0 rather than mitigated further below it.
@@ -960,7 +960,7 @@ ok - real herdr 0.9.5 + pi 1.5.1: fm-peek --scrollback reads above the viewport
 
 Pi workers launch in Pi's default fullscreen TUI ([`fm-spawn.sh --help`](../../bin/fm-spawn.sh) owns the launch).
 Measured 2026-10-05 on Darwin arm64 against Herdr 0.9.3 and Pi 1.0.2, in an isolated `fm-lab-` session with a lab instance.
-A fullscreen research worker spawned by `bin/fm-spawn.sh` ran beside a research worker launched with `--tui-mode regular`, with turns from a scripted provider extension.
+A fullscreen scout spawned by `bin/fm-spawn.sh` ran beside a scout launched with `--tui-mode regular`, with turns from a scripted provider extension.
 Every check below gave the same answer in both modes:
 
 - `bin/fm-worker-state.sh` while idle, mid-turn, after a finished turn, and after exit.
@@ -1264,7 +1264,7 @@ The guard runs the generated worker extension through Pi's real resource loader,
 Synthetic transport holds an accepted response, supplies substantive and empty events, enters a tool phase, and completes a subsequent request.
 The real provider callback is also exercised outside the foreground agent loop to disconfirm background-request tracking.
 An isolated copy of the toolkit injects one stalled writer command and a descendant that retains output, proving the real extension's deadline ends both processes and Pi continues through its remaining phases.
-No external provider, credentials, primary extension, or live workers is used.
+No external provider, credentials, primary extension, or live workers are used.
 The signed executable was absent and is not credited as live-verified on this version.
 The portable busy-state, adapter-wiring, and watcher-triage suites own generation/request rejection and inspection notification behavior.
 

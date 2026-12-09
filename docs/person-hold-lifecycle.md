@@ -35,7 +35,7 @@ It never reads report bodies, review artifacts, terminal output, or chat.
 | `hold` | Creates or reuses a task and holds it for the person. | [Creating a hold](#creating-a-hold-hold) |
 | `answer` | Records the person's exact words and resolves the call. | [Answering a call](#answering-a-call-answer) |
 | `complete` | Records the reviewed person-held task ids in the originating task's metadata. | [Recording a reviewed inventory](#recording-a-reviewed-inventory-complete) |
-| `verify` | Read-only check that research worker teardown runs before removing source state. | [Checking before research worker teardown](#checking-before-research-worker-teardown-verify) |
+| `verify` | Read-only check that scout teardown runs before removing source state. | [Checking before scout teardown](#checking-before-scout-teardown-verify) |
 | `open` | Read-only check of whether a row is still an open person call. | [Cleanup never closes a person call](#cleanup-never-closes-a-person-call) |
 | `answers` | Channel-agnostic entry point for keyed answers. | [Answer-time resolution](#answer-time-resolution) |
 | `bind`, `unbind`, `binding` | Record that a captured-answer source feeds the keyed-answer intake. | [Source bindings](#source-bindings) |
@@ -112,8 +112,8 @@ An expired deferral therefore remains answerable.
 
 While originating task metadata is live, the `complete` subcommand unions the reviewed person-held task ids, called the reviewed inventory, into `decision_keys=` and records `decisions_reviewed=1`, replacing any earlier pair and writing it once ahead of any armed `pr=` merge-poll identity lines, because the metadata identity parse refuses these keys after `pr=`.
 A post-teardown visual review can complete against the surviving report and durable tasks without recreating volatile task metadata.
-The [lifecycle policy](../.agents/skills/person-hold-lifecycle/SKILL.md#policy) assigns caller authority, including the research worker's brief-scoped exception for an empty inventory.
-`tests/fm-brief.test.sh` pins that the research worker brief's outside-worktree rule names exactly that `complete --none` command, so the write boundary and the completion step cannot drift apart again.
+The [lifecycle policy](../.agents/skills/person-hold-lifecycle/SKILL.md#policy) assigns caller authority, including the scout's brief-scoped exception for an empty inventory.
+`tests/fm-brief.test.sh` pins that the scout brief's outside-worktree rule names exactly that `complete --none` command, so the write boundary and the completion step cannot drift apart again.
 
 `complete` accepts `--none` as an explicit semantic inventory result.
 `--none` is refused while the origin still has a lifecycle-open keyed status decision.
@@ -131,9 +131,9 @@ With a non-empty inventory, `complete` appends a `captain-held [key=<key>]` tran
 The event names the reviewed inventory.
 `bin/fm-classify-lib.sh` recognizes it as closing the live status copy without claiming that the person has answered it.
 
-### Checking before research worker teardown (`verify`)
+### Checking before scout teardown (`verify`)
 
-Research worker teardown calls the read-only `verify` subcommand after checking for the report and before removing any source state.
+Scout teardown calls the read-only `verify` subcommand after checking for the report and before removing any source state.
 `verify` checks three things:
 
 - The recorded attestation exists.
@@ -163,7 +163,7 @@ After cleanup, and still under the task's own lock, teardown does three things:
 
 - It records one `Deliverable of the finished work: ...` line at the end of the task body.
 - It copies a supported pull request or canonical `data/<id>/report.md` into the row's structured artifact fields.
-  A forced retention of a research worker whose report was never written records no report, so the held row cannot read as a delivery.
+  A forced retention of a scout whose report was never written records no report, so the held row cannot read as a delivery.
   A Gerrit change or GitLab merge request URL is not a pull request tasks-axi accepts, so it appears only in the deliverable line.
 - It runs `tasks-axi reopen`.
 
@@ -473,7 +473,7 @@ The suites do not test the accepted merge-to-cleanup re-hold window or asynchron
 - Direct PR and local-only merge entrypoint calls refuse a still-held task before reaching the forge or moving local main.
 - A released pull request passes the guarded PR entrypoint, cleanup records its artifact, and Recently Landed publishes it.
 - An ordinary release still survives zero-retention cleanup and archives when configured.
-- A PR worker row whose person hold cannot be read refuses cleanup before any destructive step and surfaces the read failure.
+- A ship row whose person hold cannot be read refuses cleanup before any destructive step and surfaces the read failure.
 - A released call whose decision text is `local main`, closed with no artifact, is not published as a local-only landing.
 
 ### Divergence coverage
@@ -487,11 +487,11 @@ The suites do not test the accepted merge-to-cleanup re-hold window or asynchron
 ### Completion and verification
 
 - A report-only unresolved person call refuses `--none` completion before teardown can erase the source.
-- Non-forced research worker teardown always requires the durable inventory verification.
+- Non-forced scout teardown always requires the durable inventory verification.
 - The recorded-answer guard holds: a bare `tasks-axi done` close fails `verify` until `answer` records the person's word, and an ordinary finished task cannot be dressed up as an answered call.
 - `test_hold_origins_follow_backend_holds` exercises lookup, backend-hold, and origin-write failures for new, active, and released holds, and the retry that records the new origin.
 - `test_interrupted_origin_move_does_not_inherit_the_previous_answer` exercises failed restoration, TERM interruption, active and expired holds, earlier-answer replay, and normal released-work completion against the [hold failure semantics](#creating-a-hold-hold) and inventory checks above.
-- An answered call that markdown Done retention moved into the Done archive still passes `verify`, `complete`, and research worker teardown, while an archived close carrying no recorded answer still refuses teardown, and an attested call found nowhere is refused by name.
+- An answered call that markdown Done retention moved into the Done archive still passes `verify`, `complete`, and scout teardown, while an archived close carrying no recorded answer still refuses teardown, and an attested call found nowhere is refused by name.
 
 ### Answers, stamps, and deferral
 

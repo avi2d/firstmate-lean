@@ -5,7 +5,7 @@ Status: accepted.
 
 ## Context
 
-The research worker trial pinned the model proxy at port 18999 in the worker models file.
+The scout trial pinned the model proxy at port 18999 in the worker models file.
 A fixed port collides when two sandboxed workers run at once.
 The trial also covered only the opencode-go provider.
 Other providers need their own proxy routes before they can run sandboxed.

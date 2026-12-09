@@ -87,7 +87,7 @@ When that retained arm later closes, its actual close is classified as a new sup
 After the configured retry bound is exhausted, the adapter delivers the original wake with a typed continuity-restoration failure, even if every successor arm hung without reporting readiness.
 
 This is deliberate Option B ordering.
-Whenever restoration succeeds, the workers is protected before the model handles the wake.
+Whenever restoration succeeds, the workers are protected before the model handles the wake.
 When restoration does not succeed, the model is never left blind.
 
 ### Durable queue and turn-end backstop

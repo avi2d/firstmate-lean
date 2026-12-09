@@ -23,7 +23,7 @@ The invariant is enforced in three layers, from strongest to weakest:
 
 The ready report is `done: review <url> uploaded for review`.
 Firstmate cannot observe, approve, or merge the review, so `bin/fm-review-check.sh` records `review=` and `review_head=` without arming a merge watch, and the review always escalates to the user whatever the yolo setting.
-A research worker launches without the guard and the task record, so `bin/fm-promote.sh` refuses to promote one onto a `forge=external` project; such work starts as a PR worker.
+A scout launches without the guard and the task record, so `bin/fm-promote.sh` refuses to promote one onto a `forge=external` project; such work starts as a ship.
 
 ## The personal backup remote
 
@@ -45,4 +45,4 @@ No gate or cleanup step requires a push on this forge, which removes the pressur
 
 ## Deferred
 
-`no-mistakes` composition, which would run the pipeline with its forge-facing steps skipped and recover custody as Gerrit does, an adapter hook that verifies the uploaded snapshot against HEAD, per-project adapters, and promotion of a research worker onto this forge are follow-ups.
+`no-mistakes` composition, which would run the pipeline with its forge-facing steps skipped and recover custody as Gerrit does, an adapter hook that verifies the uploaded snapshot against HEAD, per-project adapters, and promotion of a scout onto this forge are follow-ups.

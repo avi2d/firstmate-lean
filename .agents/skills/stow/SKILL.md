@@ -23,7 +23,7 @@ Markers are compact trailing HTML comments, deliberately cheap because marker by
 - `<!--a:YYYY-MM-DD-->` - an `aging` entry; the embedded date is its last-reinforced date.
 - `<!--p:YYYY-MM-DD-->` - a `perishable` entry; the embedded date is its last-reinforced date.
 - `<!--a:YYYY-MM-DD/N-->` - only in an instance that has opted in to the pass horizon below: either dated marker may carry `/N`, the number of passes that evaluated the entry without reinforcing it.
-  An absent `/N` means zero, so an entry the workers keeps exercising costs no counter bytes at all, and an instance that has not opted in never writes one.
+  An absent `/N` means zero, so an entry the workers keep exercising costs no counter bytes at all, and an instance that has not opted in never writes one.
 - `<!--P-->` - an explicitly `pinned` entry in a file whose default tier is not `pinned`.
 - `<!--g-->` - migration-only: an unconfirmed legacy entry that has consumed its one grace cycle, carrying no date because grace is not reinforcement.
 - `<!--t:NAME-->` - pending capture: a tier-owned entry that the declared memory tier `NAME` does not yet hold because no session that wrote or curated it could reach that tier; it follows any tier marker the entry already carries.
@@ -67,7 +67,7 @@ While that file is absent nothing else in this section applies: no counter is wr
 
 Opt in where admission and decay are not commensurable.
 A pass admits the findings that pass produced, so growth is a per-pass quantity, while a wall-clock horizon alone is a per-day one.
-In an instance that stows daily those two rates diverge by the stow cadence, an entry the workers keeps exercising never sits unreinforced for 30 wall-clock days, and the date horizon is evaluated vacuously every pass while the file only grows.
+In an instance that stows daily those two rates diverge by the stow cadence, an entry the workers keep exercising never sits unreinforced for 30 wall-clock days, and the date horizon is evaluated vacuously every pass while the file only grows.
 A instance stowed monthly already exceeds its date horizon on a single pass and gains nothing from the flag.
 
 While the flag is present:
@@ -84,7 +84,7 @@ Every `/stow` invocation performs this complete pass, even when the session cont
 
 1. Run `bin/fm-startup-memory-budget.sh report` before considering a write.
    Record its effective budget and each file's estimated-token total.
-   The budget is per instance: every file the report lists against this instance's own allowance, never a workers total.
+   The budget is per instance: every file the report lists against this instance's own allowance, never a combined worker total.
    The helper's stable estimate is the documented conservative local approximation, not provider-exact accounting.
    If it rejects the setting or a memory file, do not infer a default or silently continue.
    Report that concrete exception and do not call the session reset-safe.
@@ -157,7 +157,7 @@ Each instance keeps its own archive, the archive never cascades, and truncating 
 
 ## Over-budget offload to JIT-loaded owners
 
-Decay handles staleness over time; offload handles scope: knowledge that is current and durable but relevant only in a nameable context, and therefore wrong to pay for in every session of every workers member.
+Decay handles staleness over time; offload handles scope: knowledge that is current and durable but relevant only in a nameable context, and therefore wrong to pay for in every session of every worker.
 For the offload sweep's evaluation only, each entry has exactly three outcomes decided in this fixed order:
 
 1. Archive, the time outcome, always evaluated first: staleness is judged before scope, and offload never moves a stale fact anywhere.
@@ -179,21 +179,21 @@ Every test must hold for a candidate:
 ### Destinations
 
 **Hard rule: the stow process never creates or writes a firstmate-repo-tracked skill.**
-**Every skill stow's offload produces for a Firstmate instance is user-owned and local, excluded through that active instance's repository-local exclude file resolved with `git -C "$home_root" rev-parse --git-path info/exclude`; contributing a lesson to the shared tracked template is a separate deliberate user action, never automatic.**
+**Every skill stow's offload produces for a Firstmate instance is user-owned and local, excluded through that active instance's repository-local exclude file resolved with `git -C "instance_root" rev-parse --git-path info/exclude`; contributing a lesson to the shared tracked template is a separate deliberate user action, never automatic.**
 Approved project-level destinations are not produced by stow: they deliver normally through that project's own registered delivery path.
 
 - A user-owned local skill: a directory under `.agents/skills/<freeform-name>/` whose path is appended to the active instance clone's repository-local exclude file, never to a `.gitignore`.
-  Resolve `instance_root` to `$FM_HOME` when it is set and otherwise to the Firstmate code root, and anchor every destination index check, exclude-path lookup, and ignore verification to that root with `git -C "$home_root"`.
+  Resolve `instance_root` to `$FM_HOME` when it is set and otherwise to the Firstmate code root, and anchor every destination index check, exclude-path lookup, and ignore verification to that root with `git -C "instance_root"`.
   Before approval and again before migration, validate that the chosen freeform destination under `instance_root` is absent from that instance's git index and collides with no existing file or directory, and reject the destination if either check fails.
-  The name is freeform with no user-vs-firstmate naming convention, the skill stays per-home and untracked, and the harness still lists and JIT-loads it because skill discovery scans the filesystem and ignores git status (verified in `docs/verification/stow-memory.md`).
+  The name is freeform with no user-vs-firstmate naming convention, the skill stays per-instance and untracked, and the harness still lists and JIT-loads it because skill discovery scans the filesystem and ignores git status (verified in `docs/verification/stow-memory.md`).
   Its precise, condition-stated description line is its entire trigger; it gets no `AGENTS.md` declaration because `AGENTS.md` is shared tracked material.
   Because this destination is local and untracked, it is also the JIT instance for private conditional knowledge that no committed surface may hold.
 - An already-existing user-owned local on-demand note with an established trigger, after confirming it is untracked, private, and able to hold the quoted entry.
   The pass may add the entry to that existing owner but never creates a new note, skill, or trigger for this purpose.
-- A project-level skill in the project's own repository, for situation-conditional knowledge within one project, through a normal PR worker task and the project's registered delivery mode.
+- A project-level skill in the project's own repository, for situation-conditional knowledge within one project, through a normal ship task and the project's registered delivery mode.
   A project's committed `AGENTS.md` is never an offload destination: workers correct it but only humans extend it (AGENTS.md section 6).
 
-Forbidden destinations: any firstmate-repo-tracked skill per the hard rule; firstmate's own `AGENTS.md`, which is always-loaded for every workers session; `docs/` alone, which is never agent-loaded on demand, though a skill body may point into docs for depth; and any committed surface for private content.
+Forbidden destinations: any firstmate-repo-tracked skill per the hard rule; firstmate's own `AGENTS.md`, which is always-loaded for every worker session; `docs/` alone, which is never agent-loaded on demand, though a skill body may point into docs for depth; and any committed surface for private content.
 
 ### Flow: reduce, approve, migrate, remove
 
@@ -209,11 +209,11 @@ Forbidden destinations: any firstmate-repo-tracked skill per the hard rule; firs
    Preserve each candidate's approval state in that item, and require explicit plain-chat approval for that named item before any migration.
    If the user never answers, nothing migrates and the held item persists, but it is never treated as budget relief.
 3. Migrate an approved pinned candidate outside this pass.
-   Resolve `instance_root` to `$FM_HOME` when it is set and otherwise to the Firstmate code root, then re-validate the approved local-skill destination under that root for both index absence with `git -C "$home_root"` and filesystem collision absence.
-   Before creating the destination or writing any private content, resolve the exclude file with `git -C "$home_root" rev-parse --git-path info/exclude`, append the destination directory path to it, and verify the future `SKILL.md` path is ignored with `git -C "$home_root" check-ignore`.
+   Resolve `instance_root` to `$FM_HOME` when it is set and otherwise to the Firstmate code root, then re-validate the approved local-skill destination under that root for both index absence with `git -C "instance_root"` and filesystem collision absence.
+   Before creating the destination or writing any private content, resolve the exclude file with `git -C "instance_root" rev-parse --git-path info/exclude`, append the destination directory path to it, and verify the future `SKILL.md` path is ignored with `git -C "instance_root" check-ignore`.
    Only after that verification succeeds, create the destination and write the `SKILL.md` with its precise description trigger, then confirm the skill appears in a fresh session's skill index.
    If any migration step fails, remove the destination content and the exclude rule written by this attempt, leaving neither partial private content nor a partial rule behind.
-   An approved project destination PR workers as a normal task through that project's registered delivery mode.
+   An approved project destination ships as a normal task through that project's registered delivery mode.
    The migration's source of truth is the entry as quoted in the proposal.
 4. Remove only once live.
    The memory entry leaves its always-injected file only after the destination is live: the local skill exists with its verified line in the active instance's resolved repository-local exclude file, or the project change has landed.
@@ -234,7 +234,7 @@ Forbidden destinations: any firstmate-repo-tracked skill per the hard rule; firs
    - User preferences and fleet-local operational facts belong in the destination selected by AGENTS.md after the required whole-file curation pass.
      Create `data/learnings.md` only for a genuinely new local learning with no stronger owner.
    - In a primary instance, curate shared user preferences only under the existing primary-authoritative shared-preference contract.
-   - Project-intrinsic knowledge never goes into a project's `AGENTS.md` through this workers: a worker edits those files only to correct factually wrong information (AGENTS.md section 6), so no PR worker task carries an addition.
+   - Project-intrinsic knowledge never goes into a project's `AGENTS.md` through this workers: a worker edits those files only to correct factually wrong information (AGENTS.md section 6), so no ship task carries an addition.
      Keep the candidate in `data/learnings.md` or surface it in the completion receipt so the person can extend the file by hand.
    - Knowledge general to every Firstmate person belongs in this repo's shared tracked material through the normal branch, no-mistakes, PR, and person-merge path, which exists only under this instance's firstmate-repository publication authority (`AGENTS.md` section 1's role boundary).
      A person/operator instance instead keeps the lesson in `data/learnings.md` and may leave a sanitized local draft for the person to carry upstream.

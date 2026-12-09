@@ -1,6 +1,6 @@
 # Remote workers
 
-A remote worker is an individual PR worker or research worker worker that runs on another host while this instance keeps supervising it.
+A remote worker is an individual ship or scout worker that runs on another host while this instance keeps supervising it.
 Operators who place projects on a machine use this reference, and so does anyone checking the remote worker lifecycle.
 
 A machine is an agentless Firstmate instance on an SSH-reachable host.
@@ -158,9 +158,9 @@ Only a trailing `local` entry starts a local worker.
 `fm-teardown.sh <task>` on a remote worker first asks the machine to clean up its side.
 That host-side teardown applies the ordinary landed-work test, so unlanded work is refused there exactly as it is for a local worker.
 Only after the host confirms does this instance archive the status stream, clear its task records, and retire the task's feed cursor.
-Teardown moves a task with a confirmed launch to Done with its PR link or research worker report, unless it is still held for a decision.
+Teardown moves a task with a confirmed launch to Done with its PR link or scout report, unless it is still held for a decision.
 If the launch was never confirmed and its target is still `pending`, teardown returns the item to Queued instead.
-A research worker with a confirmed launch must have sent its report through the status feed and passed this instance's waiting-on-you gate, `fm-person-hold.sh verify`, before the host is asked to clean up.
+A scout with a confirmed launch must have sent its report through the status feed and passed this instance's waiting-on-you gate, `fm-person-hold.sh verify`, before the host is asked to clean up.
 The machine holds no backlog or decision inventory, so it skips that gate and relies on this instance's verdict.
 
 An SSH exit 255 or a budget timeout means the host's completion is unknown.
@@ -202,4 +202,4 @@ The exit code belongs to the launch command or its transport, not necessarily th
 CI runs the local-transport end-to-end test, [`tests/fm-remote-worker-local-e2e.test.sh`](../tests/fm-remote-worker-local-e2e.test.sh), which drives the whole lifecycle through the real entrypoint without a second host.
 Cleanup and post-merge sync have their own test, [`tests/fm-remote-worker-teardown.test.sh`](../tests/fm-remote-worker-teardown.test.sh).
 
-A real-host proof runs its panes in a named `fm-lab-` Herdr session that only the host's own `bin/fm-herdr-lab.sh` creates and removes, so the runner's workers session is never touched.
+A real-host proof runs its panes in a named `fm-lab-` Herdr session that only the host's own `bin/fm-herdr-lab.sh` creates and removes, so the machine's worker session is never touched.

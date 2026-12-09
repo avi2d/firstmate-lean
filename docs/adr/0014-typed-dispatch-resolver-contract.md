@@ -10,7 +10,7 @@ With no provider set, retain the original typesafe.ai/jev-latest key gate exactl
 OpenRouter requires both its provider selection and a model.
 The selected key lives in a non-exported shell variable and reaches curl through fd 3, never argv, logs, or child environments.
 
-What it does when on with at least one rule: one POST with the project name and the brief's `## Person's intent` and `## Firstmate spec` sections, tagged when it is a research worker brief (the whole brief when it has neither section), as state and ONE Choice question whose options are every rule's `when` from config/worker-dispatch.json plus one fixed generic none option.
+What it does when on with at least one rule: one POST with the project name and the brief's `## Person's intent` and `## Orchestrator spec` sections, tagged when it is a scout brief (the whole brief when it has neither section), as state and ONE Choice question whose options are every rule's `when` from config/worker-dispatch.json plus one fixed generic none option.
 The provider returns the matched rule, a probability per option, and a confidence.
 After classification, jq applies the confidence floor, rule approval, rule floor, and candidate gates.
 The current quota and selection policy lives under [Typed dispatch resolution](../configuration.md#typed-dispatch-resolution-env-fm_dispatch_provider-fm_dispatch_model).

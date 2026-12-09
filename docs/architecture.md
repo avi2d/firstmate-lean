@@ -8,7 +8,7 @@ firstmate's supervisor contract and routing index for conditional procedures is 
 
 ## Event-driven supervision
 
-The declared-wait vocabulary, including the legacy "external wait" label, is owned by [`bin/fm-classify-lib.sh`](../bin/fm-classify-lib.sh); worker declaration instructions and the PR worker's scratch-location and clean-worktree contract are owned by [`bin/fm-brief.sh`](../bin/fm-brief.sh).
+The declared-wait vocabulary, including the legacy "external wait" label, is owned by [`bin/fm-classify-lib.sh`](../bin/fm-classify-lib.sh); worker declaration instructions and the ship's scratch-location and clean-worktree contract are owned by [`bin/fm-brief.sh`](../bin/fm-brief.sh).
 
 A zero-token bash watcher (`bin/fm-watch.sh`) sleeps on the workers, classifies detected wakes in bash, and wakes the supervisor only when something is actionable.
 Actionable wakes include person-relevant status signals, no-verb signals without positive evidence that their worker is still executing, authenticated check output such as PR merge polling with a timeout reported after any output, stale panes whose worker is not provably working whether their status log looks terminal or non-terminal, provably-working stale panes that persist past `FM_STALE_ESCALATE_SECS` with no wait their own worker declared, no backlog person hold on their task, no writes to their own task worktree, and in an instance that armed `config/wedge-defer-worker-wait`, `config/wedge-defer-parked-gate`, or `config/wedge-defer-validating`, no still-open `blocked:` or `needs-decision:` line of their own worker's newest, no validation gate of their own awaiting an unanswered supervisor decision, no attributed validation run that is running or fixing, declared external waits and attended person-held transfers that remain declared past `FM_PAUSE_RESURFACE_SECS`, busy-state-unknown panes whose endpoint remains proven alive and whose own status log or task worktree was written within `FM_STALE_ESCALATE_SECS`, after their first alarm and bounded recheck, without that progress evidence each new hash still surfaces immediately, and heartbeat backstop hits.
@@ -108,7 +108,7 @@ Each scan shares one `FM_INACTIVE_RECONCILE_BUDGET_SECS` deadline, always visits
 A child is due when its newest meta, status, or turn-ended mtime is older than the cadence.
 The scan withholds the verdict while the task's endpoint carries a live busy agent, or an agent whose `spawn_gen` epoch is later than the last status line's `[at=]` epoch.
 An unreadable endpoint read leaves the verdict unchanged.
-Because a terminal outcome is a person-facing claim, two rules bound what may be built from that read, and which one applies depends on where the reader sourced the state. A state sourced from the pipeline's own RUN STEP is authoritative: the worker's last self-declared word never vetoes it, so a run that failed after the worker wrote `done:` still reaches the person instead of reaching nobody. A state sourced from the STATUS LOG is built only when that same self-declared word does not contradict it, because there the two records are genuinely comparable and a disagreement is left to ordinary supervision. Either way its pull-request identity comes from the same record as the state rather than from a separately recorded task PR, and a research worker, which delivers no pull request, carries none on either path.
+Because a terminal outcome is a person-facing claim, two rules bound what may be built from that read, and which one applies depends on where the reader sourced the state. A state sourced from the pipeline's own RUN STEP is authoritative: the worker's last self-declared word never vetoes it, so a run that failed after the worker wrote `done:` still reaches the person instead of reaching nobody. A state sourced from the STATUS LOG is built only when that same self-declared word does not contradict it, because there the two records are genuinely comparable and a disagreement is left to ordinary supervision. Either way its pull-request identity comes from the same record as the state rather than from a separately recorded task PR, and a scout, which delivers no pull request, carries none on either path.
 A done or failed verdict writes a `state/terminal-outcomes/<fingerprint>.pending` receipt and queues an `inactive-outcome` check wake.
 The fingerprint binds the spawn incarnation, task id, terminal state, and PR text, never the last status line.
 `bin/fm-wake-drain.sh` runs `acknowledge` once that wake is handled, and the receipt becomes presented.
@@ -219,8 +219,8 @@ Its default-on presentation projection may place one clean new task in a disposa
 ## Worktrees, not branches in your checkout
 
 Workers never intentionally touch your project clone; [treehouse](https://github.com/kunchenguid/treehouse) pools clean worktrees for every task.
-The [`fm-spawn.sh` header](../bin/fm-spawn.sh) owns PR worker/scout worktree isolation and fresh-base refusal rules, including spawns from linked instances.
-A instance can opt in to starting a local-only PR worker or a research worker from the primary checkout's default branch instead of origin's tip ([`configuration.md`](configuration.md#spawn-base-from-the-primary-checkout-configspawn-base-primary-checkout)).
+The [`fm-spawn.sh` header](../bin/fm-spawn.sh) owns ship/scout worktree isolation and fresh-base refusal rules, including spawns from linked instances.
+A instance can opt in to starting a local-only ship or a scout from the primary checkout's default branch instead of origin's tip ([`configuration.md`](configuration.md#spawn-base-from-the-primary-checkout-configspawn-base-primary-checkout)).
 Portable regressions live in [`tests/fm-spawn-pool-base-freshen.test.sh`](../tests/fm-spawn-pool-base-freshen.test.sh) for spawn isolation and base freshness, and [`tests/fm-control-relaunch.test.sh`](../tests/fm-control-relaunch.test.sh) for preserving the recorded copy on relaunch.
 
 The firstmate repo has one extra exposure because it can dispatch workers to work on itself.
@@ -230,8 +230,8 @@ Only a named non-default branch checked out in `FM_ROOT` is a worktree tangle.
 `fm-tangle-lib.sh` resolves the default branch from `origin/HEAD`, then local `main` or `master`, and classifies that named non-default primary branch as the tangle.
 `fm-guard.sh` prints the repair command on the next mutable workers action, while `bin/fm-session-start.sh` reports the same condition through bootstrap as a `TANGLE:` line at session start.
 If another live session holds the workers lock, both surfaces keep the alarm but switch to read-only wording with no repair command.
-PR worker briefs also tell the worker to verify `pwd -P` and `git rev-parse --show-toplevel` before creating its PR worker branch (`fm/<id>` by default, or the project's registered prefix), then stop with a blocked status if it landed in the primary checkout.
-Placement is proven only at launch, so `bin/fm-spawn.sh` also delivers the task id as `FM_TASK_ID` to every PR worker and research worker through its backend-specific environment channel, and `bin/fm-test-run.sh` refuses to execute the behavior suite from the primary checkout while that marker is set; the runner's header owns the predicate and [`tests/fm-test-run.test.sh`](../tests/fm-test-run.test.sh) pins it.
+Ship briefs also tell the worker to verify `pwd -P` and `git rev-parse --show-toplevel` before creating its ship branch (`fm/<id>` by default, or the project's registered prefix), then stop with a blocked status if it landed in the primary checkout.
+Placement is proven only at launch, so `bin/fm-spawn.sh` also delivers the task id as `FM_TASK_ID` to every ship and scout through its backend-specific environment channel, and `bin/fm-test-run.sh` refuses to execute the behavior suite from the primary checkout while that marker is set; the runner's header owns the predicate and [`tests/fm-test-run.test.sh`](../tests/fm-test-run.test.sh) pins it.
 
 ## No-mistakes gate authority boundary
 
@@ -243,16 +243,16 @@ The refusal library's header owns the gate detection, lab-home exception, test-h
 
 ## Two task shapes
 
-PR worker tasks change projects and PR worker by project mode (`no-mistakes`, `direct-PR`, or `local-only`); research worker tasks leave standalone investigation reports at `data/<id>/report.md` and never push.
-The intake and authority contract in `AGENTS.md` owns when separate research worker research is warranted.
+ship tasks change projects and ship by project mode (`no-mistakes`, `direct-PR`, or `local-only`); scout tasks leave standalone investigation reports at `data/<id>/report.md` and never push.
+The intake and authority contract in `AGENTS.md` owns when separate scout research is warranted.
 
 ## Dispatch profiles
 
-Worker and research worker dispatch can stay on the static worker harness resolved by `config/worker-harness`, or it can use local dispatch profiles in `config/worker-dispatch.json`.
+Worker and scout dispatch can stay on the static worker harness resolved by `config/worker-harness`, or it can use local dispatch profiles in `config/worker-dispatch.json`.
 [`AGENTS.md` section 4](../AGENTS.md) owns firstmate's dispatch decision boundary, and [`quota-array-dispatch`](../.agents/skills/quota-array-dispatch/SKILL.md) owns its profile-array selection procedure.
 The optional typed resolver's rule matching and deterministic profile selection are owned by [configuration.md](configuration.md#typed-dispatch-resolution-env-fm_dispatch_provider-fm_dispatch_model).
 The session-start bootstrap step keeps valid dispatch configuration silent unless verbose facts are enabled and surfaces a concise invalid-config line when validation fails.
-When the file exists, `fm-spawn.sh` refuses worker and research worker launches without an explicit harness, so `config/worker-harness` is only automatic when no dispatch profile file is active.
+When the file exists, `fm-spawn.sh` refuses worker and scout launches without an explicit harness, so `config/worker-harness` is only automatic when no dispatch profile file is active.
 [`configuration.md`](configuration.md#worker-dispatch-profiles-configworker-dispatchjson) owns model and effort defaults and backend-specific refusal or omission behavior.
 
 ## Delivery modes are explicit per task
@@ -260,16 +260,16 @@ When the file exists, `fm-spawn.sh` refuses worker and research worker launches 
 `no-mistakes` tasks run the full validation pipeline, `direct-PR` tasks open PRs without that pipeline, and `local-only` tasks stay local until firstmate performs an approved fast-forward merge.
 Each task's mode and `yolo` merge posture are firstmate's decision at intake.
 The mode is passed explicitly to `bin/fm-brief.sh`, and both values are passed explicitly to `bin/fm-spawn.sh` and `bin/fm-promote.sh`; each command refuses to guess the values it consumes.
-A PR worker brief records its mode as a fixed machine-readable line and the spawn refuses to launch on a different one, so the worker's instructions and the recorded task delivery cannot diverge.
-`bin/fm-dod-lib.sh` is the one owner of that mode's definition of done, rendered into a generated PR worker brief, the PR worker instructions a promoted research worker receives, and that research worker's own `brief.md` so a later relaunch reads the same contract, so a promoted worker cannot be handed a weaker contract than a briefed one.
-It also owns the named-head reachability gate that refuses a PR worker `done:` while that head exists only in the worker's disposable copy, testing the named head rather than whether some branch moved.
+A ship brief records its mode as a fixed machine-readable line and the spawn refuses to launch on a different one, so the worker's instructions and the recorded task delivery cannot diverge.
+`bin/fm-dod-lib.sh` is the one owner of that mode's definition of done, rendered into a generated ship brief, the ship instructions a promoted scout receives, and that scout's own `brief.md` so a later relaunch reads the same contract, so a promoted worker cannot be handed a weaker contract than a briefed one.
+It also owns the named-head reachability gate that refuses a ship `done:` while that head exists only in the worker's disposable copy, testing the named head rather than whether some branch moved.
 Its header owns local-only readiness pinning, and the [`fm-merge-local.sh` header](../bin/fm-merge-local.sh) owns landing checks and recovery.
-`bin/fm-worker-state.sh` and `bin/fm-pr-check.sh` call that same gate before treating a PR worker `done:` as ready.
+`bin/fm-worker-state.sh` and `bin/fm-pr-check.sh` call that same gate before treating a ship `done:` as ready.
 It is also the one owner of the no-mistakes `--intent` contract those workers follow.
-`data/projects.md` records each project's standing posture and optional `+yolo` merge flag as the user's default and as context for that decision, including the conditional `no-mistakes-prod-only` policy; a PR worker spawn that drops below the registered rigor prints a deviation notice and continues.
+`data/projects.md` records each project's standing posture and optional `+yolo` merge flag as the user's default and as context for that decision, including the conditional `no-mistakes-prod-only` policy; a ship spawn that drops below the registered rigor prints a deviation notice and continues.
 The registry's optional `forge=` token is different in kind: it is the user's confirmed project fact rather than a standing default, orthogonal to both the mode and `+yolo`, and it changes what a publishing mode publishes rather than firstmate's latitude over it ([gerrit-forge-integration.md](gerrit-forge-integration.md) is the design).
 On a `forge=gerrit` project both `no-mistakes` and `direct-PR` end with the worker publishing one squashed change through `gerrit-axi` and reporting `done: PR <change url> published for review`, which `bin/fm-pr-check.sh` registers like any PR URL, `no-mistakes` first running the pipeline with its push, PR, and CI steps skipped, recovering the pipeline's fix commits, and listing each finding and its fix in a `note:` line so firstmate can relay what the squash's description hides; `local-only` refuses a forge because it publishes nothing, and `yolo` is refused because a Code-Review+2 is a positive attributed claim that a named human approved.
-Firstmate passes the binding unchanged to `bin/fm-brief.sh --forge` and never infers one from a remote, host, or protocol; a PR worker spawn reads it from the registry through `bin/fm-project-mode.sh --forge` and refuses a brief that disagrees with it, and a promotion reads it the same way for the binding alone.
+Firstmate passes the binding unchanged to `bin/fm-brief.sh --forge` and never infers one from a remote, host, or protocol; a ship spawn reads it from the registry through `bin/fm-project-mode.sh --forge` and refuses a brief that disagrees with it, and a promotion reads it the same way for the binding alone.
 `bin/fm-forge-detect.sh` only proposes a binding at project-add intake; nothing re-derives one from a clone at use time.
 `bin/fm-project-mode.sh` remains the one registry parser for the mechanical consumers that have no task in hand: project sync's `local-only` skip and instance seeding's refusal and no-mistakes initialization.
 The registry's optional `branch=<prefix>` annotation overrides a project's worker-branch prefix (default `fm/`) the same way: firstmate resolves it via `bin/fm-project-mode.sh --branch-prefix` at intake and passes it explicitly to `bin/fm-brief.sh --branch-prefix`, which never reads the registry itself; each script's own header owns its side of that contract.
@@ -302,7 +302,7 @@ The same emitter handles a merge firstmate performed and one its poll detected, 
 After the forge accepts firstmate's merge request, the merge path persists the attended authority bound to the task's canonical PR identity.
 A later merged poll consumes only that matching persisted value; with no match it records the landing as external.
 [`bin/fm-merge-authority-lib.sh`](../bin/fm-merge-authority-lib.sh)'s header owns resolution, private atomic persistence, identity-checked consumption, and retirement, while only the merge path gates on the answer.
-Teardown is fail-closed for PR worker worktrees: dirty worktrees refuse, and committed work must be landed before the worktree is returned.
+Teardown is fail-closed for ship worktrees: dirty worktrees refuse, and committed work must be landed before the worktree is returned.
 A pool worktree is only returned after teardown passes the slot-ownership proof: a contradictory task record or a supported live endpoint refuses without touching either task, and no discard authority relaxes that.
 A slot's own owner claim, written by the spawn that takes it under the allocation lock and owned by [`bin/fm-wake-lib.sh`](../bin/fm-wake-lib.sh), covers a slot reassigned to another task, including one that left no record the scan could reach: a claim naming a different task releases nothing, even alongside that task's contradictory record - teardown warns, names the claimant, and finishes only the task's own cleanup - because Treehouse's own live process lease cannot answer ownership once the worker's exit releases it.
 A copy any live task record names stays that task's while its agent is stopped and Treehouse sees nothing running there.

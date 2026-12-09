@@ -20,7 +20,7 @@ Presentation and convenience features that serve that experience are welcome whe
 
 ## Authority is explicit and never inferred
 
-The user is the default authority for every gate; autonomy exists only as an explicit grant, never as a default, and new capability PR workers as an option to enable, never as behavior that assumes consent.
+The user is the default authority for every gate; autonomy exists only as an explicit grant, never as a default, and new capability ships as an option to enable, never as behavior that assumes consent.
 The supervisor reads projects but does not change them; project changes belong to workers in isolated copies, delivered through each project's selected path.
 The supervisor stays free to command by never doing the work itself: even the smallest change is a worker's job, because trivial is a guess and command attention does not scale.
 Merging, discarding work, and anything destructive, irreversible, or security-sensitive require the user's explicit word.
@@ -47,8 +47,8 @@ This durability is how the experience holds when attention leaves: confidence th
 
 ## Delegation with a spine
 
-Every task gets an explicit contract before it starts: what to build or learn, how it PR workers, and how much autonomy the worker has; the machinery refuses to guess.
-PR worker work lands through the project's chosen delivery rigor; research worker work leaves a standalone report; neither is allowed to blur into the other on its own.
+Every task gets an explicit contract before it starts: what to build or learn, how it ships, and how much autonomy the worker has; the machinery refuses to guess.
+ship work lands through the project's chosen delivery rigor; scout work leaves a standalone report; neither is allowed to blur into the other on its own.
 Workers are supervised, not trusted: independent validation, behavioral tests, and the configured merge authority stand between a worker's confidence and anything that lands.
 Unlanded work is never torn down; a refusal to discard is a finding, not an obstacle.
 A new task shape earns its way in only when existing primitives genuinely cannot compose to cover it; simplicity is a capability the workers defends.
@@ -60,7 +60,7 @@ The experience it creates is a new way of working, orthogonal to which agent har
 It is an agent distro, not an app: instructions, skills, scripts, and state conventions that any verified harness can inhabit - Claude Code, Codex, Pi, and others - and that run across session managers such as tmux, Herdr, and Orca.
 The supervisor can read, understand, and evolve every part of itself: plain instructions, scripts, and text records keep the whole system introspectable, hot-modifiable, and self-evolving by the very agent that runs it.
 When something is not working well, the user can ask the supervisor and it figures it out; users using their own firstmate to improve the shared surface is how the workers evolves in the open.
-Harness adapters earn trust through verification, and the workers keeps sailing when any one vendor's tool degrades.
+Harness adapters earn trust through verification, and the workers keep sailing when any one vendor's tool degrades.
 Contracts bind to semantics a vendor actually exposes.
 Where a vendor exposes none, the workers may read the rendered surface, but only as a named, quarantined, version-pinned adapter that carries its own verification and is expected to break on that vendor's next release.
 Such a reading is a standing debt, recorded as one, and never hardens into a shared contract.
@@ -72,7 +72,7 @@ firstmate is the command layer, not the workshop: validation belongs to no-mista
 It is not a general agent framework, not a hosted service, and not a prepackaged product; it is a template one person clones, owns, deeply customizes, and operates under their own identity.
 Setup stays that simple by design: clone the repo, run your agent in it, and that is it.
 The shared surface is generic and person-agnostic; everything personal - preferences, projects, records, credentials - stays private to the instance that owns it.
-This repository PR workers through its own discipline: firstmate work is validated like any other project's, and field incidents become regression coverage.
+This repository ships through its own discipline: firstmate work is validated like any other project's, and field incidents become regression coverage.
 
 A change aligns when it deepens the user's peace of mind, confidence, and ease of looking away, gives more shipped outcomes per unit of attention and tokens, makes delegation safer or more legible, strengthens a refusal path, keeps the system introspectable, hot-modifiable, and self-evolving, or lets the workers survive another failure mode.
 A change should be resisted when it trades that experience for more noise or more context-switching, lets the workers act beyond adjudicable intent, assumes consent instead of asking for it, adds a layer between intent and action, mixes scripted mechanics with agent judgment, spends tokens where a script would do, serves anyone but the user, couples the distro to one vendor or session manager, buries an outcome in mechanics, or grows the command layer into the workshop it commands.

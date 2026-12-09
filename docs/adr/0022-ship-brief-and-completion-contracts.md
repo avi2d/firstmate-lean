@@ -1,10 +1,10 @@
-# 0022: PR worker brief and completion contracts
+# 0022: ship brief and completion contracts
 
 Status: accepted.
 
 ## Decision
 
-PR worker scaffolding and research worker promotion share one renderer so both paths give workers the same delivery and approval rules.
+Ship scaffolding and scout promotion share one renderer so both paths give workers the same delivery and approval rules.
 The renderer binds the mode, task branch, and forge to the brief that spawn verifies.
 Local-only work also latches the first accepted commit so approving that work cannot land a replacement commit.
 

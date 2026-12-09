@@ -14,5 +14,5 @@ The person chose this base for every instance.
 8. Every new piece of work goes into the backlog first, with a priority.
 9. When you add or change a rule about working with me, in data/person.md or docs/shared-base.md, say so in the same answer in a separate block at the end: the rule word for word, the file, and my words it rests on.
 10. Use common names: person, orchestrator, instance, worker, task.
-   No PR worker terms such as person or worker.
+   No ship terms such as person or worker.
    An instance is one firstmate copy with its own projects and backlog.

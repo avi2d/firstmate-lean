@@ -467,7 +467,7 @@
       "audience": "agent-runtime"
     },
     {
-      "path": ".agents/skills/research-completion/SKILL.md",
+      "path": ".agents/skills/scout-completion/SKILL.md",
       "audience": "agent-runtime"
     },
     {
@@ -475,7 +475,7 @@
       "audience": "agent-runtime"
     },
     {
-      "path": ".agents/skills/worker-landing/SKILL.md",
+      "path": ".agents/skills/ship-landing/SKILL.md",
       "audience": "agent-runtime"
     },
     {
