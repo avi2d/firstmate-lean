@@ -694,6 +694,9 @@ The optional local, gitignored `config/wait-no-turns` presence flag opts this ho
 With it present, ship and scout briefs gain a `# Waiting` section and tell waiting workers to end their turn instead of polling the inbox.
 The `# Waiting` section has a worker hold no wait on CI or the pipeline in a long command: it names the CI run id or its own no-mistakes run id in a `paused:` line and ends its turn.
 The watcher sends that worker a terminal message when the named CI run completes, and rings it when its named no-mistakes run parks at a gate owed to the worker or finishes.
+The run is named as `CI run <id>`, `ci_run=<id>` or its actions URL, and a `#` or `:` before the id is fine.
+Each `paused:` line is answered once.
+A re-run keeps its run id, so a worker that declares the run again with a new `paused:` line is sent the second result too, and that message ends `(attempt <n>)`.
 The no-mistakes wake reads the run from the worker's local worktree, so a worker on a remote host is woken by its named CI run only.
 Without the flag, briefs omit those waiting instructions.
 The flag is a home-local preference.
