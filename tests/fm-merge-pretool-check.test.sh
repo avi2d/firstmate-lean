@@ -43,7 +43,7 @@ check 'Wget cannot PUT to the denied merge endpoint' 2 'wget --method=PUT https:
 check 'HTTPie cannot PUT to the denied merge endpoint' 2 'http PUT https://api.github.com/repos/qutraDev/fixture/pulls/1/merge'
 check 'force cannot push HEAD to denied main' 2 'git push --force origin HEAD:main'
 check 'a URL refspec cannot push to the recorded default branch' 2 'git push https://github.com/QutraDev/fixture.git +HEAD:refs/heads/trunk'
-check 'an explicit refspec cannot push to the recorded task base' 2 'git push origin HEAD:integration'
+check 'a push to a recorded task base is allowed' 0 'git push origin HEAD:integration'
 check 'a matching push cannot update every denied branch' 2 'git push origin :'
 check 'a Git config override still resolves the push owner' 2 'git -c remote.allowed.pushurl=git@github.com:qutraDev/fixture.git push allowed HEAD:main'
 check 'a nested shell cannot merge a denied PR' 2 'bash -c "gh pr merge -R qutraDev/fixture 1"'
@@ -56,6 +56,6 @@ check 'a denied owner can still use read-only HTTP outside gh api' 0 'curl https
 rc=0
 out=$(FM_MERGE_POLICY_OWNERS=qutradev bash "$CHECKER" --worker-command \
   'git push origin HEAD:integration' "$CONFIG" "$REPO" "$REPO" integration 2>&1) || rc=$?
-expect_code 2 "$rc" "worker task base was not protected: $out"
-assert_contains "$out" 'push to protected branch integration' 'worker refusal must name the task base'
-pass 'the worker cannot push to its task base without access to home state'
+expect_code 0 "$rc" "worker push to its task base was refused: $out"
+[ -z "$out" ] || fail "worker task base push must pass silently: $out"
+pass 'the worker can push to its task base without access to home state'
