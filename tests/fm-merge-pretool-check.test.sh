@@ -73,3 +73,5 @@ out=$(FM_MERGE_POLICY_OWNERS=qutradev FM_MERGE_POLICY_DRAFT_BASE=integration bas
 expect_code 2 "$rc" "guard allows a force push to the open draft PR head branch: $out"
 assert_contains "$out" 'push to protected branch integration' 'a force push refusal must name the branch'
 pass 'guard allows a force push to the open draft PR head branch'
+
+check 'guard allows undrafting a merge-denied pull request' 2 'gh pr ready 1'
