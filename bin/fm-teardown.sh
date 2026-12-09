@@ -2026,9 +2026,16 @@ teardown_local_apps_pid() {  # <line>
   printf '%s\n' "$pid"
 }
 
+# An account that cannot reach the daemon owns no stand container, so its
+# docker half of the guard is vacuous; only a daemon that answers and then
+# hides one container still refuses.
+teardown_docker_daemon_unreachable() {  # <docker-ps-stderr-file>
+  grep -qiE 'permission denied|cannot connect to the docker daemon|is the docker daemon running|connection refused' "$1" 2>/dev/null
+}
+
 teardown_guard_live_dependents() {
   local -a roots dependents
-  local root out id sources src line pid reap_pids
+  local root out id sources src line pid reap_pids docker_ps_err
   roots=()
   dependents=()
   [ "$FORCE" != --force ] || return 0
@@ -2044,11 +2051,23 @@ teardown_guard_live_dependents() {
   fi
   [ "${#roots[@]}" -gt 0 ] || return 0
   if command -v docker >/dev/null 2>&1; then
-    if ! out=$(docker ps -q 2>/dev/null); then
+    docker_ps_err=$(mktemp "${TMPDIR:-/tmp}/fm-teardown-docker-ps.XXXXXX") || {
       echo "REFUSED: task $ID may still serve a live stand: running containers cannot be listed, so no mount can be proven clear of the worktree/tasktmp; deleting nothing." >&2
       echo "Retry once docker responds, or re-run with --force after explicit discard approval." >&2
       return 1
+    }
+    if ! out=$(docker ps -q 2>"$docker_ps_err"); then
+      if teardown_docker_daemon_unreachable "$docker_ps_err"; then
+        echo "note: docker daemon is unreachable for this account, so no running container is treated as a live dependent." >&2
+        out=
+      else
+        echo "REFUSED: task $ID may still serve a live stand: running containers cannot be listed, so no mount can be proven clear of the worktree/tasktmp; deleting nothing." >&2
+        echo "Retry once docker responds, or re-run with --force after explicit discard approval." >&2
+        rm -f -- "$docker_ps_err"
+        return 1
+      fi
     fi
+    rm -f -- "$docker_ps_err"
     while IFS= read -r id; do
       [ -n "$id" ] || continue
       if ! sources=$(docker inspect --format '{{range .Mounts}}{{.Source}}\n{{end}}' "$id" 2>/dev/null); then
