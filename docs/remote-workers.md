@@ -20,7 +20,7 @@ This instance keeps the backlog, the task records, the status stream, and every 
    The seed checks the host for the Herdr session that `--session` names, `fm-remote` when it is left out.
    Run the seed from the home that keeps the route, with `FM_HOME` unset or naming that home.
    When the seed runs from a home's own checkout and `FM_HOME` names a different home's checkout, it refuses before it writes or dials anything.
-   [Execution home routes](configuration.md#execution-home-routes) describes the record and its markers.
+   [Machine routes](configuration.md#machine-routes) describes the record and its markers.
 4. Give a platform pinned project a `hosts` pin in `data/projects.json`.
    `fm-project-mode.sh --placement <project>` reads the pin, and every other project rides the machine order.
 5. If workers on the host will open Lavish boards, make the host's Lavish server reachable from this machine, for example through a forwarded port.

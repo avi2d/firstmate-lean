@@ -7,7 +7,7 @@ Start with the directory layout, then use the setting reference for the behavior
 
 | What you want to configure | Start here |
 | --- | --- |
-| Firstmate's code, private files, or project location | [FM_HOME](#fm_home) and [operational instance layout](#operational-home-layout-and-state) |
+| Firstmate's code, private files, or project location | [FM_HOME](#fm_home) and [operational instance layout](#operational-instance-layout-and-state) |
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend) and [harness support](#harness-support) |
 | Worker accounts, excluded tools, or launch environment | [Pi account pin](#worker-account-pin-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configworker-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | How many workers run at once | [Supervised worker limit](#supervised-worker-limit) and [project capacity](#project-capacity-configproject-capacity) |
@@ -1111,7 +1111,7 @@ The skill text owns the marker spelling, the tick order, and the reinforcement r
 ## Firstmate checkout updates
 
 A locked session start and each watcher heartbeat, including idle heartbeats, run [`bin/fm-auto-update.sh`](../bin/fm-auto-update.sh).
-It checks this instance's checkout, each distinct checkout named in [Project ownership](#project-ownership), and the [execution routes](#execution-home-routes) registered in those instances.
+It checks this instance's checkout, each distinct checkout named in [Project ownership](#project-ownership), and the [execution routes](#machine-routes) registered in those instances.
 A instance that keeps only private data does not update a shared local checkout.
 Each checkout follows its configured source and advances only by fast-forward, without changing project clones or task worktrees.
 A checkout with local work or a different history, and a route that cannot be reached, are left for the next check.
@@ -1168,9 +1168,9 @@ A pin on an `own` project drops its rented routes before dispatch.
 A project that needs Windows keeps its eligibility pin, as in `"hosts": ["winbox", "local"]` on a home whose order starts with a Linux route.
 Seed and provisioning ship records between homes, and the receiving home merges them into its own registry.
 
-## Execution home routes
+## Machine routes
 
-Execution home routes live in `data/remote-homes.md`.
+Machine routes live in `data/remote-homes.md`.
 Each route names an SSH alias, the remote code root and home, and the Herdr session.
 Name the projects to clone on the seed command line.
 Omit the session to use `fm-remote`.

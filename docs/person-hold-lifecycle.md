@@ -35,7 +35,7 @@ It never reads report bodies, review artifacts, terminal output, or chat.
 | `hold` | Creates or reuses a task and holds it for the person. | [Creating a hold](#creating-a-hold-hold) |
 | `answer` | Records the person's exact words and resolves the call. | [Answering a call](#answering-a-call-answer) |
 | `complete` | Records the reviewed person-held task ids in the originating task's metadata. | [Recording a reviewed inventory](#recording-a-reviewed-inventory-complete) |
-| `verify` | Read-only check that research worker teardown runs before removing source state. | [Checking before research worker teardown](#checking-before-scout-teardown-verify) |
+| `verify` | Read-only check that research worker teardown runs before removing source state. | [Checking before research worker teardown](#checking-before-research-worker-teardown-verify) |
 | `open` | Read-only check of whether a row is still an open person call. | [Cleanup never closes a person call](#cleanup-never-closes-a-person-call) |
 | `answers` | Channel-agnostic entry point for keyed answers. | [Answer-time resolution](#answer-time-resolution) |
 | `bind`, `unbind`, `binding` | Record that a captured-answer source feeds the keyed-answer intake. | [Source bindings](#source-bindings) |
