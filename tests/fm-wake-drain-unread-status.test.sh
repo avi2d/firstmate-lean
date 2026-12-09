@@ -450,7 +450,7 @@ test_followups_do_not_reprobe_tasks_axi_or_reread_their_parent_per_line() {
 # The lookup is timed against subshells on the same host, because an absolute
 # bound would pass or fail with the host's fork speed.
 test_cursor_lookup_spends_no_subshell_per_manifest_row() {
-  local dir state status manifest rows=3000 calibration=300 expected verdict
+  local dir state status manifest manifest_rows=3000 calibration=300 expected verdict
   dir=$(make_case cursor-lookup-cost)
   state="$dir/state"
   status="$state/task-last.status"
@@ -459,7 +459,7 @@ test_cursor_lookup_spends_no_subshell_per_manifest_row() {
   expected=$(awk -F '\t' '$1 == "task-last" { print $3 }' "$manifest")
   [ -n "$expected" ] || fail "priming drain recorded no cursor row for task-last"
   {
-    awk -v rows="$rows" 'BEGIN { for (i = 1; i <= rows; i++) printf "task-other-%d\tweak:1:%d\t0\t0\n", i, i }'
+    awk -v rows="$manifest_rows" 'BEGIN { for (i = 1; i <= rows; i++) printf "task-other-%d\tweak:1:%d\t0\t0\n", i, i }'
     cat "$manifest"
   } > "$manifest.grown"
   mv "$manifest.grown" "$manifest"
@@ -479,12 +479,12 @@ test_cursor_lookup_spends_no_subshell_per_manifest_row() {
   )
   case "$verdict" in
     "$expected 0 "*) ;;
-    *) fail "the lookup behind $rows other rows did not return task-last's own cursor (want $expected 0, got: $verdict)" ;;
+    *) fail "the lookup behind $manifest_rows other rows did not return task-last's own cursor (want $expected 0, got: $verdict)" ;;
   esac
   # A fork per row costs 20 times the calibration; the bound sits at five.
   [ "${verdict##* }" -lt 500 ] \
-    || fail "two cursor lookups over $rows manifest rows cost ${verdict##* }% of $calibration subshells, so they spend a process per row"
-  pass "a cursor lookup behind $rows manifest rows costs less than a process per row and returns its own row"
+    || fail "two cursor lookups over $manifest_rows manifest rows cost ${verdict##* }% of $calibration subshells, so they spend a process per row"
+  pass "a cursor lookup behind $manifest_rows manifest rows costs less than a process per row and returns its own row"
 }
 
 test_incident_note_answer_buried_under_routine_note_surfaces_both
