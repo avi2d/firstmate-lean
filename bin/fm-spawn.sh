@@ -140,6 +140,8 @@ if [ -e "$STATE" ] || [ -L "$STATE" ]; then
 fi
 # shellcheck source=bin/fm-remote-registry-lib.sh
 . "$SCRIPT_DIR/fm-remote-registry-lib.sh"
+# shellcheck source=bin/fm-project-origin-lib.sh
+. "$SCRIPT_DIR/fm-project-origin-lib.sh"
 # shellcheck source=bin/fm-ff-lib.sh
 . "$SCRIPT_DIR/fm-ff-lib.sh"
 # shellcheck source=bin/fm-wake-lib.sh
@@ -565,6 +567,31 @@ remote_launch_unconfirmed() {
   printf 'note [at=%s]: remote launch unconfirmed: %s\n' "$(date +%s)" "$reason" >> "$STATE/$ID.status"
 }
 
+# Clones the project into the execution home when the host has none yet, and
+# registers it there, before anything is published for the task.
+ensure_remote_project() {  # <route> <project> <project-path>
+  local route=$1 project=$2 path=$3 origin mode_line mode registry_line out rc=0
+  case "$path" in projects/*) path="$PROJECTS/${path#projects/}" ;; esac
+  origin=$(git -C "$path" remote get-url origin 2>/dev/null || true)
+  [ -z "$origin" ] || fm_project_origin_safe "$origin" || { echo "error: project $project origin is not an accepted clone URL: $origin" >&2; return 1; }
+  mode_line=$("$SCRIPT_DIR/fm-project-mode.sh" "$project") || return 1
+  read -r mode _ <<EOF
+$mode_line
+EOF
+  case "$mode" in no-mistakes|direct-PR) ;; *) echo "error: project $project is $mode and cannot be placed on an execution home" >&2; return 1 ;; esac
+  registry_line=$(awk -v p="$project" '$1 == "-" && $2 == p { print; exit }' "$DATA/projects.md" 2>/dev/null || true)
+  [ -n "$registry_line" ] || { echo "error: project $project has no registry record" >&2; return 1; }
+  out=$(printf '%s\n%s\n' "$origin" "$registry_line" | "$SCRIPT_DIR/fm-on.sh" --stdin "$route" fm-remote-worker-control.sh ensure-project "$project" "$mode" 2>&1) || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$out" >&2
+    case "$out" in
+      *'unknown remote worker command'*) echo "error: remote worker protocol is unavailable for project setup (the remote code root is older than this home; update that host before dispatching workers to it)" >&2; return 1 ;;
+    esac
+    echo "error: remote launch refused for task $ID: the host could not set up project $project, and nothing was published" >&2
+    return "$rc"
+  fi
+}
+
 spawn_remote_worker() {
   local route=$1 project=$2 host=$3 root home session harness backend brief meta tmp out rc target remote_kind remote_harness remote_session worktree remote_project
   local mode_arg yolo_arg base_arg model_arg effort_arg transition=0 started_row=0 contract token forge=none pr=auto standing_forge standing_pr brief_branch remote_spawn_gen remote_account
@@ -681,6 +708,7 @@ spawn_remote_worker() {
       return 1
     fi
   fi
+  ensure_remote_project "$route" "$project" "${POS[1]}" || return $?
   rc=0
   out=$("$SCRIPT_DIR/fm-on.sh" "$route" fm-remote-worker-control.sh admit "$ID" "$project" </dev/null 2>&1) || rc=$?
   if [ "$rc" -ne 0 ]; then

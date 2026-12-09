@@ -94,6 +94,8 @@ def valid_worker(args):
         return not args
     if verb == "admit":
         return len(args) == 1 and safe_id(args[0])
+    if verb == "ensure-project":
+        return args in (["no-mistakes"], ["direct-PR"])
     if verb == "capture":
         return not args or (len(args) == 1 and bounded_integer(args[0], 1, 100))
     if verb == "launch":

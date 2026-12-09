@@ -105,6 +105,9 @@ worker_control_rejects_extra_verbs_and_flags() {
   refused 'arguments are not allowed' fm_on agents fm-remote-worker-control.sh crew-state task-1 --after-steer=01
   refused 'arguments are not allowed' fm_on agents fm-remote-worker-control.sh crew-state task-1 --after-steer=1785542400 --force
   allowed '' fm-remote-worker-control.sh admit task-1 project
+  allowed $'https://example.test/project.git\n- project - fixture\n' fm-remote-worker-control.sh ensure-project project direct-PR
+  refused 'arguments are not allowed' fm_on agents fm-remote-worker-control.sh ensure-project project local-only
+  refused 'arguments are not allowed' fm_on agents fm-remote-worker-control.sh ensure-project ../project direct-PR
   allowed '' fm-remote-worker-control.sh capture task-1 40
   allowed '' fm-remote-worker-control.sh claude-account-check pi claude-bridge/sonnet account
   allowed $'brief fixture\n' fm-remote-worker-control.sh launch task-1 project ship direct-PR off '' main pi claude-bridge/sonnet high herdr account

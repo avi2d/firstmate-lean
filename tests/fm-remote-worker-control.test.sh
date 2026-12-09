@@ -212,3 +212,25 @@ case "$out" in 'state: '*) ;;
   *) fail "remote crew-state did not relay a state line: $out" ;;
 esac
 pass "remote crew-state relays the execution-home state line"
+
+mkdir -p "$TMP_ROOT/ensure-origin"
+fm_git_init_commit "$TMP_ROOT/ensure-origin/gamma"
+ensure() {  # <project> <mode> <origin>
+  printf '%s\n- %s [direct-PR] - fixture (added 2026-01-01)\n' "$3" "$1" | FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" ensure-project "$1" "$2" 2>&1
+}
+out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma") || fail "ensure-project refused a project the host lacks: $out"
+printf '%s\n' "$out" | grep -Fx 'project=gamma clone=created' >/dev/null || fail "ensure-project did not report the new clone: $out"
+[ "$(git -C "$HOME_DIR/projects/gamma" remote get-url origin)" = "$TMP_ROOT/ensure-origin/gamma" ] || fail "the new clone does not follow the requested origin"
+if compgen -G "$HOME_DIR/projects/.clone-*" >/dev/null; then fail "ensure-project left its staging directory behind"; fi
+pass "ensure_project_clones_a_missing_project_instead_of_leaving_it_for_a_manual_clone"
+out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma") || fail "a repeated ensure-project failed: $out"
+printf '%s\n' "$out" | grep -Fx 'project=gamma clone=present' >/dev/null || fail "a repeated ensure-project recloned: $out"
+[ "$(grep -c '^- gamma ' "$HOME_DIR/data/projects.md")" = 1 ] || fail "a repeated ensure-project duplicated the registry line"
+pass "ensure_project_registers_the_project_once_instead_of_duplicating_the_line_on_repeat"
+if out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/other"); then fail "ensure-project accepted a different origin for an existing clone: $out"; fi
+printf '%s\n' "$out" | grep -F 'origin differs' >/dev/null || fail "the origin mismatch was not named: $out"
+out=$(ensure delta direct-PR '') && fail "ensure-project cloned a missing project from no origin: $out"
+printf '%s\n' "$out" | grep -F 'no origin to clone it from' >/dev/null || fail "the missing origin was not named: $out"
+if out=$(ensure delta direct-PR 'ext::sh -c touch% /tmp/pwned'); then fail "ensure-project accepted an unsafe origin: $out"; fi
+[ ! -e "$HOME_DIR/projects/delta" ] || fail "an unsafe origin created a clone"
+pass "ensure_project_refuses_a_different_or_unsafe_origin_instead_of_cloning_it"

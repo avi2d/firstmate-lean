@@ -32,6 +32,12 @@ case "$*" in
     [ "$6" = main ] || { printf 'error: --claude-account %s needs a login declared for it in config/claude-accounts: /remote/home/config/claude-accounts\n' "$6" >&2; exit 1; }
     printf '%s\n' "$*" > "$FM_HOME/account-check-args"
     printf 'claude_account=%s\n' "$6" ;;
+  *' ensure-project '*)
+    [ "${FM_TEST_OLD_HOST:-0}" != 1 ] || { printf 'error: unknown remote worker command\n' >&2; exit 1; }
+    [ "${FM_TEST_ENSURE_FAIL:-0}" != 1 ] || { printf 'error: could not clone project alpha on the remote host\n' >&2; exit 1; }
+    cat > "$FM_HOME/ensure-input"
+    printf '%s\n' "$*" > "$FM_HOME/ensure-args"
+    printf 'project=alpha clone=present\n' ;;
   *' admit '*)
     if [ "${FM_TEST_ADMIT_DEFER:-0}" = 1 ]; then printf 'defer: host already holds 6 alpha worker(s) at its declared limit 6\n'; exit 75; fi
     printf 'admit project=alpha holders=0 load=%s load_limit=16 heavy_free=%s%s\n' "${FM_TEST_REMOTE_LOAD:-1.0}" "${FM_TEST_REMOTE_FREE:-6}" "${FM_TEST_REMOTE_LIMIT_FIELD- heavy_limit=100}" ;;
@@ -93,6 +99,20 @@ out=$(FM_TEST_ADMIT_DEFER=1 FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM
 [ ! -e "$HOME_DIR/state/full-host.meta" ] || fail "a deferred launch published task metadata"
 FM_HOME="$HOME_DIR" "$ROOT/bin/fm-tasks-axi.sh" list --state queued | grep -F 'full-host' >/dev/null || fail "a deferred launch moved its item out of Queued"
 pass "a full host defers with exit 75 and keeps the item queued instead of reporting a launch"
+tasks-axi add no-setup 'Research alpha' --kind scout --priority 2 --file "$HOME_DIR/data/backlog.md" >/dev/null
+mkdir -p "$HOME_DIR/data/no-setup"
+printf '# Task\n## Captain\x27s intent\nResearch.\n\n## Firstmate spec\nReport evidence.\n' > "$HOME_DIR/data/no-setup/brief.md"
+rc=0
+out=$(FM_TEST_ENSURE_FAIL=1 FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM_SPAWN_NO_GUARD=1 bash "$FAKE_ROOT/bin/fm-spawn.sh" no-setup "$HOME_DIR/projects/alpha" --scout --harness pi 2>&1) || rc=$?
+[ "$rc" -ne 0 ] || fail "a host that could not set up the project launched anyway: $out"
+assert_contains "$out" "could not set up project alpha, and nothing was published" "the project setup refusal was not named"
+[ ! -e "$HOME_DIR/state/no-setup.meta" ] || fail "a failed project setup published task metadata"
+out=$(FM_TEST_OLD_HOST=1 FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM_SPAWN_NO_GUARD=1 bash "$FAKE_ROOT/bin/fm-spawn.sh" no-setup "$HOME_DIR/projects/alpha" --scout --harness pi 2>&1) && fail "an older host launched without the project setup verb: $out"
+assert_contains "$out" "update that host" "the older host refusal did not say to update it"
+[ ! -e "$HOME_DIR/state/no-setup.meta" ] || fail "an older host refusal published task metadata"
+assert_contains "$(cat "$HOME_DIR/ensure-args")" "ensure-project alpha direct-PR" "the launch did not ask the host to set up the project with its registered mode"
+assert_contains "$(cat "$HOME_DIR/ensure-input")" "- alpha " "the launch did not send the project's registry line to the host"
+pass "remote_launch_refuses_before_publishing_when_the_host_cannot_set_up_the_project_instead_of_launching_into_a_missing_clone"
 tasks-axi add bad-route 'Research alpha' --kind scout --priority 2 --file "$HOME_DIR/data/backlog.md" >/dev/null
 mkdir -p "$HOME_DIR/data/bad-route"
 printf '# Task\n## Captain\x27s intent\nResearch.\n\n## Firstmate spec\nReport evidence.\n' > "$HOME_DIR/data/bad-route/brief.md"

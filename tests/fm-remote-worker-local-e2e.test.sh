@@ -165,6 +165,22 @@ out=$(FM_HOME="$PARENT" FM_SPAWN_NO_GUARD=1 FM_SSH_BIN="$FAKE/ssh" FM_REMOTE_JOB
 [ "$(cat "$FAKE/fg")" = "$TMP_ROOT/slot" ] || fail "remote replacement did not enter its recorded worktree"
 pass "remote relaunch replaces a missing endpoint in its task worktree instead of treating remote as a backend"
 
+fm_git_init_commit "$TMP_ROOT/beta-origin"
+git clone -q "$TMP_ROOT/beta-origin" "$PARENT/projects/beta"
+printf '%s\n' '- beta [direct-PR host=exec-one] - newly routed project' >> "$PARENT/data/projects.md"
+tasks-axi add beta-scout 'Research beta' --kind scout --priority 2 --file "$PARENT/data/backlog.md" >/dev/null
+mkdir -p "$PARENT/data/beta-scout"
+printf "# Task\n## Captain's intent\nResearch the project.\n\n## Firstmate spec\nReport evidence.\n" > "$PARENT/data/beta-scout/brief.md"
+[ ! -e "$REMOTE_HOME/projects/beta" ] || fail "the fixture host already had a clone of the newly routed project"
+git clone -q "$TMP_ROOT/beta-origin" "$TMP_ROOT/slot-beta"
+cp "$FAKE/slot" "$FAKE/slot-alpha"
+printf '%s' "$TMP_ROOT/slot-beta" > "$FAKE/slot"
+out=$(FM_HOME="$PARENT" FM_SPAWN_NO_GUARD=1 FM_SSH_BIN="$FAKE/ssh" FM_REMOTE_JOB_STATE_ROOT="$JOB_STATE" FM_REMOTE_JOB_PLATFORM_OVERRIDE=Linux "$ROOT/bin/fm-spawn.sh" beta-scout "$PARENT/projects/beta" --scout --harness pi 2>&1) || fail "first launch of a newly routed project needed a manual clone on the host: $out"
+cp "$FAKE/slot-alpha" "$FAKE/slot"
+[ "$(git -C "$REMOTE_HOME/projects/beta" remote get-url origin)" = "$TMP_ROOT/beta-origin" ] || fail "the host clone does not follow the project origin"
+[ "$(grep -c '^- beta ' "$REMOTE_HOME/data/projects.md")" = 1 ] || fail "the host registry does not hold the project exactly once"
+pass "first_launch_of_a_newly_routed_project_clones_it_on_the_host_instead_of_refusing_with_project_unavailable"
+
 remote_parent() {  # <script> [args...]
   local script=$1
   shift

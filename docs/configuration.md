@@ -1143,6 +1143,7 @@ Pass `--lavish-address HOST:PORT` to record where this machine reaches the host'
 Add `host=<route>` to a project record to run its workers there.
 List two or more entries in priority order to fall through them, as in `host=exec-one,exec-two,local`.
 `fm-spawn.sh` tries each entry in order and records the entry that takes the task.
+A route's host clones a placed project at its first launch when the seed did not.
 A route that the list omits never takes the task.
 Name `local` only as the last entry to keep the local machine as the last resort.
 A bare `host=local` starts the worker locally, exactly as a missing `host=` does.
