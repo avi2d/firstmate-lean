@@ -223,21 +223,23 @@ test_docker_inspect_failure_refuses() {
 }
 
 test_local_apps_owner_pid_refuses() {
-  local case_dir rc
+  local case_dir rc sleeper
   case_dir=$(make_case local-apps-refuses)
   write_meta "$case_dir"
   add_fake_local_apps "$case_dir"
-  printf '%s:%s\n' "$$" "$case_dir/tasktmp" > "$case_dir/lsof-cwd"
-  printf '%s\n' "stand-demo port=3100 pid=$$" > "$case_dir/registrations"
+  ( cd "$case_dir/tasktmp" && exec sleep 120 ) & sleeper=$!
+  printf '%s:%s\n' "$sleeper" "$case_dir/tasktmp" > "$case_dir/lsof-cwd"
+  printf '%s\n' "stand-demo port=3100 pid=$sleeper" > "$case_dir/registrations"
   set +e
   FM_FAKE_LSOF_CWD_FILE="$case_dir/lsof-cwd" \
   FM_FAKE_LOCAL_APPS_LIST_FILE="$case_dir/registrations" \
     run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
   rc=$?
   set -e
+  kill "$sleeper" 2>/dev/null || true
   expect_code 1 "$rc" "local-apps-owner: teardown should refuse while a registration names a pid it would reap"
   assert_grep "REFUSED" "$case_dir/stderr" "local-apps-owner: refusal is not labeled REFUSED"
-  assert_grep "$$" "$case_dir/stderr" "local-apps-owner: refusal does not name the owner pid"
+  assert_grep "$sleeper" "$case_dir/stderr" "local-apps-owner: refusal does not name the owner pid"
   assert_grep -- "--force" "$case_dir/stderr" "local-apps-owner: refusal names no --force escape hatch"
   assert_present "$case_dir/tasktmp" "local-apps-owner: teardown removed the tasktmp it refused to guard"
   assert_present "$case_dir/wt" "local-apps-owner: teardown removed the worktree it refused to guard"
@@ -264,15 +266,16 @@ test_local_apps_unrelated_pid_allows() {
 }
 
 test_force_deletes_despite_live_dependent() {
-  local case_dir rc
+  local case_dir rc sleeper
   case_dir=$(make_case force-deletes)
   write_meta "$case_dir"
   mkdir -p "$case_dir/tasktmp/compose-cache"
   add_fake_docker "$case_dir"
   record_container_mounts "$case_dir" stand-1 "$case_dir/tasktmp/compose-cache"
   add_fake_local_apps "$case_dir"
-  printf '%s:%s\n' "$$" "$case_dir/tasktmp" > "$case_dir/lsof-cwd"
-  printf '%s\n' "stand-demo port=3100 pid=$$" > "$case_dir/registrations"
+  ( cd "$case_dir/tasktmp" && exec sleep 120 ) & sleeper=$!
+  printf '%s:%s\n' "$sleeper" "$case_dir/tasktmp" > "$case_dir/lsof-cwd"
+  printf '%s\n' "stand-demo port=3100 pid=$sleeper" > "$case_dir/registrations"
   set +e
   FM_FAKE_DOCKER_PS="stand-1" FM_FAKE_DOCKER_MOUNTS="$case_dir/docker-mounts" \
   FM_FAKE_LSOF_CWD_FILE="$case_dir/lsof-cwd" \
@@ -280,6 +283,7 @@ test_force_deletes_despite_live_dependent() {
     run_teardown "$case_dir" --force > "$case_dir/stdout" 2> "$case_dir/stderr"
   rc=$?
   set -e
+  kill "$sleeper" 2>/dev/null || true
   expect_code 0 "$rc" "force: teardown should delete despite live dependents with --force"
   assert_absent "$case_dir/tasktmp" "force: teardown left the tasktmp behind despite --force"
   assert_absent "$case_dir/state/task-x1.meta" "force: teardown left the task record behind despite --force"
