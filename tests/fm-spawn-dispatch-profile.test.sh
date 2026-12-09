@@ -1232,10 +1232,15 @@ import { pathToFileURL } from "node:url";
 const extension = await import(pathToFileURL(process.env.EXT_PATH));
 const hooks = new Map();
 await extension.default({
-  on: (event, handler) => hooks.set(event, handler),
+  on: (event, handler) => hooks.set(event, [...(hooks.get(event) ?? []), handler]),
   events: { on() {} },
 });
-const call = hooks.get("tool_call");
+const call = async (event, context) => {
+  for (const handler of hooks.get("tool_call") ?? []) {
+    const result = await handler(event, context);
+    if (result?.block) return result;
+  }
+};
 const context = { cwd: process.env.WORKER_CWD };
 const bash = (command) => ({
   type: "tool_call",
@@ -1254,6 +1259,45 @@ JS
     fi
     pass "$harness worker cannot merge a denied owner through nested Bash"
   done
+}
+
+test_worker_hooks_refuse_repository_tests_unless_the_home_allows_them() {
+  local id rec out allowed
+  for allowed in 0 1; do
+    id="local-tests-$allowed"
+    rec=$(make_spawn_case "$id" pi "$id")
+    read_case_record "$rec"
+    [ "$allowed" = 0 ] || : > "$HOME_DIR/config/local-tests-allowed"
+    out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness pi)
+    expect_code 0 "$?" "pi should launch with local-tests-allowed=$allowed: $out"
+    if ! EXT_PATH="$HOME_DIR/state/$id.pi-ext.ts" WORKER_CWD="$WT_DIR" ALLOWED="$allowed" node --input-type=module <<'JS'
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+const extension = await import(pathToFileURL(process.env.EXT_PATH));
+const hooks = [];
+await extension.default({
+  on: (event, handler) => { if (event === "tool_call") hooks.push(handler); },
+  events: { on() {} },
+});
+const context = { cwd: process.env.WORKER_CWD };
+const run = async (command) => {
+  for (const handler of hooks) {
+    const result = await handler({ type: "tool_call", toolName: "bash", toolCallId: "t", input: { command } }, context);
+    if (result?.block) return result;
+  }
+};
+for (const command of ["bash tests/x.test.sh", "tests/x.test.sh", "bin/fm-test-run.sh --changed", "bun test"]) {
+  const result = await run(command);
+  if (process.env.ALLOWED === "1") assert.equal(result, undefined, command);
+  else assert.match(result?.reason ?? "", /tests run only in CI/, command);
+}
+assert.equal(await run("bash -n tests/x.test.sh"), undefined);
+JS
+    then
+      fail "a worker with local-tests-allowed=$allowed got the wrong local test guard"
+    fi
+  done
+  pass "a worker refuses the repository's own tests by default and runs them only where the home allows them"
 }
 
 test_pi_exclude_tools_worker_registry_reports() {
@@ -1814,6 +1858,7 @@ test_pi_worker_launch_preapproves_project_trust
 test_pi_approve_probe_omits_unsupported_flag
 test_pi_exclude_tools_reach_ship_and_scout_launches
 test_worker_hooks_refuse_nested_merges_without_home_config_access
+test_worker_hooks_refuse_repository_tests_unless_the_home_allows_them
 test_pi_exclude_tools_worker_registry_reports
 test_pi_exclude_tools_absent_and_empty_lists
 test_raw_launch_cannot_bypass_excluded_tools

@@ -31,7 +31,8 @@ For example:
 Firstmate asks before merging unless you have approved automatic merging for that project.
 Ask for a status report to see the work in progress.
 
-For development, run `bin/fm-lint.sh` for lint and `bin/fm-test-run.sh --all` for the tests in `tests/`.
+For development, run `bin/fm-lint.sh` for lint.
+The tests in `tests/` run only in CI.
 [Contributing](CONTRIBUTING.md) covers the development workflow.
 
 ## Where things are

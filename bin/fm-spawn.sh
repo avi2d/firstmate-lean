@@ -2041,6 +2041,11 @@ PROJ_NAME=$(python3 "$SCRIPT_DIR/fm-project-name.py" "$DATA/projects.md" "$PROJ_
 REMOTE_ONLY_SCOPE=
 remote_only_file="$CONFIG/remote-only-tests"
 remote_only_present=$(fm_config_source_present "$remote_only_file") || exit 1
+local_tests_guard=0
+if fm_local_tests_off; then
+  local_tests_guard=1
+fi
+remote_only_policy="$FM_ROOT/bin/fm-remote-only-tests.mjs"
 if [ "$remote_only_present" = 1 ]; then
   [ -f "$remote_only_file" ] && [ ! -L "$remote_only_file" ] || {
     echo "error: $remote_only_file must be a regular file" >&2
@@ -2050,12 +2055,18 @@ if [ "$remote_only_present" = 1 ]; then
     echo "error: $remote_only_file requires Node.js to prepare the worker guard" >&2
     exit 1
   }
-  remote_only_policy="$FM_ROOT/bin/fm-remote-only-tests.mjs"
-  REMOTE_ONLY_SCOPE=$(node "$remote_only_policy" scope "$remote_only_file" "$PROJECTS" "$PROJ_NAME") || exit 1
-  if [ "$RAW_LAUNCH" = 1 ]; then
-    LAUNCH=$(node "$remote_only_policy" claude-launch "$LAUNCH" "$REMOTE_ONLY_SCOPE") || exit 1
-    REMOTE_ONLY_SCOPE=
-  fi
+  REMOTE_ONLY_SCOPE=$(node "$remote_only_policy" scope "$remote_only_file" "$PROJECTS" "$PROJ_NAME" "$local_tests_guard") || exit 1
+elif [ "$local_tests_guard" = 1 ]; then
+  # Pi loads the guard in its own runtime, so this fixed scope spares the spawn a Node.js requirement.
+  REMOTE_ONLY_SCOPE='{"tests":true,"project":null,"message":null,"deny":[],"roots":[]}'
+fi
+if [ -n "$REMOTE_ONLY_SCOPE" ] && [ "$RAW_LAUNCH" = 1 ]; then
+  command -v node >/dev/null 2>&1 || {
+    echo "error: the worker guard that refuses local tests requires Node.js for a raw launch command" >&2
+    exit 1
+  }
+  LAUNCH=$(node "$remote_only_policy" claude-launch "$LAUNCH" "$REMOTE_ONLY_SCOPE") || exit 1
+  REMOTE_ONLY_SCOPE=
 fi
 WT=""
 BRIEF="$DATA/$ID/brief.md"

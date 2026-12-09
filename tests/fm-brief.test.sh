@@ -655,7 +655,7 @@ test_no_mistakes_dod_wording() {
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" some-proj --mode no-mistakes --forge gerrit >/dev/null 2>&1
   brief="$home/data/$id/brief.md"
   assert_grep "After committing, immediately start" "$brief" "Gerrit no-mistakes DOD must start validation without a firstmate handoff"
-  assert_grep "Pass \`--skip push,pr,ci\` on every \`no-mistakes axi run\`" "$brief" "Gerrit no-mistakes DOD must preserve its skipped publishing steps"
+  assert_grep "Pass \`--skip test,push,pr,ci\` on every \`no-mistakes axi run\`" "$brief" "Gerrit no-mistakes DOD must preserve its skipped publishing steps"
   assert_grep 'ends at a ready branch' "$brief" "Gerrit no-mistakes DOD must preserve its ready-branch result"
   assert_no_grep 'Firstmate will then instruct you to run /no-mistakes' "$brief" "Gerrit no-mistakes DOD still waits for a firstmate validation instruction"
   assert_no_grep "That first \`done:\` is the handoff" "$brief" "Gerrit no-mistakes DOD still reports committed work as done"
@@ -1316,7 +1316,6 @@ test_no_local_tests_skips_test_step_instead_of_running_suites() {
   local home id brief
   home="$TMP_ROOT/no-local-tests-on"
   mkdir -p "$home/data" "$home/config"
-  : > "$home/config/no-local-tests"
   scaffold_local_tests_variants "$home"
   for id in lt-nm lt-manual lt-gerrit lt-direct lt-local lt-scout; do
     brief="$home/data/$id/brief.md"
@@ -1337,13 +1336,12 @@ test_no_local_tests_skips_test_step_instead_of_running_suites() {
   assert_grep "Pass \`--skip test,push,pr,ci\` on every \`no-mistakes axi run\`" "$home/data/lt-gerrit/brief.md" \
     "the gerrit run does not skip the test step"
   assert_no_grep "\`--skip push,pr,ci\`" "$home/data/lt-gerrit/brief.md" "the gerrit brief still names a skip list without test"
-  pass "fm-brief: config/no-local-tests forbids the repository's tests, keeps throwaway checks, and skips the pipeline test step"
+  pass "fm-brief: by default a brief forbids the repository's tests, keeps throwaway checks, and skips the pipeline test step"
 }
 
 test_brief_does_not_repeat_local_tests_or_ci_proof() {
   local home="$TMP_ROOT/deduplicate-tests" brief
   mkdir -p "$home/config"
-  : > "$home/config/no-local-tests"
   cat > "$home/config/brief-include.md" <<'EOF'
 # Local tests
 Build, lint, and typecheck commands may still run.
@@ -1372,7 +1370,6 @@ test_no_local_tests_rejects_a_brief_that_drops_the_throwaway_check_allowance() {
   local home id brief
   home="$TMP_ROOT/no-local-tests-throwaway"
   mkdir -p "$home/data" "$home/config"
-  : > "$home/config/no-local-tests"
   scaffold_local_tests_variants "$home"
   for id in lt-nm lt-manual lt-gerrit lt-direct lt-local lt-scout; do
     brief="$home/data/$id/brief.md"
@@ -1381,14 +1378,13 @@ test_no_local_tests_rejects_a_brief_that_drops_the_throwaway_check_allowance() {
     assert_grep "A throwaway check is never committed, never uses the repository's test setup, finishes in about a minute, and starts no browser, simulator, or App." "$brief" \
       "$id: the local tests section drops the throwaway check bounds"
   done
-  pass "fm-brief: config/no-local-tests keeps the throwaway check allowance"
+  pass "fm-brief: the default Local tests section keeps the throwaway check allowance"
 }
 
 test_no_local_tests_rejects_a_brief_that_allows_a_package_json_test_script() {
   local home id brief
   home="$TMP_ROOT/no-local-tests-package-json"
   mkdir -p "$home/data" "$home/config"
-  : > "$home/config/no-local-tests"
   scaffold_local_tests_variants "$home"
   for id in lt-nm lt-manual lt-gerrit lt-direct lt-local lt-scout; do
     brief="$home/data/$id/brief.md"
@@ -1397,24 +1393,25 @@ test_no_local_tests_rejects_a_brief_that_allows_a_package_json_test_script() {
     assert_grep "Do not run any test runner, such as \`bun test\`, \`vitest\`, or \`playwright\`, on any file" "$brief" \
       "$id: the local tests section allows a test runner on some file"
   done
-  pass "fm-brief: config/no-local-tests forbids package.json test scripts and test runners"
+  pass "fm-brief: the default Local tests section forbids package.json test scripts and test runners"
 }
 
 test_absent_no_local_tests_keeps_the_test_step_running() {
   local home id brief
   home="$TMP_ROOT/no-local-tests-off"
-  mkdir -p "$home/data"
+  mkdir -p "$home/data" "$home/config"
+  : > "$home/config/local-tests-allowed"
   scaffold_local_tests_variants "$home"
   for id in lt-nm lt-manual lt-gerrit lt-direct lt-local lt-scout; do
     brief="$home/data/$id/brief.md"
-    assert_no_grep '# Local tests' "$brief" "$id: an absent flag still added the local tests section"
-    assert_no_grep 'skip test' "$brief" "$id: an absent flag still skips the test step"
+    assert_no_grep '# Local tests' "$brief" "$id: config/local-tests-allowed still added the local tests section"
+    assert_no_grep 'skip test' "$brief" "$id: config/local-tests-allowed still skips the test step"
   done
   assert_grep "Pass \`--skip pr,ci\` on every \`no-mistakes axi run\` for this task, and skip nothing else" \
-    "$home/data/lt-manual/brief.md" "an absent flag changed the pr=manual skip list"
+    "$home/data/lt-manual/brief.md" "config/local-tests-allowed changed the pr=manual skip list"
   assert_grep "Pass \`--skip push,pr,ci\` on every \`no-mistakes axi run\` for this task, and skip nothing else" \
-    "$home/data/lt-gerrit/brief.md" "an absent flag changed the gerrit skip list"
-  pass "fm-brief: without config/no-local-tests the briefs keep the pipeline test step"
+    "$home/data/lt-gerrit/brief.md" "config/local-tests-allowed changed the gerrit skip list"
+  pass "fm-brief: config/local-tests-allowed keeps the pipeline test step"
 }
 
 # Contract: a worker never starts CI by hand on a head a pull-request run
@@ -1445,6 +1442,7 @@ test_main_at_merge_keeps_the_base_out_of_the_branch_until_merge() {
   home="$TMP_ROOT/main-at-merge-on"
   mkdir -p "$home/data" "$home/config"
   : > "$home/config/main-at-merge"
+  : > "$home/config/local-tests-allowed"
   scaffold_local_tests_variants "$home"
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" mam-nm-base some-proj --mode no-mistakes --base-branch release/1.2 >/dev/null 2>&1 \
     || fail "no-mistakes --base-branch ship scaffold exited non-zero"
@@ -1472,15 +1470,15 @@ test_main_at_merge_keeps_the_base_out_of_the_branch_until_merge() {
   for id in lt-gerrit lt-local lt-scout; do
     assert_no_grep "until merge time" "$home/data/$id/brief.md" "$id: the rule reached a brief whose pushes start no CI run"
   done
-  : > "$home/config/no-local-tests"
+  rm "$home/config/local-tests-allowed"
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" mam-lt-nm some-proj --mode no-mistakes >/dev/null 2>&1 \
     || fail "no-mistakes ship scaffold with both flags exited non-zero"
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" mam-lt-manual some-proj --mode no-mistakes --pr manual >/dev/null 2>&1 \
     || fail "pr=manual ship scaffold with both flags exited non-zero"
   assert_grep "Pass \`--skip rebase,test\` on every \`no-mistakes axi run\` that starts a run" "$home/data/mam-lt-nm/brief.md" \
-    "with no-local-tests the run drops one of the rebase and test skips"
+    "by default the run drops one of the rebase and test skips"
   assert_grep "Pass \`--skip rebase,test,pr,ci\` on every \`no-mistakes axi run\`" "$home/data/mam-lt-manual/brief.md" \
-    "with no-local-tests the pr=manual run drops one of the rebase and test skips"
+    "by default the pr=manual run drops one of the rebase and test skips"
   pass "fm-brief: config/main-at-merge skips the pipeline rebase and keeps the base out of the branch until merge or a conflict"
 }
 
@@ -1962,7 +1960,6 @@ titled_heading_count() {  # <brief> <title>
 test_include_subheadings_do_not_repeat_local_tests_or_simulator() {
   local home="$TMP_ROOT/titled-home" fake="$TMP_ROOT/titled-tools" os brief
   mkdir -p "$home/config" "$fake"
-  : > "$home/config/no-local-tests"
   cat > "$fake/uname" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "${BRIEF_TEST_OS:?}"
@@ -1996,21 +1993,20 @@ EOF
   pass "fm-brief: include sections at any level or case print Local tests and Simulator once"
 }
 
-test_scratch_proof_line_names_local_tests_only_when_the_section_exists() {
-  local home="$TMP_ROOT/scratch-line-home" brief
+test_brief_states_the_local_tests_rule_once_not_twice() {
+  local home="$TMP_ROOT/scratch-line-home" brief id
   mkdir -p "$home/config"
-  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" scratch-off alpha --mode direct-PR >/dev/null \
-    || fail "scaffold without no-local-tests failed"
-  : > "$home/config/no-local-tests"
-  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" scratch-on alpha --mode direct-PR >/dev/null \
-    || fail "scaffold with no-local-tests failed"
-  brief="$home/data/scratch-off/brief.md"
-  assert_no_grep '# Local tests' "$brief" "a home without the flag got a Local tests section"
-  assert_no_grep 'see Local tests' "$brief" "the scratch line pointed at a Local tests section the brief lacks"
-  assert_grep "You may run a throwaway script or command under your task's scratch directory" "$brief" \
+  scaffold_local_tests_variants "$home"
+  for id in lt-nm lt-manual lt-gerrit lt-direct lt-local lt-scout; do
+    brief="$home/data/$id/brief.md"
+    assert_equals 1 "$(grep -c "repository's own tests" "$brief")" "$id: the local tests rule appeared outside its one section"
+    assert_equals 1 "$(grep -cF 'Tests run only in CI.' "$brief")" "$id: the brief did not say once that tests run only in CI"
+    assert_no_grep 'see Local tests' "$brief" "$id: another line repeated the local tests rule by pointing at it"
+    assert_no_grep 'a test runner, a shell' "$brief" "$id: the machine proof line still asks for a test runner change to be proven locally"
+  done
+  assert_grep "You may run a throwaway script or command under your task's scratch directory" "$home/data/lt-direct/brief.md" \
     "the scratch proof allowance went missing"
-  assert_grep 'see Local tests' "$home/data/scratch-on/brief.md" "the flagged brief lost its Local tests pointer"
-  pass "fm-brief: the scratch proof line points at Local tests only when the brief has it"
+  pass "fm-brief: a brief states the local tests rule in its Local tests section only"
 }
 
 test_remote_brief_marks_task_for_host_scaffold() {
@@ -2042,7 +2038,7 @@ test_demo_handoff_does_not_leave_ship_or_scout_to_publish_tunnels
 test_remote_brief_marks_task_for_host_scaffold
 test_simulator_guidance_does_not_leak_to_linux_or_drop_from_mac
 test_include_subheadings_do_not_repeat_local_tests_or_simulator
-test_scratch_proof_line_names_local_tests_only_when_the_section_exists
+test_brief_states_the_local_tests_rule_once_not_twice
 test_script_parses
 test_no_heredoc_in_command_substitution
 test_help_reports_overwrite_refusal

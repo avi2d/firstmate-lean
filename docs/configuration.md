@@ -11,7 +11,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend) and [harness support](#harness-support) |
 | Worker accounts, excluded tools, or launch environment | [Pi account pin](#worker-account-pin-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | How many workers run at once | [Supervised worker limit](#supervised-worker-limit) and [project capacity](#project-capacity-configproject-capacity) |
-| Projects that run tests and builds outside the worker host | [Remote-only tests](#remote-only-tests) |
+| Where tests, typechecks, and builds run | [No local tests](#no-local-tests) and [remote-only tests](#remote-only-tests) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [Calm preference](#calm-preference-configcalm), and [Pi tool-time cap](#pi-tool-time-cap) |
 | Refusing merges by repository owner | [Merge-denied owners](#merge-denied-owners) |
@@ -731,24 +731,35 @@ Firstmate's pull requests report CI checks, so it needs no entry here.
 
 ## No local tests
 
-The optional local, gitignored `config/no-local-tests` presence flag makes CI the only test run for this home's workers.
+Tests run only in CI, for every project of every home.
 Firstmate's CI runs on every pull request and on `main`.
 Its full behavior suite runs on `main` only.
 [`CONTRIBUTING.md`](../CONTRIBUTING.md#maintaining-required-checks) owns that schedule.
-With it present, every ship and scout brief gains a `# Local tests` section saying that the repository's own tests never run on the worker machine, in any repository, including any `package.json` test script and any test runner.
+Every ship and scout brief carries a `# Local tests` section saying that the repository's own tests never run on the worker machine, in any repository, including any `package.json` test script and any test runner.
+That section is the brief's only instruction about local tests.
 The section allows a throwaway check: a small script written in the worker's temporary folder outside the repository, run once to see one behavior, never committed, and finishing in about a minute without a browser, simulator, or App.
 Build, lint, and typecheck commands may still run.
 That section outranks a `config/brief-include.md` instruction about local tests, because the include defers to every other brief section.
 Every no-mistakes drive instruction also adds `test` to its skip list: `--skip test` on an ordinary run, `--skip test,pr,ci` under `pr=manual`, and `--skip test,push,pr,ci` on Gerrit.
-With the file absent, generated briefs carry no such section and the pipeline's test step runs.
-The flag is read when a brief or a scout promotion is rendered, so a worker already under way keeps its brief.
 `bin/fm-dod-lib.sh` owns the section and the drive text.
+
+The spawn also installs a guard in every worker that refuses the repository's own tests before they run, as [Remote-only tests](#remote-only-tests) describes for the Pi and Claude Code launches it covers.
+A raw Claude Code launch needs Node.js to receive the guard, and the spawn refuses a raw launch command without it.
+A raw launch of another agent runs without the guard and keeps only the brief's rule.
+The guard refuses a test runner such as `bun test`, `vitest`, `pytest`, `go test`, or `cargo test`, a package or Make test script, `bin/fm-test-run.sh` and any other executed tool whose name has a `test` word, and any script or source file inside a git repository's `test`, `tests`, `__tests__`, `spec`, `specs`, or `e2e` folder or named like `x.test.sh`, whether it is run directly or through an interpreter such as `bash` or `node`.
+It follows package scripts, Make recipes, and shell scripts the command names, so a wrapper that runs a test is refused too.
+It does not refuse a lint, typecheck, or build command that runs no test, a syntax check such as `bash -n`, or a script outside every git repository, such as a throwaway check under the worker's temporary folder.
+Its refusal tells the worker to push the branch and read the pull request's checks, or repeats the `message=` line of `config/remote-only-tests` when that file has one.
+
+The optional local, gitignored `config/local-tests-allowed` presence flag opts this home out.
+With it present, generated briefs carry no `# Local tests` section, the pipeline's test step runs, and the spawn installs the guard only for the projects `config/remote-only-tests` lists.
+The flag is read when a brief, a scout promotion, or a spawn is rendered, so a worker already under way keeps its brief and its guard.
 The flag is a home-local preference.
 
 ## Base branch at merge time
 
 The optional local, gitignored `config/main-at-merge` presence flag has a worker take in its base branch only at merge time or on a conflict, because every push that brings the base in starts another full CI run.
-With it present, every no-mistakes drive instruction adds `rebase` to its skip list: `--skip rebase` on an ordinary run, `--skip rebase,pr,ci` under `pr=manual`, and `rebase` before `test` when `config/no-local-tests` is also present.
+With it present, every no-mistakes drive instruction adds `rebase` to its skip list: `--skip rebase` on an ordinary run, `--skip rebase,pr,ci` under `pr=manual`, and `rebase` before `test` unless `config/local-tests-allowed` is present.
 The pipeline's rebase step is what writes `Merge remote-tracking branch 'origin/main' into HEAD` under `rebase.strategy: merge`, once on every run whose base moved.
 The no-mistakes, `pr=manual`, and direct-PR briefs also tell the worker never to merge, rebase, or pull the base into its branch and never to ask the forge to update the branch.
 The one exception is a merge conflict the PR shows: a `pr=manual` or direct-PR worker merges the base in and resolves it, and an ordinary no-mistakes run leaves it to the pipeline's CI monitor, which merges the base in and revalidates by itself.
@@ -1286,6 +1297,7 @@ To tell workers how to run checks remotely, add one optional `message=` line wit
 For a runner the built-in rules cannot recognize, add a `deny=` line, such as `deny=scripts/opaque-checks.mjs`.
 You can add more than one deny line, each with nonempty text and no control characters.
 The guard matches the text as written, including case and spaces, anywhere in the command or a script body it reads for a listed project.
+A deny line that names a test runner the [No local tests](#no-local-tests) guard already refuses is unneeded, and one that names a runner such as `fm-test-run` also refuses every script whose body mentions that text.
 It does not interpret the text as a regular expression or distinguish commands from quoted text.
 Blank lines are ignored, and the whole file can be at most 4,096 bytes.
 

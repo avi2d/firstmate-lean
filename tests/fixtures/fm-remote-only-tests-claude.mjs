@@ -45,10 +45,16 @@ const server = createServer(async (req, res) => {
 try {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  for (const name of ["listed", "unlisted"]) {
+  // A case refuses each command whose expected text it names, and lets the rest reach Bash.
+  const cases = [
+    { name: "listed", project: "listed", tests: "1", refused: { "bun test": /Use the team's CI lane\./, "tsc --noEmit": /disabled for listed\. Use the team's CI lane\./ } },
+    { name: "unlisted", project: "unlisted", tests: "1", refused: { "bun test": /tests run only in CI, never on this machine\. Use the team's CI lane\./ } },
+    { name: "allowed", project: "unlisted", tests: "0", refused: {} },
+  ];
+  for (const { name, project, tests, refused } of cases) {
     const cwd = join(home, name);
     mkdirSync(cwd);
-    const scope = execFileSync(process.execPath, [policy, "scope", file, join(home, "projects"), name], { encoding: "utf8" });
+    const scope = execFileSync(process.execPath, [policy, "scope", file, join(home, "projects"), project, tests], { encoding: "utf8" });
     const raw = "'" + claude.replaceAll("'", "'\\''") + "' --print --setting-sources '' --no-session-persistence"
       + " --permission-mode dontAsk --allowedTools Bash -- 'Exercise the fixture bash tools.'";
     const launch = execFileSync(process.execPath, [policy, "claude-launch", raw, scope], { encoding: "utf8" });
@@ -67,15 +73,16 @@ try {
     assert.equal(exit, 0, signal || output);
     assert.equal(observed.length, commands.length, output);
     for (const [i, result] of observed.entries()) {
-      assert.equal(result.is_error, name === "listed", JSON.stringify(result));
-      if (name === "listed") {
-        assert.match(result.content, /Use the team's CI lane\./);
+      const expected = refused[commands[i]];
+      assert.equal(result.is_error, Boolean(expected), JSON.stringify(result));
+      if (expected) {
+        assert.match(result.content, expected);
         assert.doesNotMatch(result.content, /fixture reached/);
       } else {
         assert.equal(result.content, "fixture reached " + commands[i]);
       }
     }
-    console.log(`Claude Code ${process.env.CLAUDE_VERSION} ${name}: bun test and tsc --noEmit ${name === "listed" ? "refused before Bash" : "reached fixture Bash"}`);
+    console.log(`Claude Code ${process.env.CLAUDE_VERSION} ${name}: refused before Bash: ${Object.keys(refused).join(", ") || "none"}`);
   }
 } finally {
   server.close();

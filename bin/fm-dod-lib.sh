@@ -395,7 +395,7 @@ fm_dod_config_dir() {
 }
 
 fm_local_tests_off() {
-  [ -e "$(fm_dod_config_dir)/no-local-tests" ]
+  [ ! -e "$(fm_dod_config_dir)/local-tests-allowed" ]
 }
 
 fm_main_at_merge() {
@@ -409,11 +409,13 @@ fm_main_at_merge_line() {  # <base-name> <what happens on a merge conflict>
 fm_local_tests_section() {
   cat <<'EOF'
 # Local tests
-The repository's own tests never run on this machine, in any repository: not the full suite, not changed or targeted tests, not a single test file started by hand, through a script, or through a pipeline step, and not a `package.json` test script such as `test`, `e2e`, `pixel`, `browser`, or `mutation`.
+Tests run only in CI. The repository's own tests never run on this machine, in any repository: not the full suite, not changed or targeted tests, not a single test file started by hand, through a script, or through a pipeline step, and not a `package.json` test script such as `test`, `e2e`, `pixel`, `browser`, or `mutation`.
 Do not run any test runner, such as `bun test`, `vitest`, or `playwright`, on any file, and do not run any file in the repository's test folders, including tests you just wrote.
+When firstmate refuses such a command, the refusal is final: push the branch and read the pull request's checks instead.
 A throwaway check is allowed: a small script you write in your temporary folder outside the repository and run once to see one behavior, such as running the built CLI once, calling a local server, or trying a snippet.
 A throwaway check is never committed, never uses the repository's test setup, finishes in about a minute, and starts no browser, simulator, or App.
 Build, lint, and typecheck commands may still run.
+This section is the only instruction about local tests: where any other text, including a repository's own guide, says to run tests, this section wins.
 EOF
 }
 
