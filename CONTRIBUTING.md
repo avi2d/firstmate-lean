@@ -73,12 +73,12 @@ Worker validation follows the installed no-mistakes version's SKILL.md and live 
 Firstmate's wrapper still matters: workers route every `ask-user` finding to firstmate, which applies `ask-user-authority`, and workers never pass `--yes` or `-y` because either flag bypasses that check and any required user escalation.
 [`docs/configuration.md`](docs/configuration.md#gate-defaults-no-mistakesyaml) owns the tracked `.no-mistakes.yaml` gate defaults.
 The `firstmate-coding-guidelines` skill owns the rule that local no-mistakes Test stays intent-targeted rather than configuring `commands.test`.
-Verify the same way the gate does: reach for `bin/fm-test-run.sh` with the subjects you care about rather than chaining `bash tests/a.test.sh && bash tests/b.test.sh`, because a list of script paths gets the same bounded concurrency as `--changed`.
-The pre-push check is the fast tier: `bin/fm-test-run.sh --changed` runs the tests a change touches plus the always-run selector-contract core, and it fails closed when no merge base resolves instead of running the working tree alone.
+Tests run only in CI: push the branch and read the pull request's checks, which run the behavior tests the change selects plus the always-run selector-contract core.
+A firstmate worker's guard refuses `bin/fm-test-run.sh` and every `tests/*.test.sh` script on the worker's machine.
 The core is the `fm-test-run` and `fm-test-fixtures` contract tests.
 The pipeline publishes that evidence itself, so never hand-commit `.no-mistakes/` paths onto a feature branch; CI rejects them as tracked personal fleet paths.
 
-Check and test the toolbelt before pushing.
+Check the toolbelt before pushing.
 The secrets scan checks committed branch changes, including unpushed commits.
 The daily CI run scans commits since the previous scheduled run.
 
@@ -93,39 +93,21 @@ curl -fsSL "https://github.com/avi2d/mantis/releases/download/core-$core_version
 printf '%s  %s\n' '77a5b0494b7ec49e30d55fd48c13f50966f58f02aa3ed027f09b86dac9712fb1' "$core_archive" | shasum -a 256 -c - &&
 bunx --package "$core_archive" mantis check secrets --base origin/main
 rm -rf "${core_dir:?}"
-bin/fm-test-run.sh tests/<subject>.test.sh   # one script (primary local focus path, timed)
-bin/fm-test-run.sh tests/<a>.test.sh tests/<b>.test.sh   # several subjects at once: bounded automatic concurrency
-bin/fm-test-run.sh --family pure-contract-unit   # ordinary family-scoped local path (serial, timed)
-bin/fm-test-run.sh --changed   # the local pre-push fast tier: touched tests plus the always-run core
-bin/fm-test-run.sh --changed --jobs 1   # explicit serial override
-bin/fm-test-run.sh --changed --max-wall-ms 300000   # same automatic path with a post-run five-minute result check
-bin/fm-test-run.sh --proven-isolated --jobs 4   # explicit local parallel of the individually proven set
-bin/fm-test-run.sh --lane portable-serial   # portable serial remainder (watcher and stateful suites)
-bin/fm-test-run.sh --list-lanes   # discover exact lane names, including the current CI serial shards
-bin/fm-test-run.sh --check-coverage   # prove portable shards + serial + serial shards + Herdr equal the full inventory
-bin/fm-test-run.sh --all   # deliberate complete regression (the daily and manual CI runs own it, not a pre-push step or no-mistakes Test)
-bin/fm-test-linux.sh   # opt-in: run the tests changed on this branch in a Debian container with GNU userland (needs docker or podman)
-bin/fm-test-isolation-proof.sh --list   # proven portable parallel candidate set
-bin/fm-test-isolation-proof.sh --jobs 4 --json /tmp/fm-isolation-proof.json   # re-run the portable candidate proof
-bin/fm-test-isolation-proof.sh --pool watcher-wake-lock --jobs 4   # re-run an admitted family proof
 tmp=$(mktemp -d) && printf 'done: smoke\n' > "$tmp/smoke.status" && FM_STATE_OVERRIDE="$tmp" FM_SIGNAL_GRACE=1 FM_POLL=1 FM_HEARTBEAT=999999 bin/fm-watch-arm.sh  # watcher re-arm smoke test (prints arm status, then an actionable signal)
 ```
 
 `bin/fm-test-run.sh` is the single owner of behavior-suite selection, portable CI lane composition, bounded concurrency admission, per-script timing markers, family totals, the coverage guard, and the optional JSON timing artifact.
 Its header and `--help` own the flags, family labels, lanes, and changed-file map; this section only documents the entry points.
 `bin/fm-test-isolation-proof.sh` remains the single owner of the portable candidate proof and reusable family proof harness.
-`bin/fm-test-linux.sh` is optional and never part of CI: on macOS, run it before publishing a branch whose tests depend on `stat`, `date`, or process behavior, because BSD and GNU tools differ.
-Its header owns selection, runtime detection, and exit codes.
-Family selection is the ordinary local path; `--all` is deliberate full regression only.
 CI runs the tests on `main` only, as [Maintaining required checks](#maintaining-required-checks) describes, and owns broad regression across the portable parallel shards, the portable serial lane's separate-runner shards, the Herdr lane, the herdr-core lane, six paired lint shards, the static gate holding the repo invariants, the coverage guard, and stock macOS Bash compatibility in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 A fork can set the repository variable `FM_CI_SKIP_MACOS` to `1` to skip the stock macOS Bash job without a tracked edit that drifts from upstream.
 The skip is a job-level condition, so the skipped job reports success.
-Use `bin/fm-test-run.sh --list-lanes` for exact lane names and `--help` for `--jobs` rules and required gate-skip flags when reproducing a lane locally.
+Use `bin/fm-test-run.sh --list-lanes` for exact lane names and `--help` for `--jobs` rules and required gate-skip flags.
 Leave the `sleep 0.1` cadence in the suites' bounded condition waits alone.
 Those sleeps look like recoverable overhead - the watch-triage suite (`fm-watch-triage.test.sh`, `fm-watch-triage-pause.test.sh`, and `fm-watch-triage-wedge-defer.test.sh`) issues about 1,900 of them, each paying a flat ~100ms scheduler wake-up penalty on macOS - but they are not overhead added to the clock; they are how a test waits for a subject that only moves on `fm-watch.sh`'s own one-second `FM_POLL` cadence.
 Sampling less often does not remove that wait, it only delays detection: raising the interval to 0.5s and charging each sample proportionally measured the unsplit suite at 435s and 440s against 390s and 393s for the unchanged script, back to back on 2026-09-03, because each of its ~40 poll-cycle waits and ~73 process-exit waits paid up to half a second more.
 Some of those loops are also catching a transient rather than waiting for a settled condition, so a coarser sample can step over the state they assert on.
-Discover tests by listing `tests/*.test.sh`: each is a self-contained bash script named `<subject>.test.sh`, and its header comment describes what it covers, so pass one to `bin/fm-test-run.sh` to focus on a subject with canonical timing output.
+Discover tests by listing `tests/*.test.sh`: each is a self-contained bash script named `<subject>.test.sh`, and its header comment describes what it covers.
 Shared test helpers live in `tests/lib.sh`, `tests/fixtures.sh`, `tests/wake-helpers.sh`, `tests/watch-triage-helpers.sh`, `tests/fm-captain-hold-helpers.sh`, and `tests/git-config-helpers.sh`.
 `tests/lib.sh` holds reporters, temp roots, and git fixtures.
 `tests/fixtures.sh` holds fake toolchain and spawn-world builders.

@@ -627,9 +627,9 @@ test_pr_manual_brief_hands_the_pr_text_to_the_worker() {
   grep -qx "Delivery contract: mode=no-mistakes pr=manual" "$brief" \
     || fail "the brief did not record pr=manual on its delivery contract line"
   # shellcheck disable=SC2016 # Backticks are literal generated Markdown.
-  assert_grep 'Pass `--skip pr,ci` on every `no-mistakes axi run` for this task' "$brief" \
+  assert_grep 'Pass `--skip test,pr,ci` on every `no-mistakes axi run` for this task' "$brief" \
     "the worker was not told to skip the pr and ci steps"
-  assert_grep 'skip nothing else' "$brief" "nothing stopped the worker skipping validation or the push"
+  assert_grep "\`review\`, \`document\`, \`lint\`, and \`push\` still run" "$brief" "nothing stopped the worker skipping validation or the push"
   # shellcheck disable=SC2016 # Backticks are literal generated Markdown.
   assert_grep 'gh-axi pr edit <number> --title' "$brief" "the worker was not told to update an existing PR's text itself"
   # shellcheck disable=SC2016 # Backticks are literal generated Markdown.
@@ -771,7 +771,7 @@ STUB
   grep -qx "Delivery contract: mode=no-mistakes pr=manual" "$payload" \
     || fail "the promoted worker did not receive pr=manual in its delivery contract"
   # shellcheck disable=SC2016 # Backticks are literal generated Markdown.
-  assert_grep 'Pass `--skip pr,ci` on every `no-mistakes axi run` for this task' "$payload" \
+  assert_grep 'Pass `--skip test,pr,ci` on every `no-mistakes axi run` for this task' "$payload" \
     "the promoted worker was not told to skip the pr and ci steps"
 
   rm "$home/data/$id/brief.md"
@@ -1497,9 +1497,9 @@ test_forge_gerrit_changes_what_no_mistakes_means() {
     || fail "the brief did not record the machine-readable forge in its delivery contract"
 
   # shellcheck disable=SC2016 # Backticks are literal generated Markdown.
-  assert_grep 'Pass `--skip push,pr,ci` on every `no-mistakes axi run` for this task' "$brief" \
+  assert_grep 'Pass `--skip test,push,pr,ci` on every `no-mistakes axi run` for this task' "$brief" \
     "the worker was not given the skip vocabulary the forge requires"
-  assert_grep 'skip nothing else' "$brief" "nothing stopped the worker skipping the review itself"
+  assert_grep "\`review\`, \`document\`, and \`lint\` are the whole point of the run" "$brief" "nothing stopped the worker skipping the review itself"
   assert_grep 'branch_sync.next_action' "$brief" \
     "the worker was not told where to read whether custody must be recovered"
   assert_grep 'recover_custody' "$brief" "the worker was not told which state requires recovery"
@@ -1791,7 +1791,7 @@ STUB
   grep -qx "Delivery contract: mode=no-mistakes forge=gerrit shape=squash" "$payload" \
     || fail "the promoted worker did not receive the forge in its delivery contract"
   # shellcheck disable=SC2016 # Backticks are literal generated Markdown.
-  assert_grep 'Pass `--skip push,pr,ci` on every `no-mistakes axi run` for this task' "$payload" \
+  assert_grep 'Pass `--skip test,push,pr,ci` on every `no-mistakes axi run` for this task' "$payload" \
     "the promoted worker was not given the skip vocabulary the forge requires"
   assert_grep 'You may not publish until you have closed that gap' "$payload" \
     "the promoted worker was not required to recover custody before publishing"
@@ -1885,7 +1885,7 @@ test_forge_gerrit_direct_pr_publishes_one_change() {
   assert_no_grep 'open a PR with `gh-axi`' "$brief" \
     "the gerrit direct-PR worker was still told to open a pull request"
   # shellcheck disable=SC2016 # Backticks are literal generated Markdown.
-  assert_no_grep 'Pass `--skip push,pr,ci`' "$brief" \
+  assert_no_grep 'Pass `--skip test,push,pr,ci`' "$brief" \
     "the direct-PR worker was given pipeline vocabulary for a pipeline it never runs"
   # shellcheck disable=SC2016 # Backticks are literal generated Markdown.
   assert_grep 'Never run `gerrit-axi submit`' "$brief" "the direct-PR worker was not kept from submitting"

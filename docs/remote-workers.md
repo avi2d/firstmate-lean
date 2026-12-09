@@ -184,16 +184,7 @@ The exit code belongs to the launch command or its transport, not necessarily th
 
 ## Verification
 
-The local-transport end-to-end test drives the whole lifecycle through the real entrypoint without a second host:
-
-```sh
-bin/fm-test-run.sh tests/fm-remote-worker-local-e2e.test.sh
-```
-
-Cleanup and post-merge sync have their own test:
-
-```sh
-bin/fm-test-run.sh tests/fm-remote-worker-teardown.test.sh
-```
+CI runs the local-transport end-to-end test, [`tests/fm-remote-worker-local-e2e.test.sh`](../tests/fm-remote-worker-local-e2e.test.sh), which drives the whole lifecycle through the real entrypoint without a second host.
+Cleanup and post-merge sync have their own test, [`tests/fm-remote-worker-teardown.test.sh`](../tests/fm-remote-worker-teardown.test.sh).
 
 A real-host proof runs its panes in a named `fm-lab-` Herdr session that only the host's own `bin/fm-herdr-lab.sh` creates and removes, so the execution home's fleet session is never touched.

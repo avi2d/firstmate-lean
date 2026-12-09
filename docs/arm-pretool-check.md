@@ -156,12 +156,10 @@ Prose may improve without changing adapter behavior.
 Every row runs through the `--command` entry form.
 The suite also verifies real newline bytes, direct classifier reason codes, comments, heredoc data, malformed and unsupported protected syntax, constructed dynamic payloads, the usage error without `--command`, missing runtime fail-open behavior, and output shapes.
 
-Run:
+Check the syntax before pushing, and let CI run the suite:
 
 ```sh
 bash -n bin/fm-arm-pretool-check.sh
 shellcheck bin/fm-arm-pretool-check.sh tests/fm-arm-pretool-check.test.sh
 node --check bin/fm-arm-command-policy.mjs
-tests/fm-arm-pretool-check.test.sh
-bin/fm-test-run.sh --all
 ```

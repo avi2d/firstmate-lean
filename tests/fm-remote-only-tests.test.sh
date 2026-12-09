@@ -8,8 +8,9 @@ tmp=$(fm_test_tmproot fm-remote-only-tests)
 mkdir -p "$tmp/projects/listed/subdir" "$tmp/projects/unlisted"
 printf 'listed\n' > "$tmp/remote-only-tests"
 policy="$ROOT/bin/fm-remote-only-tests.mjs"
-scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted)
-listed_worker=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed)
+tests_guard_off=0
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted "$tests_guard_off")
+listed_worker=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed "$tests_guard_off")
 
 hook() {
   jq -cn --arg cwd "$1" --arg command "$2" \
@@ -52,12 +53,12 @@ fi
 pass "a listed Claude worker cannot launch in bare mode"
 
 printf '%s\n' listed "message=Use the team's CI lane." > "$tmp/remote-only-tests"
-scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed)
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed "$tests_guard_off")
 result=$(hook "$tmp/projects/listed" 'bun test' "$scope")
 reason=$(jq -er '.hookSpecificOutput | select(.permissionDecision == "deny").permissionDecisionReason' <<< "$result")
 [ "$reason" = "Firstmate: Local tests, project typechecks, and builds are disabled for listed. Use the team's CI lane." ] \
   || fail "configured guidance did not replace the default or preserve the denial"
-scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted)
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted "$tests_guard_off")
 [ -z "$(hook "$tmp/projects/unlisted" 'bun test' "$scope")" ] \
   || fail "configured guidance treated an unlisted project as listed"
 pass "home guidance replaces only the default text and does not change the project scope"
@@ -69,7 +70,7 @@ fi
 pass "duplicate guidance is refused rather than silently overridden"
 
 printf 'listed\n' > "$tmp/remote-only-tests"
-scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted)
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted "$tests_guard_off")
 mkdir -p "$tmp/projects/listed/.github/release" "$tmp/projects/unlisted/.github/release"
 cat > "$tmp/projects/listed/package.json" <<'JSON'
 {
@@ -123,7 +124,7 @@ done
 pass "lint, development mode, harmless container commands, cycles, and queries do not become test commands"
 
 printf '%s\n' 'deny=scripts/opaque-checks.mjs' 'deny=node  another.mjs' >> "$tmp/remote-only-tests"
-scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted)
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted "$tests_guard_off")
 for command in 'npm run verify' 'node scripts/opaque-checks.mjs' 'node  another.mjs'; do
   result=$(hook "$tmp/projects/listed" "$command" "$scope")
   assert_contains "$result" '"permissionDecision":"deny"' "home deny text missed a command or its script body: $command"
@@ -140,3 +141,57 @@ if node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed >/dev/nu
   fail "empty deny text could match every command"
 fi
 pass "nonempty literal deny patterns cover opaque runners only inside the listed scope"
+
+default=$(node "$policy" scope '' "$tmp/projects" '')
+allowed=$(node "$policy" scope '' "$tmp/projects" '' "$tests_guard_off")
+repo="$tmp/repo"
+mkdir -p "$repo/.git" "$repo/tests/unit" "$repo/bin" "$tmp/scratch"
+printf '#!/bin/sh\necho ok\n' > "$repo/tests/x.test.sh"
+printf '#!/bin/sh\nsh tests/unit/a.sh\n' > "$repo/tests/run.sh"
+printf '#!/bin/sh\necho ok\n' > "$repo/bin/fm-test-run.sh"
+printf '%s\n' '#!/bin/sh' 'shellcheck tests/x.test.sh bin/fm-test-run.sh' 'bash -n tests/x.test.sh' > "$repo/bin/fm-lint.sh"
+printf '#!/bin/sh\nbash tests/run.sh\n' > "$repo/bin/ci.sh"
+printf '#!/bin/sh\necho ok\n' > "$tmp/scratch/test.sh"
+cat > "$repo/package.json" <<'JSON'
+{"scripts": {"test": "node x.js", "ci": "bash tests/x.test.sh", "typecheck": "tsc --noEmit", "build": "vite build", "lint": "oxlint"}}
+JSON
+printf '%s\n' 'test:' $'\tsh tests/run.sh' 'lint:' $'\tbin/fm-lint.sh' > "$repo/Makefile"
+for command in 'bash tests/x.test.sh' 'tests/x.test.sh' './tests/x.test.sh' 'sh tests/run.sh' \
+  'timeout 600 bash tests/x.test.sh' "bash -c 'tests/x.test.sh'" 'cd tests && bash x.test.sh' 'bash tests/*.test.sh' \
+  'bin/fm-test-run.sh' 'bin/fm-test-run.sh tests/x.test.sh' 'bash bin/fm-test-run.sh --changed' 'bin/ci.sh' \
+  'npm test' 'npm run ci' 'bun run test' 'make test' 'bun test' 'go test ./...' 'cargo test' \
+  'python3 -m pytest' 'node --test' 'node tests/unit/a.mjs' 'npx vitest run' 'docker compose run --rm test'; do
+  result=$(hook "$repo" "$command" "$default")
+  assert_contains "$result" '"permissionDecision":"deny"' "the default guard allowed the repository's own test: $command"
+  assert_contains "$result" "The repository's own tests run only in CI, never on this machine. Push your branch and read the pull request's checks." \
+    "the default refusal did not send the worker to CI for $command"
+  [ -z "$(hook "$repo" "$command" "$allowed")" ] || fail "a home that allows local tests refused $command"
+done
+pass "the default guard refuses test folder scripts, test tools, and package, Make, and runner tests in any repository"
+
+for command in 'bin/fm-lint.sh' 'make lint' 'npm run lint' 'npm run typecheck' 'npm run build' 'tsc --noEmit' \
+  'bash -n tests/x.test.sh' 'shellcheck tests/x.test.sh' 'cat tests/x.test.sh' 'git status' \
+  "rg 'bun test' tests" "node -e 'console.log(1)'"; do
+  [ -z "$(hook "$repo" "$command" "$default")" ] || fail "the default guard refused a command that runs no test: $command"
+done
+for command in 'bash test.sh' './test.sh' 'sh test.sh'; do
+  [ -z "$(hook "$tmp/scratch" "$command" "$default")" ] || fail "the default guard refused a throwaway check outside every repository: $command"
+done
+pass "lint, typecheck, build, syntax checks, and throwaway checks outside a repository stay allowed"
+
+for command in 'bin/fm-test-run.sh tests/fm-brief.test.sh' 'bash tests/fm-brief.test.sh' 'tests/fm-brief.test.sh'; do
+  assert_contains "$(hook "$ROOT" "$command" "$default")" '"permissionDecision":"deny"' "this repository's test ran by default: $command"
+done
+for command in 'bin/fm-lint.sh' 'bun run typecheck' 'bash -n tests/fm-brief.test.sh'; do
+  [ -z "$(hook "$ROOT" "$command" "$default")" ] || fail "this repository's lint or typecheck was refused: $command"
+done
+pass "this repository's tests are refused while its lint and typecheck still run"
+
+printf 'message=Use the team CI lane.\n' > "$tmp/message-only"
+result=$(hook "$repo" 'npm test' "$(node "$policy" scope "$tmp/message-only" "$tmp/projects" '')")
+assert_contains "$result" "never on this machine. Use the team CI lane." "home guidance did not replace the default CI direction"
+launch=$(node "$policy" claude-launch 'claude --print' "$default")
+assert_contains "$launch" "'--settings'" "a raw Claude launch did not receive the default test guard"
+[ "$(node "$policy" claude-launch 'claude --print' "$allowed")" = 'claude --print' ] \
+  || fail "a home that allows local tests still changed a raw Claude launch"
+pass "home guidance and raw Claude launches follow the default guard"

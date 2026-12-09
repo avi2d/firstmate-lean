@@ -1,4 +1,4 @@
-import { closeSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -8,10 +8,21 @@ import {
 import { projectSources } from "./fm-remote-only-sources.mjs";
 
 const packageManagers = new Set(["bun", "npm", "pnpm", "yarn"]);
-const executors = new Set(["bunx", "npx"]);
+const executors = new Set(["bunx", "npx", "pnpx"]);
 const commandPrefixes = new Set(["!", "time", "if", "then", "elif", "else", "while", "until", "do"]);
 const testService = /(?:^|[-_:])tests?(?:$|[-_:])/;
 const heavyScript = /^(?:test|build|typecheck|type-check|check-types)(?:$|[:-])/i;
+const testScript = /^(?:tests?|e2e|spec|pixel|browser|mutation)(?:$|[:_-])/i;
+const makeTestGoal = /^(?:tests?|e2e|spec|check)(?:$|[:_-])/i;
+const testRunners = new Set([
+  "vitest", "jest", "playwright-test", "ava", "mocha", "jasmine", "karma", "bats",
+  "pytest", "py.test", "tox", "nox", "rspec", "phpunit", "ctest", "stryker",
+]);
+const testSubcommandRunners = new Set(["go", "cargo", "deno", "swift", "dotnet", "mix", "flutter", "dart", "bazel", "bazelisk", "zig"]);
+const testFolders = new Set(["test", "tests", "__tests__", "spec", "specs", "e2e"]);
+const testFileName = /[._](?:test|spec)\.[^/]+$|^tests?(?:_[^/]*)?\.[^/.]+$/i;
+const testToolName = /(?:^|[._-])tests?(?:[._-]|$)/i;
+const fileInterpreters = /^(?:node|nodejs|tsx|ts-node|bun|python(?:\d+(?:\.\d+)*)?|ruby|perl|php|dash|ksh)$/;
 const projectName = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const pipeOrBackground = new Set(["|", "|&", "&"]);
 
@@ -41,11 +52,12 @@ function isPolicyText(text) {
   return Boolean(text.trim()) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(text);
 }
 
-export function readScope(file, projects, project) {
+export function readScope(file, projects, project, tests = "1") {
+  if (tests !== "1" && tests !== "0") throw new Error("the local-tests switch must be 1 or 0");
   const names = new Set();
   const deny = new Set();
   let message = null;
-  for (const line of readPolicy(file).split(/\r?\n/).filter(Boolean)) {
+  for (const line of (file ? readPolicy(file) : "").split(/\r?\n/).filter(Boolean)) {
     if (line.startsWith("message=")) {
       const text = line.slice("message=".length);
       if (message !== null || !isPolicyText(text)) {
@@ -63,6 +75,7 @@ export function readScope(file, projects, project) {
     }
   }
   return {
+    tests: tests === "1",
     project: names.has(project) ? project : null,
     message,
     deny: [...deny],
@@ -193,6 +206,81 @@ function heavyCommand(name, args) {
   return false;
 }
 
+function testCommand(name, args) {
+  if (args.length === 1 && informationFlags.has(args[0])) return false;
+  if (packageManagers.has(name)) {
+    const [action, script, ...scriptArgs] = operands(args, packageCommandOptions);
+    if (["run", "run-script", "recursive"].includes(action) && script && testScript.test(script)) return true;
+    if (action === "exec" || action === "dlx" || action === "x") return launchedTest(args.slice(args.indexOf(action) + 1));
+    if (action === "run" && name === "bun" && script) return testCommand(path.basename(script), args.slice(args.indexOf(script) + 1));
+    if (action === "recursive") return testCommand(name, [script, ...scriptArgs].filter(Boolean));
+    return Boolean(action && ((name === "npm" && action === "t") || testScript.test(action)));
+  }
+  if (executors.has(name)) return launchedTest(args);
+  if (testRunners.has(name)) return true;
+  const [first, second] = operands(args);
+  if (name === "playwright") return first === "test";
+  if (name === "node" || name === "nodejs") return args.some((arg) => /^--test(?:$|=|-)/.test(arg));
+  if (testSubcommandRunners.has(name)) return first === "test" || (name === "cargo" && first === "nextest");
+  if (/^python(?:\d+(?:\.\d+)*)?$/.test(name)) {
+    const module = args.indexOf("-m");
+    return module >= 0 && ["pytest", "unittest", "nose2", "tox"].includes(args[module + 1]);
+  }
+  if (name === "turbo" || name === "nx") return testScript.test(first ?? "") || (first === "run" && testScript.test((second ?? "").split(":").at(-1)));
+  if (name === "gradle" || name === "gradlew" || name === "gradlew.bat") {
+    return operands(args).some((arg) => /^(?:test|check|connected)/i.test(arg.split(":").at(-1)));
+  }
+  if (name === "mvn" || name === "mvnw") return operands(args).some((arg) => ["test", "verify", "integration-test"].includes(arg));
+  if (name === "xcodebuild") return args.some((arg) => /^test(?:-without-building)?$/.test(arg));
+  return false;
+}
+
+function launchedTest(args) {
+  const nested = args.filter((_, index) => index === 0 || !executorOptions.has(args[index - 1]));
+  const i = nested.findIndex((arg) => !arg.startsWith("-"));
+  return i >= 0 && testCommand(path.basename(nested[i]), nested.slice(i + 1));
+}
+
+function repositoryRoot(file) {
+  for (let dir = path.dirname(file), depth = 0; depth < 64; dir = path.dirname(dir), depth++) {
+    if (existsSync(path.join(dir, ".git"))) return dir;
+    if (path.dirname(dir) === dir) break;
+  }
+  return null;
+}
+
+// A file outside every git repository is a throwaway check, never the
+// repository's own test. A tool name such as fm-test-run.sh counts only for a
+// program the shell executes, so node bin/fm-remote-only-tests.mjs stays open.
+function repositoryTest(cwd, word, executed) {
+  if (!word?.literal) return false;
+  const file = path.resolve(cwd, word.value);
+  const root = repositoryRoot(physical(path.dirname(file)) + path.sep + path.basename(file));
+  if (!root) return false;
+  const parts = path.relative(root, physical(path.dirname(file))).split(path.sep).filter(Boolean);
+  const name = path.basename(file);
+  return parts.some((part) => testFolders.has(part.toLowerCase())) || testFileName.test(name)
+    || (executed && testToolName.test(name.replace(/\.[^.]*$/, "")));
+}
+
+function interpretedFile(name, words) {
+  if (!fileInterpreters.test(name)) return null;
+  let index = name === "bun" && words[0]?.value === "run" ? 1 : 0;
+  for (; index < words.length; index++) {
+    const value = words[index].value;
+    if (["-c", "-e", "--eval", "-p", "--print", "-m"].includes(value)) return null;
+    if (value === "--") return words[index + 1] ?? null;
+    if (!value.startsWith("-")) return words[index];
+  }
+  return null;
+}
+
+function syntaxOnly(position, shell) {
+  if (shell?.kind !== "script") return false;
+  const end = position.words.indexOf(shell.payload);
+  return position.words.slice(position.index + 1, end).some((word) => /^-[A-Za-z]*n[A-Za-z]*$/.test(word.value));
+}
+
 function containerOperation(name, args) {
   if (name !== "docker" && name !== "docker-compose") return null;
   const [index] = operandIndices(args, dockerOptions);
@@ -216,7 +304,7 @@ function containerOperation(name, args) {
       : options[entrypoint + 1];
     if (entry) command.unshift(entry);
   }
-  if (compose && (testService.test(options[imageIndex]) || command[0] === "test")) return { heavy: true };
+  if (compose && (testService.test(options[imageIndex]) || command[0] === "test")) return { test: true };
   return { heavy: false, command: command.map(quote).join(" ") };
 }
 
@@ -251,9 +339,12 @@ function matchesDeny(text, { deny }) {
   return deny?.some((substring) => text.includes(substring));
 }
 
+const testHit = { kind: "test" };
+
 function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), depth = 0) {
   if (depth > maxDepth) return null;
-  if (project && matchesDeny(command, scan.scope)) return project;
+  const { tests } = scan.scope;
+  if (project && matchesDeny(command, scan.scope)) return { kind: "heavy", project };
   const { tokens } = new Lexer(command).tokenize();
   let before;
   for (const { tokens: node, after, next } of shellNodes(tokens)) {
@@ -266,26 +357,49 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
     const query = position.wrappers.includes("command")
       && position.words.slice(position.prefixAssignments, position.index).some((word) => /^-[^-]*[vV]/.test(word.value));
     const shell = shellInvocation(position);
-    if (project && !query && !(args.length === 1 && informationFlags.has(args[0]))) {
+    const heavy = project ? { kind: "heavy", project } : null;
+    if ((tests || project) && !query && !(args.length === 1 && informationFlags.has(args[0]))) {
       const call = packageScriptCall(name, words, args, cwd);
+      if (tests && call && testScript.test(call.name)) return testHit;
       const body = call && scan.sources?.packageScript(call.cwd, call.name);
-      if (body ? sourceMatch(body, scan, project, depth + 1) : heavyCommand(name, args)) return project;
+      if (body) {
+        const match = sourceMatch(body, scan, project, depth + 1);
+        if (match) return match;
+      } else {
+        if (tests && testCommand(name, args)) return testHit;
+        if (heavy && heavyCommand(name, args)) return heavy;
+      }
       if (name === "make" || name === "gmake") {
         const make = makeCall(words, cwd);
         for (const goal of make?.goals ?? []) {
+          if (tests && goal && makeTestGoal.test(goal)) return testHit;
           const recipe = scan.sources?.makeRecipes(make.cwd, make.file, goal);
-          if (recipe ? recipe.some((entry) => sourceMatch(entry, scan, project, depth + 1))
-            : goal && heavyScript.test(goal)) return project;
+          for (const entry of recipe ?? []) {
+            const match = sourceMatch(entry, scan, project, depth + 1);
+            if (match) return match;
+          }
+          if (!recipe && heavy && goal && heavyScript.test(goal)) return heavy;
         }
       }
       const shellFile = shell?.kind === "script" ? shell.payload
         : position.command?.value.includes("/") ? position.command : null;
-      if (shellFile?.literal && scan.sources?.shellFiles(cwd, shellFile, shell?.kind === "script")
-        .some((entry) => sourceMatch(entry, scan, project, depth + 1))) return project;
+      const checkOnly = syntaxOnly(position, shell);
+      if (tests && !checkOnly && repositoryTest(cwd, shellFile, true)) return testHit;
+      if (tests && repositoryTest(cwd, interpretedFile(name, words), false)) return testHit;
+      if (shellFile?.literal && !checkOnly && scan.sources) {
+        for (const entry of scan.sources.shellFiles(cwd, shellFile, shell?.kind === "script")) {
+          const match = sourceMatch(entry, scan, project, depth + 1);
+          if (match) return match;
+        }
+      }
 
       const container = containerOperation(name, args);
-      if (container?.heavy) return project;
-      if (container?.command && classify(container.command, { ...scan, sources: null }, cwd, project, depth + 1)) return project;
+      if (container?.test) return tests ? testHit : heavy;
+      if (container?.heavy && heavy) return heavy;
+      if (container?.command) {
+        const match = classify(container.command, { ...scan, sources: null }, cwd, project, depth + 1);
+        if (match) return match;
+      }
     }
 
     const payloads = [
@@ -307,7 +421,7 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
         cwd = physical(path.resolve(cwd, target.value));
         if (!project) {
           project = projectAt(scan.scope, cwd);
-          if (project && next !== undefined && matchesDeny(command.slice(next), scan.scope)) return project;
+          if (project && next !== undefined && matchesDeny(command.slice(next), scan.scope)) return { kind: "heavy", project };
         }
       }
     }
@@ -317,12 +431,16 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
 }
 
 export function refusal(command, cwd, scope) {
-  if (!scope.project && scope.roots.length === 0) return;
+  if (!scope.tests && !scope.project && scope.roots.length === 0) return;
   const scan = { scope, sources: projectSources(scope), visiting: new Set(), visits: 0 };
-  const project = classify(command, scan, physical(cwd));
-  if (project) {
+  const hit = classify(command, scan, physical(cwd));
+  if (hit?.kind === "test") {
+    const guidance = scope.message ?? "Push your branch and read the pull request's checks.";
+    return `Firstmate: The repository's own tests run only in CI, never on this machine. ${guidance}`;
+  }
+  if (hit) {
     const guidance = scope.message ?? "Use the remote runner or wait for the PR check.";
-    return `Firstmate: Local tests, project typechecks, and builds are disabled for ${project}. ${guidance}`;
+    return `Firstmate: Local tests, project typechecks, and builds are disabled for ${hit.project}. ${guidance}`;
   }
 }
 
@@ -344,7 +462,7 @@ function claudeLaunch(raw, scope) {
     if (!scope.project) return raw;
     throw new Error("config/remote-only-tests requires the normal Pi launch or a literal Claude launch without --bare or --settings");
   }
-  if (scope.roots.length === 0) return raw;
+  if (!scope.tests && scope.roots.length === 0) return raw;
   const [executable, ...args] = tokens.map((token) => token.value);
   return [executable, "--settings", JSON.stringify(claudeSettings(scope)), ...args].map(quote).join(" ");
 }
