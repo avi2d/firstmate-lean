@@ -154,7 +154,10 @@ REG="$PARENT/data/remote-homes.md"
 [ "$(fm_remote_registry_field "$REG" execone root)" = "$REMOTE_ROOT" ] || fail "the registry root misrecorded"
 [ "$(fm_remote_registry_field "$REG" execone home)" = "$REMOTE_HOME" ] || fail "the registry home misrecorded"
 [ "$(fm_remote_registry_field "$REG" execone session)" = lab-x ] || fail "the registry session misrecorded"
-[ "$(fm_remote_registry_field "$REG" execone projects)" = scratch ] || fail "the registry projects misrecorded"
+grep -q '; projects:' "$REG" && fail "the registry line still carries a projects segment"
+printf '%s\n' "- legacy - Old route (host: h; root: /r; home: /e; scope: W; projects: p; added 2026-01-01)" > "$TMP_ROOT/legacy-reg.md"
+[ "$(fm_remote_registry_field "$TMP_ROOT/legacy-reg.md" legacy host)" = h ] \
+  || fail "a legacy registry line with a projects segment stopped parsing"
 pass "fm-remote-exec-seed: the registry records the route with its per-route session"
 
 [ "$(cat "$REMOTE_HOME/.fm-exec-home")" = execone ] || fail "the execution marker misrecorded"
@@ -253,5 +256,22 @@ printf 'execone\n' > "$KINDHOME/.fm-exec-home"
 exec_out=$(FM_HOME="$KINDHOME" "$ROOT/bin/fm-remote-doctor.sh" 2>&1) || true
 assert_contains "$exec_out" "execution home" "the readiness report did not name the execution home kind"
 pass "fm-remote-exec-seed: the real readiness report names the home kind it inspected"
+
+rm "$PARENT/data/projects.md"
+cat > "$PARENT/data/projects.json" <<EOF
+{
+  "scratch": {"mode": "direct-PR", "yolo": false, "repo": "file://$ORIGIN"}
+}
+EOF
+REMOTE_HOME_JSON="$TMP_ROOT/remote-home-json"
+seed --exec --session lab-json exectwo exec-alias "$REMOTE_ROOT" "$REMOTE_HOME_JSON" scratch \
+  > "$TMP_ROOT/seed-json.out" 2>"$TMP_ROOT/seed-json.err" \
+  || fail "a JSON registry seed failed: $(cat "$TMP_ROOT/seed-json.err")"
+[ -f "$REMOTE_HOME_JSON/data/projects.json" ] || fail "a JSON registry seed wrote no projects.json"
+[ ! -e "$REMOTE_HOME_JSON/data/projects.md" ] || fail "a JSON registry seed left a stale projects.md"
+grep -q '"scratch"' "$REMOTE_HOME_JSON/data/projects.json" || fail "a JSON registry seed lost its project record"
+[ "$(grep -c '^- exectwo ' "$REG")" = 1 ] || fail "a JSON registry seed wrote no single exectwo record"
+grep -q '; projects:' "$REG" && fail "a JSON registry seed wrote a projects segment"
+pass "fm-remote-exec-seed: a JSON registry seeds the route and provisions projects.json"
 
 echo "# fm-remote-exec-seed.test.sh: all assertions passed"

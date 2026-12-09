@@ -9,7 +9,7 @@ fm_remote_registry_lock_path() { printf '%s/.remote-registry.lock\n' "$1"; }
 
 fm_remote_registry_parse_line() {
   local line=$1
-  local remote_re='^- ([A-Za-z0-9._-]+) - (.+) \(host:[[:space:]]*([^;)]*);[[:space:]]*root:[[:space:]]*([^;)]*);[[:space:]]*home:[[:space:]]*([^;)]*);[[:space:]]*(session:[[:space:]]*([^;]*);[[:space:]]*)?scope:[[:space:]]*(.*);[[:space:]]*projects:[[:space:]]*([^;)]*);[[:space:]]*added[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2})\)[[:space:]]*$'
+  local remote_re='^- ([A-Za-z0-9._-]+) - (.+) \(host:[[:space:]]*([^;)]*);[[:space:]]*root:[[:space:]]*([^;)]*);[[:space:]]*home:[[:space:]]*([^;)]*);[[:space:]]*(session:[[:space:]]*([^;]*);[[:space:]]*)?scope:[[:space:]]*(.*);[[:space:]]*(projects:[[:space:]]*[^;)]*;[[:space:]]*)?added[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2})\)[[:space:]]*$'
   [[ "$line" =~ $remote_re ]] || return 1
   FM_REMOTE_REGISTRY_ID=${BASH_REMATCH[1]}
   FM_REMOTE_REGISTRY_HOST=${BASH_REMATCH[3]}
@@ -19,7 +19,6 @@ fm_remote_registry_parse_line() {
   FM_REMOTE_REGISTRY_SESSION=${FM_REMOTE_REGISTRY_SESSION#"${FM_REMOTE_REGISTRY_SESSION%%[![:space:]]*}"}
   FM_REMOTE_REGISTRY_SESSION=${FM_REMOTE_REGISTRY_SESSION%"${FM_REMOTE_REGISTRY_SESSION##*[![:space:]]}"}
   FM_REMOTE_REGISTRY_SCOPE=${BASH_REMATCH[8]}
-  FM_REMOTE_REGISTRY_PROJECTS=${BASH_REMATCH[9]}
   [ -n "$FM_REMOTE_REGISTRY_HOME" ] && [ -n "$FM_REMOTE_REGISTRY_SCOPE" ] || return 1
   [ -n "$FM_REMOTE_REGISTRY_HOST" ] && [ -n "$FM_REMOTE_REGISTRY_ROOT" ] || return 1
   FM_REMOTE_REGISTRY_SESSION=${FM_REMOTE_REGISTRY_SESSION:-fm-remote}
@@ -50,7 +49,6 @@ fm_remote_registry_field() {
     home) printf '%s\n' "$FM_REMOTE_REGISTRY_HOME" ;;
     session) printf '%s\n' "${FM_REMOTE_REGISTRY_SESSION:-fm-remote}" ;;
     scope) printf '%s\n' "$FM_REMOTE_REGISTRY_SCOPE" ;;
-    projects) printf '%s\n' "$FM_REMOTE_REGISTRY_PROJECTS" ;;
     *) return 1 ;;
   esac
 }

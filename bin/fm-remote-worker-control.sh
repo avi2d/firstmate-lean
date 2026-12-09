@@ -22,6 +22,8 @@ TARGET_HOME=${FM_HOME:?FM_HOME is required}
 . "$SCRIPT_DIR/fm-worker-account-lib.sh"
 # shellcheck source=bin/fm-project-origin-lib.sh
 . "$SCRIPT_DIR/fm-project-origin-lib.sh"
+# shellcheck source=bin/fm-projects-lib.sh
+. "$SCRIPT_DIR/fm-projects-lib.sh"
 # bin/fm-task-inbox-lib.sh creates $FM_HOME/state when sourced, so the two
 # verbs that write steering records source it lazily only after the worker
 # record they write beside is proven to exist.
@@ -368,7 +370,7 @@ worker_ensure_project() {  # <project> <mode>; origin line (empty when unknown) 
   IFS= read -r origin || die "ensure-project requires the project origin on stdin"
   IFS= read -r registry_line || die "ensure-project requires the project registry line on stdin"
   [ -z "$origin" ] || fm_project_origin_safe "$origin" || die "project $project origin is not an accepted clone URL: $origin"
-  case "$registry_line" in "- $project "*) ;; *) die "project $project registry line is malformed" ;; esac
+  case "$registry_line" in "- $project "*|'{'*) ;; *) die "project $project registry record is malformed" ;; esac
   [ ! -L "$TARGET_HOME/projects" ] && [ ! -L "$TARGET_HOME/data" ] || die "unsafe execution home directory"
   dest="$TARGET_HOME/projects/$project"
   if [ -e "$dest" ] || [ -L "$dest" ]; then
@@ -398,12 +400,32 @@ worker_ensure_project() {  # <project> <mode>; origin line (empty when unknown) 
     fi
     printf 'project=%s clone=created\n' "$project"
   fi
-  registry="$TARGET_HOME/data/projects.md"
+  registry=$(fm_projects_file "$TARGET_HOME/data")
   mkdir -p "$TARGET_HOME/data" || die "cannot create the execution home data directory"
-  [ ! -L "$registry" ] || die "execution home project registry is a symlink"
-  if ! awk -v p="$project" '$1 == "-" && $2 == p { found = 1 } END { exit !found }' "$registry" 2>/dev/null; then
-    printf '%s\n' "$registry_line" >> "$registry" || die "cannot record the project in the execution home registry"
-  fi
+  case "$registry" in
+    *.json)
+      case "$registry_line" in
+        '{'*) rec=$registry_line ;;
+        *)
+          rec_tmp="$TARGET_HOME/state/ensure-record.tmp.$$"
+          printf '%s\n' "$registry_line" > "$rec_tmp" \
+            || die "cannot record the project in the execution home registry"
+          rec=$(fm_projects_record_json "$rec_tmp" "$project")
+          rc=$?
+          rm -f -- "$rec_tmp"
+          [ "$rc" -eq 0 ] || die "project $project registry line is malformed"
+          ;;
+      esac
+      fm_projects_receive_record "$TARGET_HOME/data" "$project" "$rec" \
+        || die "cannot record the project in the execution home registry"
+      ;;
+    *)
+      [ ! -L "$registry" ] || die "execution home project registry is a symlink"
+      if ! fm_projects_lookup "$registry" "$project" >/dev/null 2>&1; then
+        printf '%s\n' "$registry_line" >> "$registry" || die "cannot record the project in the execution home registry"
+      fi
+      ;;
+  esac
 }
 
 route() {

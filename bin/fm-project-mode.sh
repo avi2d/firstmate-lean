@@ -135,7 +135,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
-REG="$DATA/projects.md"
+# shellcheck source=bin/fm-projects-lib.sh
+. "$SCRIPT_DIR/fm-projects-lib.sh"
+REG=$(fm_projects_file "$DATA")
 RAW=0
 BRANCH_PREFIX_QUERY=0
 WANT_FORGE=0
@@ -160,71 +162,14 @@ if [ ! -f "$REG" ]; then
   exit 0
 fi
 
-# awk emits one "near <token>" line per keyed token whose key is a near miss of
-# `forge`, then "posture <mode> <yolo> <forge> <pr> <branch-prefix>" (branch-prefix
-# is the raw prefix, defaulting to "fm/"; forge is `none` or the whole
-# `forge=<value>` token and pr is `auto` or the whole `pr=<value>` token, so an
-# empty value survives the split), or nothing if the project is
-# absent. Every other token beside the mode is ignored, exactly as before either
-# annotation existed.
-parsed=$(awk -v n="$NAME" '
-  function dist(x, y,   i, j, lx, ly, d, c, v) {
-    lx = length(x); ly = length(y);
-    for (i=0; i<=lx; i++) d[i,0] = i;
-    for (j=0; j<=ly; j++) d[0,j] = j;
-    for (i=1; i<=lx; i++) for (j=1; j<=ly; j++) {
-      c = (substr(x,i,1) == substr(y,j,1)) ? 0 : 1;
-      v = d[i-1,j] + 1;
-      if (d[i,j-1] + 1 < v) v = d[i,j-1] + 1;
-      if (d[i-1,j-1] + c < v) v = d[i-1,j-1] + c;
-      d[i,j] = v;
-    }
-    return d[lx,ly];
-  }
-  {
-    # Exact whole-name match on the raw line text (never a regex, so a name
-    # containing dots or brackets is compared literally): the line must start
-    # with "- " n, and the text right after the name must be empty, or start
-    # with " [" or " - ", so a name that is a leading prefix of a longer
-    # registered name does not match that longer row.
-    prefix = "- " n; plen = length(prefix);
-    if (substr($0, 1, plen) != prefix) next
-    after = substr($0, plen + 1);
-    if (after != "" && substr(after, 1, 2) != " [" && substr(after, 1, 3) != " - ") next
-    mode="no-mistakes"; yolo="off"; branch="fm/"; forge="none"; pr="auto"; host="";
-    if (substr(after, 1, 2) == " [") {
-      s="";
-      nk = split(after, rest, " ");
-      for (i=1; i<=nk; i++) { s = s (s==""?"":" ") rest[i]; if (rest[i] ~ /\]$/) break }
-      gsub(/^\[|\]$/, "", s);           # strip the surrounding brackets
-      k = split(s, a, " ");
-      # Tokens are order-independent: +yolo, branch=<prefix>, forge=<value>, and
-      # pr=<value> are recognized by their own shape wherever they appear, keyed tokens
-      # that are neither are ignored (with a near-miss warning for the forge
-      # spelling), and the first token left over is the mode.
-      mode_set = 0
-      for (j=1; j<=k; j++) {
-        if (a[j]=="+yolo") { yolo="on"; continue }
-        if (a[j] ~ /^branch=/) { branch = substr(a[j], 8); continue }
-        if (a[j] ~ /^forge=/) { forge = a[j]; continue }
-        if (a[j] ~ /^pr=/) { pr = a[j]; continue }
-        if (a[j] ~ /^host=/) { host = substr(a[j], 6); continue }
-        if (a[j] ~ /^[^=]+=/) {
-          key = substr(a[j], 1, index(a[j], "=") - 1);
-          e = dist(key, "forge");
-          if (e >= 1 && e <= 2) print "near", a[j];
-          if (mode_set == 0) { mode = a[j]; mode_set = 1 }
-          continue
-        }
-        if (a[j] != "" && mode_set == 0) { mode = a[j]; mode_set = 1 }
-      }
-    }
-    # branch is printed LAST: an empty branch= override must survive as an
-    # empty final field, which only holds when nothing follows it.
-    print "host", host
-    print "posture", mode, yolo, forge, pr, branch; exit
-  }
-' "$REG")
+# bin/fm-projects-lib.sh owns parsing now; this keeps the posture and refusal logic.
+parsed=$(fm_projects_lookup "$REG" "$NAME") || {
+  lookup_rc=$?
+  if [ "$lookup_rc" -ne 1 ]; then
+    exit "$lookup_rc"
+  fi
+  parsed=
+}
 
 if [ -z "$parsed" ]; then
   echo "warn: project \"$NAME\" not in registry; defaulting to no-mistakes off" >&2
@@ -264,6 +209,43 @@ if [ "$BRANCH_PREFIX_QUERY" -eq 1 ]; then
   exit 0
 fi
 if [ "$PLACEMENT_QUERY" -eq 1 ]; then
+  case "$REG" in
+    *.json)
+      own=$(printf '%s\n' "$parsed" | sed -n 's/^own //p')
+      pin=$(printf '%s\n' "$parsed" | sed -n 's/^hosts //p')
+      if [ -n "$pin" ]; then
+        [ "$pin" = local ] && { echo ""; exit 0; }
+        order=$("$SCRIPT_DIR/fm-host-order.sh" expected) || exit $?
+        pin_rest=$pin
+        while [ -n "$pin_rest" ]; do
+          case "$pin_rest" in *,*) pin_item=${pin_rest%%,*}; pin_rest=${pin_rest#*,} ;; *) pin_item=$pin_rest; pin_rest= ;; esac
+          case ",$order," in *",$pin_item,"*) ;; *) echo "error: hosts pin \"$pin\" for $NAME in $REG names unknown route \"$pin_item\"; set hosts to routes from this home's machine order" >&2; exit 3 ;; esac
+          if [ "$pin_item" = local ] && [ -n "$pin_rest" ]; then
+            echo "error: hosts pin \"$pin\" for $NAME in $REG: local names the local machine and must be the last entry" >&2
+            exit 3
+          fi
+        done
+        list=$pin
+        if [ "$own" = yes ]; then
+          ownorder=$("$SCRIPT_DIR/fm-host-order.sh" expected --own) || exit $?
+          filtered=; filter_rest=$list
+          while [ -n "$filter_rest" ]; do
+            case "$filter_rest" in *,*) filter_item=${filter_rest%%,*}; filter_rest=${filter_rest#*,} ;; *) filter_item=$filter_rest; filter_rest= ;; esac
+            case ",$ownorder," in *",$filter_item,"*) filtered=${filtered:+$filtered,}$filter_item ;; esac
+          done
+          [ -n "$filtered" ] || { echo "error: hosts pin \"$pin\" for $NAME in $REG names no own route, but the project is +own" >&2; exit 3; }
+          list=$filtered
+        fi
+        printf '%s\n' "$list"
+        exit 0
+      fi
+      if [ "$own" = yes ]; then
+        "$SCRIPT_DIR/fm-host-order.sh" expected --own || exit $?
+      else
+        "$SCRIPT_DIR/fm-host-order.sh" expected || exit $?
+      fi
+      exit 0 ;;
+  esac
   # An ordered fallback list: comma-separated route ids, no spaces, tried in
   # order. A trailing `local` names the local machine as the last resort; a
   # bare `local` is no remote placement at all. A route left out of the list
