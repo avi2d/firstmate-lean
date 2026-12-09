@@ -16,8 +16,9 @@ FM_BRIEF_TASK_SUBSECTIONS=$'## Captain\'s intent\n## Firstmate spec'
 # Parse an exact ATX heading outside fenced blocks. Body mode prints through
 # the next unfenced heading at the same or a higher level; present mode reports
 # whether the heading exists. A newline-separated stops list, when given, makes
-# those exact lines the only boundaries.
-fm_brief_heading_parse() {  # <file|-> <heading> <body|present> [omit-lines] [stops]
+# those exact lines the only boundaries. The titled modes take a bare title
+# instead and match it case-insensitively at any heading level.
+fm_brief_heading_parse() {  # <file|-> <heading|title> <body|present|omit-lines|titled-present|omit-titled-section|omit-titled-headings> [omit-lines] [stops]
   local file=$1 heading=$2 mode=$3 input=$1 lines=${4:-} stops=${5:-}
   if [ "$file" = - ]; then
     input=/dev/stdin
@@ -31,6 +32,7 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present> [omit-lines] [st
         split(ENVIRON["FM_BRIEF_STOPS"], stop_lines, "\n")
         for (n in stop_lines) is_stop[stop_lines[n]] = 1
       }
+      want = tolower(heading)
       target_level = 0
       while (substr(heading, target_level + 1, 1) == "#") target_level++
     }
@@ -70,7 +72,35 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present> [omit-lines] [st
         next
       }
 
-      if (mode != "omit-section" && !found && !was_fenced && line == heading) {
+      heading_level = 0
+      heading_title = ""
+      if (!is_fence && !was_fenced) {
+        while (substr(scan, heading_level + 1, 1) == "#") heading_level++
+        if (heading_level >= 1 && heading_level <= 6 && substr(scan, heading_level + 1, 1) ~ /^[[:space:]]?$/) {
+          heading_title = tolower(substr(scan, heading_level + 1))
+          sub(/^[[:space:]]+/, "", heading_title)
+          sub(/[[:space:]]+#*[[:space:]]*$/, "", heading_title)
+        } else {
+          heading_level = 0
+        }
+      }
+      titled = heading_level && heading_title == want
+      if (mode == "titled-present") {
+        if (titled) found = 1
+        next
+      }
+      if (mode == "omit-titled-section") {
+        if (heading_level && omit_level && heading_level <= omit_level) omit_level = 0
+        if (titled && !omit_level) omit_level = heading_level
+        if (!omit_level) print line
+        next
+      }
+      if (mode == "omit-titled-headings") {
+        if (!titled) print line
+        next
+      }
+
+      if (!found && !was_fenced && line == heading) {
         found = 1
         if (mode == "present") next
         grab = 1
@@ -84,23 +114,26 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present> [omit-lines] [st
         if (ENVIRON["FM_BRIEF_STOPS"] != "") boundary = (line in is_stop)
       }
 
-      if (mode == "omit-section") {
-        if (boundary) omit_section = (line == heading)
-        if (!omit_section) print line
-        next
-      }
       if (mode == "present" || !grab) next
       if (boundary) exit
       print line
     }
     END {
-      if (mode == "present" && !found) exit 1
+      if ((mode == "present" || mode == "titled-present") && !found) exit 1
     }
   ' "$input"
 }
 
-fm_brief_omit_section() {
-  fm_brief_heading_parse "$1" "$2" omit-section
+fm_brief_titled_present() {  # <file> <title>
+  fm_brief_heading_parse "$1" "$2" titled-present >/dev/null
+}
+
+fm_brief_omit_titled_section() {  # <file> <title>
+  fm_brief_heading_parse "$1" "$2" omit-titled-section
+}
+
+fm_brief_omit_titled_headings() {  # <file> <title>
+  fm_brief_heading_parse "$1" "$2" omit-titled-headings
 }
 
 fm_brief_omit_lines() {
