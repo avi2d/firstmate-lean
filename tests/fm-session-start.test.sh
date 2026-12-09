@@ -2850,6 +2850,23 @@ EOF
   pass "startup reads the heavy limit from the machine configuration"
 }
 
+test_startup_shows_live_workers_against_eight_not_only_machine_limits() {
+  local rec root home fakebin out
+  rec=$(new_world worker-limit-digest)
+  IFS='|' read -r root home fakebin <<< "$rec"
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  make_fake_herdr "$fakebin" "p-live"
+  printf 'window=sess:p-live\nkind=ship\nmode=direct-PR\nbackend=herdr\n' > "$home/state/task-live.meta"
+  printf 'working: step 1\n' > "$home/state/task-live.status"
+  printf 'window=sess:p-gone\nkind=scout\nbackend=herdr\n' > "$home/state/task-done.meta"
+  printf 'done: report written\n' > "$home/state/task-done.status"
+  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "supervised by this home: 1/8 live workers across all runners" "startup did not show the live count against the supervised worker limit"
+  assert_contains "$out" "task-live [ship direct-PR] endpoint: alive" "the worker limit line cut the digest short"
+  pass "startup shows live workers against the supervised limit of 8"
+}
+
 test_default_deadline_does_not_lose_banner_to_pi_tool_cap() {
   local rec root home fakebin out budget
   rec=$(new_world tool-cap)
@@ -2967,6 +2984,7 @@ test_default_deadline_does_not_lose_banner_to_pi_tool_cap
 test_remote_startup_does_not_serialize_independent_workers_or_lose_pending_recovery
 test_hung_remote_probes_share_one_deadline_instead_of_truncating_the_digest
 test_startup_reports_configured_heavy_limit_instead_of_stale_value
+test_startup_shows_live_workers_against_eight_not_only_machine_limits
 test_context_digest_absent_empty_present
 test_budget_counts_every_file_the_digest_prints_not_a_hand_kept_subset
 test_lock_refusal_read_only_path

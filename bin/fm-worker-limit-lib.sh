@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The cap on live workers one home supervises, counted across every runner.
-# Requires bin/fm-backend.sh (fm_meta_get) and bin/fm-classify-lib.sh (status_line_verb).
+# Requires bin/fm-backend.sh for fm_meta_get.
 
+FM_WORKER_LIMIT_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 FM_WORKER_LIMIT_DEFAULT=8
 # shellcheck disable=SC2034 # read by bin/fm-spawn.sh after sourcing.
 FM_WORKER_LIMIT_DEFER_EXIT=75
@@ -51,6 +52,10 @@ fm_worker_limit_config() {  # <config-dir>
 # note, followup, and resolved lines leave the lifecycle state where it was.
 fm_worker_stopped() {  # <status-file>
   local line wl_verb stopped=1
+  if ! command -v status_line_verb >/dev/null 2>&1; then
+    # shellcheck source=bin/fm-classify-lib.sh
+    . "$FM_WORKER_LIMIT_LIB_DIR/fm-classify-lib.sh"
+  fi
   [ -f "$1" ] && [ -r "$1" ] || return 1
   while IFS= read -r line || [ -n "$line" ]; do
     status_line_verb "$line" wl_verb
