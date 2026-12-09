@@ -1544,9 +1544,11 @@ fi
 # The run-step path above already handled any crew with a run, regardless of pane
 # liveness, so a finished-but-pane-closed crew never reaches here. Down here there
 # is no run to consult, so only positive evidence that the target is gone may
-# read as death - a backend that failed to answer is unknown, never death - and
-# every death-class verdict reports unknown rather than trusting a
-# possibly-stale status log as the current state.
+# read as death - a backend that failed to answer is unknown, never death.
+# Every death-class verdict reports unknown rather than trusting a
+# possibly-stale status log, except a DOD-accepted done on a record that
+# names its delivery mode: the mode selects the gate, and without it the
+# gate has no contract, so the stale log stays ignored.
 [ -n "$BACKEND_TARGET" ] || emit unknown none "no backend target recorded"
 if ! pane_readable "$BACKEND_TARGET"; then
   # A failed probe is not itself evidence the pane is gone: the herdr CLI can
@@ -1564,9 +1566,19 @@ if ! pane_readable "$BACKEND_TARGET"; then
     herdr:alive)
       ;;
     herdr:missing)
+      case "$(meta_value mode)" in
+        direct-PR|no-mistakes|local-only)
+          [ "$LOG_VERB" = "done" ] && emit_ship_status_done
+          ;;
+      esac
       emit unknown none "backend target gone: $BACKEND_TARGET"
       ;;
     herdr:dead)
+      case "$(meta_value mode)" in
+        direct-PR|no-mistakes|local-only)
+          [ "$LOG_VERB" = "done" ] && emit_ship_status_done
+          ;;
+      esac
       emit unknown none "backend target gone: $BACKEND_TARGET (agent gone, pane shell remains)"
       ;;
     herdr:*)

@@ -64,7 +64,21 @@ for meta in "$STATE"/*.meta; do
       "$SCRIPT_DIR/fm-captain-hold.sh" open "$id" >/dev/null 2>&1 || rc=$?
       [ "$rc" -eq 1 ] || continue
       ;;
-    ship) ship_finished "$id" || continue ;;
+    ship)
+      if ship_finished "$id"; then
+        :
+      elif [ "$action" = sweep ] && ship_reported_done "$id"; then
+        release_out=$("$SCRIPT_DIR/fm-release.sh" "$id" 2>&1); release_rc=$?
+        if [ "$release_rc" -eq 0 ]; then
+          printf 'released worker: %s (%s)\n' "$id" "$(printf '%s' "$release_out" | tr '\n' ' ')"
+        else
+          printf 'finished workspace open: %s (release exit %s): %s\n' "$id" "$release_rc" "$(printf '%s' "$release_out" | tr '\n' ' ')"
+        fi
+        continue
+      else
+        continue
+      fi
+      ;;
     *) continue ;;
   esac
   if [ "$action" = list ]; then

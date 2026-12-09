@@ -24,6 +24,8 @@ A user instruction to merge is explicit authority; `yolo` is the only standing r
 For any custom `state/<id>.check.sh` you write yourself, keep it an ordinary single-link mode-`0700` file, print one line only when firstmate should wake, print nothing otherwise, finish before `FM_CHECK_TIMEOUT`, then bind its current bytes with `bin/fm-check-register.sh <id>` before the watcher may execute it.
 Retire a custom check only through `bin/fm-check-unregister.sh <id>` (or `bin/fm-teardown.sh` for a spawned task); never hand-compose an `rm` with `$STATE`/`$ID`.
 
+After the PR is recorded, release the worker with `bin/fm-release.sh <task-id>` to close its agent and pane while its record, worktree, and merge poll stay until landing; `bin/fm-finished-cleanup.sh sweep` releases done-but-unmerged workers the same way. When CI fails or review needs a change, relaunch the worker in its worktree with `bin/fm-control.sh <task-id> relaunch --note <what changed>`.
+
 Tear down a ship task only after landing is confirmed.
 A teardown refusal for uncommitted or unlanded work is a stop-and-investigate result, never an obstacle to bypass.
 Never force teardown without explicit discard authority.
