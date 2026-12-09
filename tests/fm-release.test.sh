@@ -79,10 +79,10 @@ test_release_refuses_a_live_worker() {
   fm_write_herdr_meta "$d/state/worker.meta" "crew-fixture:w1:p-worker" "worktree=$d/wt" "project=$d/wt" "kind=ship" "mode=direct-PR" "harness=pi"
   printf "%s\n" "working [at=100]: building" > "$d/state/worker.status"
   out=$(run_release "$d" worker) || rc=$?
-  [ "$rc" -eq 1 ] || { fail "release of a live worker exited $rc, not 1: $out"; return 1; }
-  case "$out" in *"has not reported done"*) ;; *) fail "release refusal did not name the live state: $out"; return 1 ;; esac
-  [ ! -e "$d/closed" ] || { fail "release closed the pane of a live worker"; return 1; }
-  [ -f "$d/state/worker.meta" ] || { fail "refused release removed the task record"; return 1; }
+  [ "$rc" -eq 1 ] || fail "release of a live worker exited $rc, not 1: $out"
+  case "$out" in *"has not reported done"*) ;; *) fail "release refusal did not name the live state: $out";; esac
+  [ ! -e "$d/closed" ] || fail "release closed the pane of a live worker"
+  [ -f "$d/state/worker.meta" ] || fail "refused release removed the task record"
   pass "release refuses a live worker"
 }
 
@@ -93,15 +93,15 @@ test_release_closes_pane_and_keeps_record() {
   fm_write_herdr_meta "$d/state/worker.meta" "crew-fixture:w1:p-worker" "worktree=$d/wt" "project=$d/wt" "kind=ship" "mode=direct-PR" "harness=pi" "pr=https://github.com/o/r/pull/9"
   printf "%s\n" "done [at=100]: PR https://github.com/o/r/pull/9" > "$d/state/worker.status"
   out=$(run_release "$d" worker) || rc=$?
-  [ "$rc" -eq 0 ] || { fail "release exited $rc: $out"; return 1; }
-  case "$out" in *"released worker"*) ;; *) fail "release did not report released: $out"; return 1 ;; esac
-  [ -f "$d/closed" ] || { fail "release did not close the pane"; return 1; }
-  [ -f "$d/state/worker.meta" ] || { fail "release removed the task record"; return 1; }
-  [ -d "$d/wt" ] || { fail "release removed the worktree"; return 1; }
-  grep -q "^pr=https://github.com/o/r/pull/9" "$d/state/worker.meta" || { fail "release dropped the recorded PR"; return 1; }
-  grep -q "^done " "$d/state/worker.status" || { fail "release rewrote the status log"; return 1; }
+  [ "$rc" -eq 0 ] || fail "release exited $rc: $out"
+  case "$out" in *"released worker"*) ;; *) fail "release did not report released: $out";; esac
+  [ -f "$d/closed" ] || fail "release did not close the pane"
+  [ -f "$d/state/worker.meta" ] || fail "release removed the task record"
+  [ -d "$d/wt" ] || fail "release removed the worktree"
+  grep -q "^pr=https://github.com/o/r/pull/9" "$d/state/worker.meta" || fail "release dropped the recorded PR"
+  grep -q "^done " "$d/state/worker.status" || fail "release rewrote the status log"
   out=$(run_release "$d" worker) || rc=$?
-  case "$out" in *"already-released"*) ;; *) fail "second release did not report already-released: $out"; return 1 ;; esac
+  case "$out" in *"already-released"*) ;; *) fail "second release did not report already-released: $out";; esac
   pass "release closes the pane and keeps the record"
 }
 
@@ -112,9 +112,9 @@ test_released_done_reads_done() {
   fm_write_herdr_meta "$d/state/worker.meta" "crew-fixture:w1:p-worker" "worktree=$d/wt" "project=$d/wt" "kind=ship" "mode=no-mistakes" "harness=pi"
   printf "%s\n" "done [at=100]: implementation complete" > "$d/state/worker.status"
   out=$(run_release "$d" worker) || rc=$?
-  [ "$rc" -eq 0 ] || { fail "release exited $rc: $out"; return 1; }
+  [ "$rc" -eq 0 ] || fail "release exited $rc: $out"
   out=$(run_crew_state "$d" worker) || rc=$?
-  case "$out" in *"state: done"*) ;; *) fail "released done did not read done: $out"; return 1 ;; esac
+  case "$out" in *"state: done"*) ;; *) fail "released done did not read done: $out";; esac
   pass "a released done still reads done"
 }
 
