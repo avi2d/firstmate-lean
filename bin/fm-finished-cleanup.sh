@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -u
 
+# A done remote worker is released through its execution home, because the
+# local release refuses remote tasks and the watch would re-wake on that
+# refusal forever. The first successful hop writes state/.released-<id>, and
+# later sweeps stay silent while the marker stands.
+# FM_FINISHED_CLEANUP_FM_ON_BIN overrides the hop for tests.
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT_DIR="$ROOT/bin"
 FM_HOME="${FM_HOME:-$ROOT}"
@@ -68,14 +74,36 @@ for meta in "$STATE"/*.meta; do
       if ship_finished "$id"; then
         :
       elif [ "$action" = sweep ] && ship_reported_done "$id"; then
-        release_out=$("$SCRIPT_DIR/fm-release.sh" "$id" 2>&1); release_rc=$?
-        if [ "$release_rc" -eq 0 ]; then
-          printf 'released worker: %s (%s)\n' "$id" "$(printf '%s' "$release_out" | tr '\n' ' ')"
+        release_remote_host=$(sed -n 's/^remote_host=//p' "$meta" | tail -1)
+        if [ -n "$release_remote_host" ]; then
+          release_remote_route=$(sed -n 's/^remote_route=//p' "$meta" | tail -1)
+          release_marker="$STATE/.released-$id"
+          if [ -z "$release_remote_route" ]; then
+            printf 'finished workspace open: %s (release exit 1): %s\n' "$id" "remote worker on $release_remote_host records no execution-home route"
+          elif [ -f "$release_marker" ]; then
+            :
+          else
+            release_out=$("${FM_FINISHED_CLEANUP_FM_ON_BIN:-$SCRIPT_DIR/fm-on.sh}" "$release_remote_route" fm-release.sh "$id" < /dev/null 2>&1); release_rc=$?
+            if [ "$release_rc" -eq 0 ]; then
+              : > "$release_marker"
+              printf 'released worker: %s (%s)\n' "$id" "$(printf '%s' "$release_out" | tr '\n' ' ')"
+            else
+              printf 'finished workspace open: %s (release exit %s): %s\n' "$id" "$release_rc" "$(printf '%s' "$release_out" | tr '\n' ' ')"
+            fi
+          fi
         else
-          printf 'finished workspace open: %s (release exit %s): %s\n' "$id" "$release_rc" "$(printf '%s' "$release_out" | tr '\n' ' ')"
+          release_out=$("$SCRIPT_DIR/fm-release.sh" "$id" 2>&1); release_rc=$?
+          if [ "$release_rc" -eq 0 ]; then
+            printf 'released worker: %s (%s)\n' "$id" "$(printf '%s' "$release_out" | tr '\n' ' ')"
+          else
+            printf 'finished workspace open: %s (release exit %s): %s\n' "$id" "$release_rc" "$(printf '%s' "$release_out" | tr '\n' ' ')"
+          fi
         fi
         continue
       else
+        if [ "$action" = sweep ]; then
+          rm -f "$STATE/.released-$id"
+        fi
         continue
       fi
       ;;
@@ -89,10 +117,12 @@ for meta in "$STATE"/*.meta; do
   out=$("$SCRIPT_DIR/fm-teardown.sh" "$id" 2>&1) || rc=$?
   if [ "$rc" -eq 0 ]; then
     printf 'closed finished workspace: %s\n' "$id"
+    rm -f "$STATE/.released-$id"
   elif [ -e "$meta" ]; then
     printf 'finished workspace open: %s (teardown exit %s): %s\n' "$id" "$rc" "$(printf '%s' "$out" | tr '\n' ' ')"
   else
     printf 'finished workspace cleanup result: %s (exit %s): %s\n' "$id" "$rc" "$(printf '%s' "$out" | tr '\n' ' ')"
+    rm -f "$STATE/.released-$id"
   fi
 done
 if [ "${#reported_scouts[@]}" -gt 0 ]; then
