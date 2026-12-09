@@ -117,6 +117,8 @@ EOF
   assert_contains "$out" "docs/captain-base.md (shared)" "digest did not label the shared base section"
   assert_contains "$out" "How to work with me" "digest did not print the shared section heading"
   assert_contains "$out" "Answer in my language" "digest did not print the shared base with an empty captain.md"
+  assert_contains "$out" "Only I set p0 or p1" "digest dropped the rule that only the user sets p0 or p1"
+  assert_contains "$out" "instance, worker, task" "digest dropped the common-names rule"
   pass "empty captain.md home shows the shared block in the digest"
 }
 
