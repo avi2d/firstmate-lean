@@ -75,3 +75,6 @@ assert_contains "$out" 'push to protected branch integration' 'a force push refu
 pass 'guard allows a force push to the open draft PR head branch'
 
 check 'guard allows undrafting a merge-denied pull request' 2 'gh pr ready 1'
+
+printf 'project=%s\nbase_branch=integration\nbase_draft_pr_head=integration\n' "$REPO" > "$STATE/reels.meta"
+check 'a fast forward push to the recorded draft pull request head is allowed' 0 'git push origin HEAD:integration'
