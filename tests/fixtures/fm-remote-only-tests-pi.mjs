@@ -20,11 +20,17 @@ const chunk = (delta, reason = null) => `data: ${JSON.stringify({
   choices: [{ index: 0, delta, finish_reason: reason }],
 })}\n\n`;
 
-for (const name of ["listed", "unlisted"]) {
+// A case refuses each command whose expected text it names, and lets the rest reach Bash.
+const cases = [
+  { name: "listed", project: "listed", tests: "1", refused: { "bun test": /Use the team's CI lane\./, "tsc --noEmit": /disabled for listed\. Use the team's CI lane\./ } },
+  { name: "unlisted", project: "unlisted", tests: "1", refused: { "bun test": /tests run only in CI, never on this machine\. Use the team's CI lane\./ } },
+  { name: "allowed", project: "unlisted", tests: "0", refused: {} },
+];
+for (const { name, project: projectName, tests, refused } of cases) {
   const project = join(lab, name, "worktree");
   const agentDir = join(lab, name, "agent");
   for (const dir of [project, agentDir]) mkdirSync(dir, { recursive: true });
-  const scope = execFileSync(process.execPath, [policy, "scope", file, join(lab, "projects"), name], { encoding: "utf8" });
+  const scope = execFileSync(process.execPath, [policy, "scope", file, join(lab, "projects"), projectName, tests], { encoding: "utf8" });
   const entry = join(lab, name, "worker.ts");
   writeFileSync(entry, `import { installRemoteOnlyTests } from ${JSON.stringify(extension)};\nexport default (pi) => installRemoteOnlyTests(pi, ${scope.trim()});\n`);
   const modelFile = join(agentDir, "models.json");
@@ -75,15 +81,16 @@ for (const name of ["listed", "unlisted"]) {
     assert.equal(received.length, 2);
     assert.deepEqual(errors, []);
     const output = received[1].messages.filter((item) => item.role === "tool").map((item) => item.content).join("\n");
-    if (name === "listed") {
-      assert.equal(output.match(/Use the team's CI lane\./g)?.length, commands.length, output);
-      assert.doesNotMatch(output, /fixture reached/);
-    } else {
-      assert.match(output, /fixture reached bun test/);
-      assert.match(output, /fixture reached tsc --noEmit/);
-      assert.doesNotMatch(output, /Use the team's CI lane\./);
+    assert.equal(output.match(/Use the team's CI lane\./g)?.length ?? 0, Object.keys(refused).length, output);
+    for (const command of commands) {
+      if (refused[command]) {
+        assert.match(output, refused[command]);
+        assert.doesNotMatch(output, new RegExp(`fixture reached ${command}`));
+      } else {
+        assert.match(output, new RegExp(`fixture reached ${command}`));
+      }
     }
-    console.log(`Pi ${process.env.PI_VERSION} ${name}: bun test and tsc --noEmit ${name === "listed" ? "refused before Bash" : "reached fixture Bash"}`);
+    console.log(`Pi ${process.env.PI_VERSION} ${name}: refused before Bash: ${Object.keys(refused).join(", ") || "none"}`);
   } finally {
     session.dispose();
   }

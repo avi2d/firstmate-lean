@@ -744,7 +744,7 @@ Every no-mistakes drive instruction also adds `test` to its skip list: `--skip t
 `bin/fm-dod-lib.sh` owns the section and the drive text.
 
 The spawn also installs a guard in every worker that refuses the repository's own tests before they run, as [Remote-only tests](#remote-only-tests) describes for the Pi and Claude Code launches it covers.
-The spawn needs Node.js on the machine to install the guard, and it refuses to launch a worker without it.
+A raw Claude Code launch needs Node.js to receive the guard, and the spawn refuses a raw launch command without it.
 A raw launch of another agent runs without the guard and keeps only the brief's rule.
 The guard refuses a test runner such as `bun test`, `vitest`, `pytest`, `go test`, or `cargo test`, a package or Make test script, `bin/fm-test-run.sh` and any other executed tool whose name has a `test` word, and any script or source file inside a git repository's `test`, `tests`, `__tests__`, `spec`, `specs`, or `e2e` folder or named like `x.test.sh`, whether it is run directly or through an interpreter such as `bash` or `node`.
 It follows package scripts, Make recipes, and shell scripts the command names, so a wrapper that runs a test is refused too.
