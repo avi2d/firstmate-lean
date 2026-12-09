@@ -89,13 +89,14 @@ function ownerDenied(owner, action) {
     `Firstmate merge policy: ${action} refused for owner ${owner} (denied by ${config}/merge-denied-owners).`;
 }
 
-function githubCommand(cwd, args, env) {
+function githubCommand(cwd, args, env, source) {
   let repo;
   let isMerge = false;
   let isApi = false;
   let isCreate = false;
   let isReady = false;
   let method = "";
+  let hasInput = false;
   const fields = [];
   const operands = [];
   for (let i = 0; i < args.length; i += 1) {
@@ -111,6 +112,8 @@ function githubCommand(cwd, args, env) {
     else if (isApi && /^(?:-X=?|--(?:request|method)=)/.test(arg)) method = arg.replace(/^(?:-X=?|--(?:request|method)=)/, "").toUpperCase();
     else if (isApi && ["--field", "-F", "--raw-field", "-f"].includes(arg)) fields.push(args[++i] || "");
     else if (isApi && /^(?:-F|--(?:raw-)?field)=/.test(arg)) fields.push(arg.slice(arg.indexOf("=") + 1));
+    else if (isApi && arg === "--input") { hasInput = true; i += 1; }
+    else if (isApi && arg.startsWith("--input=")) hasInput = true;
     else if (["--hostname", "--method", "-X", "--header", "-H", "--field", "-F", "--raw-field", "-f", "--input",
       "--body", "-b", "--body-file", "--subject", "-t", "--match-head-commit"].includes(arg)) i += 1;
     else operands.push(arg);
@@ -123,6 +126,12 @@ function githubCommand(cwd, args, env) {
   const resolveOwner = (owner) => (owner === "{owner}" ? configuredOwner() : owner);
   if (isApi) {
     const draft = fields.some(draftField);
+    const createsPost = method === "POST" || (!method && (fields.length > 0 || hasInput));
+    const graphqlRoute = operands.some((operand) => /(?:^|\/)graphql\/?$/i.test(operand.split(/[?#]/, 1)[0]));
+    if (graphqlRoute && (source || "").includes("markPullRequestReadyForReview")) {
+      return ownerDenied(configuredOwner(), "undrafting pull request through GraphQL")
+        || `Firstmate merge policy: undrafting pull request through GraphQL refused (owner cannot be told from the request; denied by ${config}/merge-denied-owners).`;
+    }
     for (const operand of operands) {
       const mergeOwner = apiOwner(operand);
       if (mergeOwner) {
@@ -136,7 +145,7 @@ function githubCommand(cwd, args, env) {
         if (reason) return reason;
         continue;
       }
-      if (!draft && method === "POST") {
+      if (!draft && createsPost) {
         const reason = ownerDenied(resolveOwner(apiCreateOwner(operand)), "creating a pull request that is not a draft");
         if (reason) return reason;
       }
@@ -303,7 +312,7 @@ function inspect(source, start, parentEnv, depth = 0) {
         if (arg.startsWith("GH_REPO=")) env.GH_REPO = arg.slice("GH_REPO=".length);
       }
     }
-    const reason = name === "gh" || name === "gh-axi" ? githubCommand(directory, args, localEnv)
+    const reason = name === "gh" || name === "gh-axi" ? githubCommand(directory, args, localEnv, source)
       : name === "git" ? pushCommand(directory, args)
       : httpClients.has(name) ? httpCommand(name, args)
       : shell?.kind === "script" && shell.payload ? mergeScriptCommand(path.basename(shell.payload.value), args.slice(args.indexOf(shell.payload.value) + 1))
