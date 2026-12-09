@@ -8,19 +8,29 @@
 # and the task text bin/fm-dispatch-resolve.sh sends to the router, so every
 # consumer sees the same section bodies.
 
+# Task text is free prose: a `# Notes` line in it is not a boundary, so the
+# Task section ends only at a heading the scaffold writes after it.
+FM_BRIEF_TASK_END_HEADINGS=$'# Herdr isolation - HARD SAFETY CONTRACT\n# Herdr lifecycle declaration - NOT ENABLED\n# Setup'
+FM_BRIEF_TASK_SUBSECTIONS=$'## Captain\'s intent\n## Firstmate spec'
+
 # Parse an exact ATX heading outside fenced blocks. Body mode prints through
 # the next unfenced heading at the same or a higher level; present mode reports
-# whether the heading exists.
-fm_brief_heading_parse() {  # <file|-> <heading> <body|present>
-  local file=$1 heading=$2 mode=$3 input=$1 lines=${4:-}
+# whether the heading exists. A newline-separated stops list, when given, makes
+# those exact lines the only boundaries.
+fm_brief_heading_parse() {  # <file|-> <heading> <body|present> [omit-lines] [stops]
+  local file=$1 heading=$2 mode=$3 input=$1 lines=${4:-} stops=${5:-}
   if [ "$file" = - ]; then
     input=/dev/stdin
   else
     [ -f "$file" ] || { [ "$mode" = body ]; return; }
   fi
-  FM_BRIEF_OMIT_LINES="$lines" awk -v heading="$heading" -v mode="$mode" '
+  FM_BRIEF_OMIT_LINES="$lines" FM_BRIEF_STOPS="$stops" awk -v heading="$heading" -v mode="$mode" '
     BEGIN {
       if (mode == "omit-lines") split(ENVIRON["FM_BRIEF_OMIT_LINES"], omit_lines, "\n")
+      if (ENVIRON["FM_BRIEF_STOPS"] != "") {
+        split(ENVIRON["FM_BRIEF_STOPS"], stop_lines, "\n")
+        for (n in stop_lines) is_stop[stop_lines[n]] = 1
+      }
       target_level = 0
       while (substr(heading, target_level + 1, 1) == "#") target_level++
     }
@@ -71,6 +81,7 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present>
         level = 0
         while (substr(scan, level + 1, 1) == "#") level++
         boundary = level > 0 && level <= target_level && substr(scan, level + 1, 1) ~ /^[[:space:]]?$/
+        if (ENVIRON["FM_BRIEF_STOPS"] != "") boundary = (line in is_stop)
       }
 
       if (mode == "omit-section") {
@@ -97,7 +108,11 @@ fm_brief_omit_lines() {
 }
 
 fm_brief_heading_body() {  # <file> <heading>
-  fm_brief_heading_parse "$1" "$2" body
+  if [ "$2" = "# Task" ]; then
+    fm_brief_heading_parse "$1" "$2" body '' "$FM_BRIEF_TASK_END_HEADINGS"
+  else
+    fm_brief_heading_parse "$1" "$2" body
+  fi
 }
 
 fm_brief_heading_present() {  # <file> <heading>
@@ -107,7 +122,7 @@ fm_brief_heading_present() {  # <file> <heading>
 fm_brief_task_heading_body() {  # <file> <heading>
   local task
   task=$(fm_brief_heading_body "$1" "# Task")
-  fm_brief_heading_parse - "$2" body <<<"$task"
+  fm_brief_heading_parse - "$2" body '' "$FM_BRIEF_TASK_SUBSECTIONS" <<<"$task"
 }
 
 fm_brief_task_heading_present() {  # <file> <heading>

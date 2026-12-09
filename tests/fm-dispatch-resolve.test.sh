@@ -1576,7 +1576,7 @@ assert_not_contains "$sent" '# Task' "the enclosing Task heading is not sent"
 assert_not_contains "$sent" 'Brief kind:' "a brief without a scout contract line gets no kind line"
 
 SPEC_ONLY_BRIEF="$TMP_ROOT/spec-only-brief.md"
-printf '%s\n' '# Task' '## Firstmate spec' 'Spec text.' '## Rules' 'RULES-TEXT' > "$SPEC_ONLY_BRIEF"
+printf '%s\n' '# Task' '## Firstmate spec' 'Spec text.' '# Setup' 'SETUP-TEXT' > "$SPEC_ONLY_BRIEF"
 reset_log
 run code out err "$SPEC_ONLY_BRIEF"
 assert_equals $'## Firstmate spec\nSpec text.' "$(jq -r .state.task.brief "$LOG/body")" "one recognized section is enough"
