@@ -186,7 +186,7 @@ Two retained-delivery gaps remain bounded by tasks-axi 0.2.6.
 They are recorded for separate upstream work rather than representing defects introduced by this branch.
 
 - A retained local-only delivery cannot reach the row.
-  `--note` exists on `tasks-axi done` but not on `tasks-axi update`, while the durable pending-close record carrying that note is retired when retention completes.
+  `--note` exists on `tasks-axi done` but not on `tasks-axi update`, and `bin/fm-tasks-axi.sh update --note` appends to the body rather than writing the final-summary line `done --note` writes, while the durable pending-close record carrying that note is retired when retention completes.
 - A relocated retained report cannot reach the row, because tasks-axi accepts only `data/<id>/report.md`.
   `done` reports `Task report link must be a data/<id>/report.md path`, and `update` reports `--report must be a data/<id>/report.md path`.
 

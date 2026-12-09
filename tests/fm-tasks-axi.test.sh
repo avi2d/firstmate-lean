@@ -610,6 +610,45 @@ test_numbered_followup_replay_does_not_allocate_another_id_after_archiving() {
   pass "$store files a numbered follow-up once even after it is archived"
 }
 
+update_note_steps() {  # <home>, with FM_HOME naming the same home
+  local out
+  bash "$WRAPPER" add demo-1 "Noted task" --repo demo --body "Original body line" >/dev/null || exit 1
+  bash "$WRAPPER" update demo-1 --note "First note" >/dev/null || exit 1
+  bash "$WRAPPER" update demo-1 --note "Second note" --priority 2 >/dev/null || exit 1
+  out=$(bash "$WRAPPER" show demo-1 --full) || exit 1
+  assert_contains "$out" "Original body line" "update --note replaced the body instead of appending"
+  assert_contains "$out" "First note" "update --note dropped the first note"
+  assert_contains "$out" "Second note" "update --note dropped the second note"
+  assert_contains "$out" "  priority: 2" "update --note ignored the field flag given with it"
+  case $out in
+    *"Original body line"*"First note"*"Second note"*) ;;
+    *) fail "update --note did not append in order" ;;
+  esac
+  if out=$(bash "$WRAPPER" update demo-1 --note "Lost" --body-file /dev/null 2>&1); then
+    fail "update --note with --body-file was accepted"
+  fi
+  assert_contains "$out" "cannot be combined" "the refusal did not name the conflict"
+  if out=$(bash "$WRAPPER" update demo-1 --note "" 2>&1); then
+    fail "update --note with an empty value was accepted"
+  fi
+  out=$(bash "$WRAPPER" show demo-1 --full) || exit 1
+  assert_not_contains "$out" "Lost" "a refused --note changed the body"
+}
+
+test_update_note_appends_to_the_body_instead_of_replacing_it() {
+  local store=$1 home="$TMP_ROOT/update-note-$1" help
+  if [ "$store" = backlog-md ]; then
+    make_backlog_md_home "$home"
+  else
+    mkdir -p "$home/data" "$home/config"
+    empty_backlog "$home/data/backlog.md"
+  fi
+  ( FM_HOME="$home" update_note_steps ) || fail "$store update --note did not keep the body"
+  help=$("$WRAPPER" --help)
+  assert_contains "$help" "update <id> --note <text>" "the usage text does not document update --note"
+  pass "$store update --note appends to the body and keeps what was there"
+}
+
 # A configured non-markdown adapter stands in for the real one: a JSON store
 # behind the tasks-axi list/show/add surface, with list cutting each body the
 # way tasks-axi does (500 characters, then a line naming the full length).
@@ -739,6 +778,7 @@ run_priority_board_twins
 test_backlog_md_lifecycle_preserves_a_running_slug_id
 test_finished_scan_does_not_reload_the_board_for_each_captain_call
 test_numbered_followup_replay_does_not_allocate_another_id_after_archiving backlog-md
+test_update_note_appends_to_the_body_instead_of_replacing_it backlog-md
 test_adapter_followups_over_157_tasks_do_not_read_each_task
 test_adapter_followup_marker_past_the_list_cut_is_not_refiled
 test_guard_reports_regular_code_root_backlog
@@ -750,6 +790,7 @@ if [ "$HAVE_TASKS_AXI" = 1 ]; then
   test_wrapper_writes_through_to_home
   test_wrapper_does_not_reuse_numbers_from_the_configured_markdown_archive
   test_numbered_followup_replay_does_not_allocate_another_id_after_archiving markdown
+  test_update_note_appends_to_the_body_instead_of_replacing_it markdown
   test_wrapper_overrides_ambient_file
   test_wrapper_refusals
   test_wrapper_refuses_add_start
