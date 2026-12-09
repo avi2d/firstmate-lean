@@ -136,7 +136,12 @@ printf '%s\n' '- alpha [direct-PR host=exec-one] - project' > "$PARENT/data/proj
 printf '%s\n' "- exec-one - execution (host: testhost; root: $REMOTE_ROOT; home: $REMOTE_HOME; session: fm-lab-test; scope: workers; projects: alpha; added 2026-01-01)" > "$PARENT/data/remote-homes.md"
 tasks-axi add e2e-scout 'Research alpha' --kind scout --priority 2 --file "$PARENT/data/backlog.md" >/dev/null
 mkdir -p "$PARENT/data/e2e-scout"
-printf "# Task\n## Captain's intent\nResearch the project.\n\n## Firstmate spec\nReport evidence.\n" > "$PARENT/data/e2e-scout/brief.md"
+mkdir -p "$PARENT/data/e2e-scout/inputs"
+printf 'reference v1\n' > "$PARENT/data/e2e-scout/inputs/ref.txt"
+write_scout_brief() {  # <intent> <spec>
+  printf "# Task\n## Captain's intent\n%s\n\n## Firstmate spec\n%s\n" "$1" "$2" > "$PARENT/data/e2e-scout/brief.md"
+}
+write_scout_brief 'Research the project.' "Report evidence. Read $PARENT/data/e2e-scout/inputs/ref.txt first."
 out=$(FM_HOME="$PARENT" FM_SPAWN_NO_GUARD=1 FM_SSH_BIN="$FAKE/ssh" FM_REMOTE_JOB_STATE_ROOT="$JOB_STATE" FM_REMOTE_JOB_PLATFORM_OVERRIDE=Linux "$ROOT/bin/fm-spawn.sh" e2e-scout "$PARENT/projects/alpha" --scout --harness pi 2>&1) || fail "remote local-transport launch failed: $out"
 assert_grep 'remote_route=exec-one' "$PARENT/state/e2e-scout.meta" "main route missing"
 assert_grep 'Research the project.' "$REMOTE_HOME/data/e2e-scout/brief.md" "remote intent missing"
@@ -156,14 +161,28 @@ if [ "$(uname -s)" = Darwin ]; then
 fi
 pass "local transport launches through the remote job worker and host-local spawn"
 
+[ "$(cat "$REMOTE_HOME/data/e2e-scout/inputs/ref.txt" 2>/dev/null)" = 'reference v1' ] || fail "remote launch left the input file the brief names off the host"
+assert_grep "$REMOTE_HOME/data/e2e-scout/inputs/ref.txt" "$REMOTE_HOME/data/e2e-scout/brief.md" "the host brief does not name the host copy of the input"
+assert_no_grep "$PARENT" "$REMOTE_HOME/data/e2e-scout/brief.md" "the host brief still names a path on the supervising machine"
+pass "remote_launch_copies_inputs_and_names_host_paths_instead_of_leaving_supervisor_paths_the_host_cannot_read"
+
 [ "$(grep '^worktree=' "$PARENT/state/e2e-scout.meta")" = "worktree=$TMP_ROOT/slot" ] || fail "remote launch recorded the execution home instead of its task worktree"
 rm -f "$FAKE/live" "$FAKE/launch"
 touch "$FAKE/closed-%9"
+printf 'reference v2\n' > "$PARENT/data/e2e-scout/inputs/ref.txt"
+printf 'second input\n' > "$PARENT/data/e2e-scout/inputs/second.txt"
+write_scout_brief 'Research the project, then check the second input.' "Report evidence. Read $PARENT/data/e2e-scout/inputs/second.txt too."
 out=$(FM_HOME="$PARENT" FM_SPAWN_NO_GUARD=1 FM_SSH_BIN="$FAKE/ssh" FM_REMOTE_JOB_STATE_ROOT="$JOB_STATE" FM_REMOTE_JOB_PLATFORM_OVERRIDE=Linux "$ROOT/bin/fm-spawn.sh" e2e-scout --relaunch 2>&1) || fail "remote relaunch rejected a missing endpoint instead of replacing it: $out"
 [ -f "$FAKE/launch" ] || fail "remote relaunch did not send a replacement launch"
 [ "$(grep '^worktree=' "$PARENT/state/e2e-scout.meta")" = "worktree=$TMP_ROOT/slot" ] || fail "remote relaunch changed the task worktree to the execution home"
 [ "$(cat "$FAKE/fg")" = "$TMP_ROOT/slot" ] || fail "remote replacement did not enter its recorded worktree"
 pass "remote relaunch replaces a missing endpoint in its task worktree instead of treating remote as a backend"
+[ "$(cat "$REMOTE_HOME/data/e2e-scout/inputs/ref.txt")" = 'reference v2' ] || fail "remote relaunch kept the old input file"
+[ "$(cat "$REMOTE_HOME/data/e2e-scout/inputs/second.txt" 2>/dev/null)" = 'second input' ] || fail "remote relaunch did not copy the new input file"
+assert_grep 'check the second input' "$REMOTE_HOME/data/e2e-scout/brief.md" "remote relaunch kept the old brief intent on the host"
+assert_grep "$REMOTE_HOME/data/e2e-scout/inputs/second.txt" "$REMOTE_HOME/data/e2e-scout/brief.md" "remote relaunch kept the old brief spec on the host"
+assert_no_grep "$PARENT" "$REMOTE_HOME/data/e2e-scout/brief.md" "the updated host brief names a path on the supervising machine"
+pass "remote_relaunch_copies_brief_updates_and_new_inputs_instead_of_relaunching_from_the_stale_host_brief"
 
 fm_git_init_commit "$TMP_ROOT/beta-origin"
 git clone -q "$TMP_ROOT/beta-origin" "$PARENT/projects/beta"
@@ -189,6 +208,23 @@ remote_parent() {  # <script> [args...]
 open_keys() {  # <status-file>
   bash -c '. "$1/bin/fm-classify-lib.sh"; status_open_decisions "$2" | cut -f1' _ "$ROOT" "$1"
 }
+printf 'third input\n' > "$PARENT/data/e2e-scout/inputs/third.txt"
+write_scout_brief 'Research the project, then check the third input.' 'Report evidence.'
+out=$(remote_parent fm-remote-sync.sh e2e-scout 2>&1) || fail "fm-remote-sync.sh refused a running remote worker: $out"
+[ "$(cat "$REMOTE_HOME/data/e2e-scout/inputs/third.txt" 2>/dev/null)" = 'third input' ] || fail "fm-remote-sync.sh did not copy a new input to the host: $out"
+assert_grep 'check the third input' "$REMOTE_HOME/data/e2e-scout/brief.md" "fm-remote-sync.sh did not copy the brief update to the host: $out"
+out=$(remote_parent fm-remote-sync.sh e2e-scout 2>&1) || fail "a repeat fm-remote-sync.sh failed: $out"
+pass "remote_sync_copies_new_inputs_and_brief_updates_to_a_running_worker_and_repeats_cleanly"
+mkdir -p "$TMP_ROOT/outside"
+printf 'mac only\n' > "$TMP_ROOT/outside/mac-note.txt"
+write_scout_brief "Read $TMP_ROOT/outside/mac-note.txt" 'Report evidence.'
+out=$(HOME="$TMP_ROOT" remote_parent fm-remote-sync.sh e2e-scout 2>&1) || fail "fm-remote-sync.sh failed on a brief naming an unstaged path: $out"
+assert_contains "$out" "$TMP_ROOT/outside/mac-note.txt" "the sync did not warn that the host cannot read a path the brief names"
+assert_contains "$out" 'data/e2e-scout/inputs' "the warning did not say where to stage the file"
+pass "remote_sync_warns_about_a_supervisor_path_the_host_cannot_read_instead_of_silently_shipping_it"
+write_scout_brief 'Research the project.' 'Report evidence.'
+remote_parent fm-remote-sync.sh e2e-scout >/dev/null 2>&1 || fail "could not restore the scout brief"
+
 printf '# Findings\n\nEvidence.\n\n## References\n- alpha\n' > "$REMOTE_HOME/data/e2e-scout/report.md"
 cp "$REMOTE_HOME/data/e2e-scout/report.md" "$PARENT/data/e2e-scout/report.md"
 decision='needs-decision [key=fixes-to-build] [at=1700000000]: which fixes to build'
