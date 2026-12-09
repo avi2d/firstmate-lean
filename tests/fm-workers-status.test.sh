@@ -230,6 +230,25 @@ EOF
   pass "model drops the provider and the contributor suffix"
 }
 
+test_runner_shows_machine_name() {
+  local home fakebin out line
+  home=$(make_home machine-runner)
+  fm_write_herdr_meta "$home/state/box-task.meta" "firstmate:w1:p-box" \
+    "worktree=/remote/wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=beta" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.1.1" \
+    "remote_host=ServaRica-fmwork" "remote_route=servsecond" "remote_root=/remote/code" \
+    "remote_backend=herdr" "remote_target=fm-remote:p1"
+  printf 'working [at=1796816364]: building\n' > "$home/state/box-task.status"
+  printf 'box-task\talive\tbusy\tabc\t-\t-\n' > "$home/state/.fleet-servsecond"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  line=$(printf '%s\n' "$out" | grep '^box-task' || true)
+  assert_contains "$line" "servarica" "runner names the machine"
+  assert_not_contains "$line" "ServaRica-fmwork" "runner shows the ssh account alias"
+  pass "runner shows the machine name, not the ssh account alias"
+}
+
 test_empty_fleet() {
   local home out
   home=$(make_home empty)
