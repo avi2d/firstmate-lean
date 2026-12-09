@@ -20,6 +20,8 @@ PROJECTS="${FM_PROJECTS_OVERRIDE:-$FM_HOME/projects}"
 . "$SCRIPT_DIR/fm-classify-lib.sh"
 # shellcheck source=bin/fm-mac-load-lib.sh
 . "$SCRIPT_DIR/fm-mac-load-lib.sh"
+# shellcheck source=bin/fm-worker-limit-lib.sh
+. "$SCRIPT_DIR/fm-worker-limit-lib.sh"
 
 disposition=false
 case "${1:-}" in
@@ -163,6 +165,26 @@ if [ -z "$ready_ids" ]; then
   exit 0
 fi
 
+worker_limit_rc=0
+fm_worker_limit_admits "$CONFIG" "$STATE" "" || worker_limit_rc=$?
+case "$worker_limit_rc" in
+  0) supervised="supervised workers $FM_WORKER_LIVE_COUNT/$FM_WORKER_LIMIT" ;;
+  "$FM_WORKER_LIMIT_DEFER_EXIT")
+    if [ "$disposition" = true ]; then
+      IFS=$'\t' read -r id _ <<< "$ready_ids"
+      printf 'READY QUEUE: %s: capacity-full: this home supervises %s/%s live workers (%s). Leave it queued.\n' \
+        "$id" "$FM_WORKER_LIVE_COUNT" "$FM_WORKER_LIMIT" "$FM_WORKER_LIVE_IDS"
+    fi
+    exit 0
+    ;;
+  *)
+    [ "$disposition" = false ] && exit 0
+    IFS=$'\t' read -r id _ <<< "$ready_ids"
+    printf 'READY QUEUE: %s: cannot verify the supervised worker limit (%s). Leave it queued.\n' "$id" "$FM_WORKER_LIMIT_ERROR"
+    exit 0
+    ;;
+esac
+
 admitted_repos=
 refused_repos=
 while IFS=$'\t' read -r id repo; do
@@ -186,7 +208,7 @@ while IFS=$'\t' read -r id repo; do
     fi
   elif [ -n "$route" ]; then
     if [ "$disposition" = true ]; then
-      dispatch_handoff "$id" "route-preflight ($route)"
+      dispatch_handoff "$id" "route-preflight ($route), $supervised"
       exit 0
     fi
     admitted_repos="$admitted_repos|$repo|"
@@ -194,7 +216,7 @@ while IFS=$'\t' read -r id repo; do
     continue
   elif local_host_admits && repo_admits "$project"; then
     if [ "$disposition" = true ]; then
-      dispatch_handoff "$id" queued-with-capacity
+      dispatch_handoff "$id" "queued-with-capacity, $supervised"
       exit 0
     fi
     admitted_repos="$admitted_repos|$repo|"

@@ -9,7 +9,7 @@
 #   A pair list re-runs this script once per pair with the shared flags.
 #   docs/scripts.md and docs/configuration.md own the flags and config files.
 #   --local overrides a project host route for a fresh local worker.
-# Exits 75 when project capacity or the execution host is full and the task stays queued.
+# Exits 75 when this home's worker limit, project capacity, or the execution host is full and the task stays queued.
 # Fresh spawns started together in one home queue on the task-set lock and the project's Treehouse lock, up to FM_SPAWN_LOCK_WAIT_SECONDS (default 300) each, and then refuse.
 # On success prints: spawned <id> harness=<name> kind=<ship|scout> [mode=<mode> yolo=<on|off>] window=<target> worktree=<path>
 set -eu
@@ -180,6 +180,8 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 . "$SCRIPT_DIR/fm-project-capacity-lib.sh"
 # shellcheck source=bin/fm-mac-load-lib.sh
 . "$SCRIPT_DIR/fm-mac-load-lib.sh"
+# shellcheck source=bin/fm-worker-limit-lib.sh
+. "$SCRIPT_DIR/fm-worker-limit-lib.sh"
 # shellcheck source=bin/fm-core-budget-lib.sh
 . "$SCRIPT_DIR/fm-core-budget-lib.sh"
 # shellcheck source=bin/fm-browser-suite-lib.sh
@@ -1469,6 +1471,22 @@ if [ "$RELAUNCH" -eq 0 ]; then
     exit 1
   fi
   SPAWN_TASK_SET_LOCK_HELD=1
+fi
+# An execution home is a runner for other homes' workers, so only machine limits apply there.
+if [ "$RELAUNCH" -eq 0 ] && ! fm_home_is_execution_home; then
+  worker_limit_rc=0
+  fm_worker_limit_admits "$CONFIG" "$STATE" "$ID" || worker_limit_rc=$?
+  case "$worker_limit_rc" in
+    0) ;;
+    "$FM_WORKER_LIMIT_DEFER_EXIT")
+      echo "deferred: this home supervises at most $FM_WORKER_LIMIT worker(s) at once across all runners, and $FM_WORKER_LIVE_COUNT are live ($FM_WORKER_LIVE_IDS); task $ID was not launched and its backlog item stays queued - dispatch it again once one of them finishes, records its ready PR, or is cleaned up" >&2
+      exit "$FM_WORKER_LIMIT_DEFER_EXIT"
+      ;;
+    *)
+      echo "error: spawn refused: this home's supervised worker limit cannot be checked ($FM_WORKER_LIMIT_ERROR); fix it so the limit is known (docs/configuration.md \"Supervised worker limit\")" >&2
+      exit 1
+      ;;
+  esac
 fi
 if [ "$RELAUNCH" -eq 0 ] && [ "$LOCAL_OVERRIDE" -eq 0 ] && [ "${#POS[@]}" -ge 2 ]; then
   remote_project=$SPAWN_PROJECT_NAME

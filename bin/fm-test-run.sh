@@ -382,7 +382,7 @@ family_for_basename() {
     fm-git-strip-ai-trailers.test.sh|fm-home-write-diff.test.sh|\
     fm-trace-context-spawn.test.sh|\
     fm-spawn-compact-adviser-disable.test.sh|\
-    fm-project-capacity.test.sh|\
+    fm-project-capacity.test.sh|fm-worker-limit.test.sh|\
     fm-teardown-endpoint-safety.test.sh)
       printf '%s\n' backend-dispatch
       ;;

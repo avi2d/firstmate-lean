@@ -10,6 +10,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Firstmate's code, private files, or project location | [FM_HOME](#fm_home) and [operational home layout](#operational-home-layout-and-state) |
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend) and [harness support](#harness-support) |
 | Worker accounts, excluded tools, or launch environment | [Pi account pin](#worker-account-pin-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
+| How many workers run at once | [Supervised worker limit](#supervised-worker-limit) and [project capacity](#project-capacity-configproject-capacity) |
 | Projects that run tests and builds outside the worker host | [Remote-only tests](#remote-only-tests) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [Calm preference](#calm-preference-configcalm), and [Pi tool-time cap](#pi-tool-time-cap) |
@@ -1544,6 +1545,31 @@ When orc is missing, or the worker is sandboxed or in the cloud, the worker laun
 When `orc heavy path` fails, prints no folder, or runs past `FM_HEAVY_PATH_TIMEOUT` seconds, 20 by default, a local launch does the same.
 On an execution home, the spawn or relaunch stops instead and prints orc's own error, so a remote worker never starts without the stand-ins.
 `bin/fm-capacity.sh` adds the machine's running and queued heavy calls to its report, read fresh from `orc heavy check --json` each time and never stored.
+
+## Supervised worker limit
+
+A home supervises at most 8 live workers at once, counted across every runner: its local machine and every execution home it routes work to.
+The 8 ships in git, in [`bin/fm-worker-limit-lib.sh`](../bin/fm-worker-limit-lib.sh), so every home gets it without local setup.
+The optional local, gitignored `config/worker-limit` overrides it for one home with a single positive integer:
+
+```text
+# this home supervises five workers at once
+5
+```
+
+Blank lines and text after `#` are ignored.
+A second number, a value that is not a positive integer, or an unreadable file refuses every fresh ship or scout spawn until it is fixed.
+
+A worker holds a place from launch until its latest status is done or failed, or its record carries a ready PR.
+A worker waiting on a decision, a blocker, or a set time still holds its place, because the home still supervises it.
+At the limit, `bin/fm-spawn.sh` stops before it contacts any runner or moves the backlog item: it launches nothing, prints one `deferred:` line naming the limit, the live count, and the live workers, and exits 75, so the item stays queued.
+A relaunch takes no new place and is not checked.
+An execution home does not apply the limit to the workers it runs for other homes, because the supervising home already counts them.
+The ready-capacity check leaves the next ready item queued at the limit and shows the live count against the limit when it hands an item to dispatch.
+The session-start digest shows the same count under its machine worker limits.
+
+The limit is the first of two checks.
+Under it, the machine limits in [project capacity](#project-capacity-configproject-capacity), `@heavy-limit` and `@load-limit`, decide which runner takes the worker: a project with `host=<first>,<second>` tries each runner in that order and starts on the first with room, as [remote workers](remote-workers.md) describes.
 
 ## Project capacity (config/project-capacity)
 
