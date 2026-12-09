@@ -238,9 +238,18 @@ const scriptEnv = {
 const QUOTABLE_REPORT_MIN_LENGTH = 24;
 
 // The captain reads rendered markdown, so a faithful quote may drop the
-// emphasis and code markers or join paragraphs the stored text keeps.
-function asRenderedReportText(text: string): string {
-  return text.replace(/\*\*|__|~~|`/g, "").replace(/\s+/g, " ").trim();
+// markup or join paragraphs the stored text keeps. A link renders as its
+// label, so both the label alone and the label with its address are kept.
+function renderedReportVariants(text: string): string[] {
+  const rendered = (link: (label: string, url: string) => string) => text
+    .replace(/!?\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (_match, label: string, url: string) => link(label, url))
+    .replace(/<(https?:\/\/[^>\s]+)>/g, "$1")
+    .replace(/^[ \t]*(?:#{1,6}|>+|[-*+]|\d+[.)])[ \t]+/gm, "")
+    .replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, "$1")
+    .replace(/\*|_|~~|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return [rendered((label) => label), rendered((label, url) => `${label} ${url}`)];
 }
 
 function offerEligible(offer: BranchDispatchOffer): boolean {
@@ -2426,8 +2435,8 @@ ${context.command}
             if (!outcome.terminal) return refuse(receipt.seq, "not marked terminal; omit its handoff and keep through unchanged");
             const url = outcome.summary.match(/https:\/\/[^\s)>]+\/pull\/[0-9]+/)?.[0];
             if (url && !receipt.proof.includes(url)) return refuse(receipt.seq, `quote report text that includes the full PR URL ${url}`);
-            const quote = asRenderedReportText(receipt.proof);
-            if (quote.length < QUOTABLE_REPORT_MIN_LENGTH) {
+            const quotes = renderedReportVariants(receipt.proof);
+            if (quotes[0].length < QUOTABLE_REPORT_MIN_LENGTH) {
               return refuse(receipt.seq, `quote at least ${QUOTABLE_REPORT_MIN_LENGTH} characters of report text, not markdown markers`);
             }
             const earlier = receipt.disposition === "already-reported";
@@ -2437,7 +2446,7 @@ ${context.command}
               return earlier !== current;
             });
             const quoted = eligible.some((content) => content.some((part) =>
-              part.type === "text" && asRenderedReportText(part.text).includes(quote)));
+              part.type === "text" && renderedReportVariants(part.text).some((shown) => quotes.some((quote) => shown.includes(quote)))));
             if (!quoted) {
               if (earlier) {
                 return refuse(receipt.seq, "quote exact visible text from an earlier assistant message on this session branch, not the branch note or backlog; thinking and tool arguments are not shown to the captain, so a report drafted there was never sent: send it as a visible reply and quote it as already-reported on the next request");
@@ -2445,7 +2454,7 @@ ${context.command}
               const silent = !eligible.some((content) => content.some((part) => part.type === "text" && part.text.trim() !== ""));
               return refuse(receipt.seq, silent
                 ? "this assistant message has no visible reply text, so the captain was sent no report; thinking is not shown. Write the visible report before the tool call in the same assistant message, or send it as your final reply and quote it as already-reported on the next request"
-                : "write the visible report before the tool call in the same assistant message, or send it as your final reply and quote it as already-reported on the next request");
+                : "this assistant message has visible reply text, but your quote does not match it. Do not resend the report: copy a passage of it exactly as the captain sees it (markdown markers may be dropped), or send it as your final reply and quote it as already-reported on the next request");
             }
           }
         }

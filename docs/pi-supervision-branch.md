@@ -410,7 +410,8 @@ The other half is processing, because a blocker, a decision, or a ready PR needs
    For `reported` or `blocker-routed`, write the visible report before the tool call in the same assistant message, including when calling through codemode.
    If the report is a separate final reply, wait for the next processing request and use `already-reported` to quote that reply without repeating it.
    The tool checks assistant text on the current session branch, not a future final reply, the contents of a tool call, or thinking, which the captain never sees.
-   It compares the text as rendered, so a quote may keep or drop bold, strikethrough and inline-code markers and may join paragraphs with one space.
+   It compares the text as rendered, so a quote may keep or drop emphasis, strikethrough and inline-code markers, heading, list and quote markers, and a link's address, and may join paragraphs and list items with one space.
+   A quote that does not match a visible report in the same assistant message is refused as a mismatch, not as a misplaced report: copy a passage as the captain sees it instead of resending the report.
    Omit handoffs for rows not marked terminal.
    The branch note and a closed backlog item are not evidence of main's reply.
 
