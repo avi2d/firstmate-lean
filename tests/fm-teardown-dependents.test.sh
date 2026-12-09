@@ -47,6 +47,7 @@ case " $* " in
     [ -n "${FM_FAKE_LSOF_CWD_FILE:-}" ] && [ -f "$FM_FAKE_LSOF_CWD_FILE" ] || exit 0
     while IFS=: read -r pid dir || [ -n "${pid:-}" ]; do
       [ -n "${pid:-}" ] && [ -n "${dir:-}" ] || continue
+      kill -0 "$pid" 2>/dev/null || continue
       printf 'p%s\nfcwd\nn%s\n' "$pid" "$dir"
     done < "$FM_FAKE_LSOF_CWD_FILE"
     exit 0
@@ -237,6 +238,7 @@ test_local_apps_owner_pid_refuses() {
   rc=$?
   set -e
   kill "$sleeper" 2>/dev/null || true
+  wait "$sleeper" 2>/dev/null || true
   expect_code 1 "$rc" "local-apps-owner: teardown should refuse while a registration names a pid it would reap"
   assert_grep "REFUSED" "$case_dir/stderr" "local-apps-owner: refusal is not labeled REFUSED"
   assert_grep "$sleeper" "$case_dir/stderr" "local-apps-owner: refusal does not name the owner pid"
@@ -273,7 +275,15 @@ test_force_deletes_despite_live_dependent() {
   add_fake_docker "$case_dir"
   record_container_mounts "$case_dir" stand-1 "$case_dir/tasktmp/compose-cache"
   add_fake_local_apps "$case_dir"
-  ( cd "$case_dir/tasktmp" && exec sleep 120 ) & sleeper=$!
+  ( ( cd "$case_dir/tasktmp" && printf '%s' "$BASHPID" > "$case_dir/sleeper.pid" && exec sleep 120 ) & )
+  for _ in $(seq 1 100); do
+    if [ -s "$case_dir/sleeper.pid" ] && [ "$(ps -p "$(cat "$case_dir/sleeper.pid")" -o comm= 2>/dev/null | tr -d '[:space:]')" = sleep ]; then
+      break
+    fi
+    sleep 0.1
+  done
+  sleeper=$(cat "$case_dir/sleeper.pid" 2>/dev/null || true)
+  [ -n "${sleeper:-}" ] || fail "force: the fixture sleeper never started"
   printf '%s:%s\n' "$sleeper" "$case_dir/tasktmp" > "$case_dir/lsof-cwd"
   printf '%s\n' "stand-demo port=3100 pid=$sleeper" > "$case_dir/registrations"
   set +e
@@ -283,8 +293,10 @@ test_force_deletes_despite_live_dependent() {
     run_teardown "$case_dir" --force > "$case_dir/stdout" 2> "$case_dir/stderr"
   rc=$?
   set -e
-  kill "$sleeper" 2>/dev/null || true
-  expect_code 0 "$rc" "force: teardown should delete despite live dependents with --force"
+  kill -KILL "$sleeper" 2>/dev/null || true
+  if [ "$rc" -ne 0 ]; then
+    fail "force: teardown should delete despite live dependents with --force: expected exit 0, got $rc; teardown stderr was: $(cat "$case_dir/stderr")"
+  fi
   assert_absent "$case_dir/tasktmp" "force: teardown left the tasktmp behind despite --force"
   assert_absent "$case_dir/state/task-x1.meta" "force: teardown left the task record behind despite --force"
   pass "teardown with --force deletes despite live container and registration dependents"
