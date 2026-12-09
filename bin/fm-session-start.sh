@@ -194,6 +194,8 @@ PRIMARY_HARNESS=$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null || printf unknown)
 . "$SCRIPT_DIR/fm-project-tiers-lib.sh"
 # shellcheck source=bin/fm-project-owner-lib.sh
 . "$SCRIPT_DIR/fm-project-owner-lib.sh"
+# shellcheck source=bin/fm-worker-limit-lib.sh
+. "$SCRIPT_DIR/fm-worker-limit-lib.sh"
 . "${SCRIPT_DIR%/bin}/bin/fm-backlog-transition-lib.sh"
 . "${SCRIPT_DIR%/bin}/bin/fm-remote-registry-lib.sh"
 # shellcheck source=bin/fm-startup-memory-budget-lib.sh
@@ -1106,6 +1108,11 @@ elif [ -n "$overdue_promises" ]; then
   printf '%s\n' "$overdue_promises"
 fi
 subsection "Machine worker limits"
+if fm_worker_limit_config "$CONFIG" && fm_worker_live_count "$STATE" ""; then
+  printf 'supervised by this home: %s/%s live workers across all runners\n' "$FM_WORKER_LIVE_COUNT" "$FM_WORKER_LIMIT"
+else
+  printf 'supervised by this home: worker limit unavailable: %s\n' "$FM_WORKER_LIMIT_ERROR"
+fi
 if capacity_out=$("$SCRIPT_DIR/fm-session-start.sh" --heavy-limit 2>&1); then
   printf 'local: %s\n' "$capacity_out"
 else
