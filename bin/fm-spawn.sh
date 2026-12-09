@@ -1278,19 +1278,27 @@ if [ "$RELAUNCH" -ne 1 ]; then
     exit 1
   fi
 fi
+resolve_project_dir_arg() {
+  local path=$1
+  case "$path" in
+  projects/*) printf '%s/%s\n' "$PROJECTS" "${path#projects/}" ;;
+  /*) printf '%s\n' "$path" ;;
+  *)
+    if [ -d "$PROJECTS/$path" ]; then
+      printf '%s/%s\n' "$PROJECTS" "$path"
+    else
+      printf '%s\n' "$path"
+    fi
+    ;;
+  esac
+}
+
 # Ownership is decided before any lock, record, or endpoint exists, so a refused
 # spawn leaves this home exactly as it was.
 SPAWN_PROJECT_PATH=
 SPAWN_PROJECT_NAME=
 if [ "$RELAUNCH" -eq 0 ] && [ "${#POS[@]}" -ge 2 ]; then
-  case ${POS[1]} in
-    projects/*) SPAWN_PROJECT_PATH="$PROJECTS/${POS[1]#projects/}" ;;
-    /*) SPAWN_PROJECT_PATH=${POS[1]} ;;
-    *)
-      SPAWN_PROJECT_PATH=${POS[1]}
-      [ ! -d "$PROJECTS/$SPAWN_PROJECT_PATH" ] || SPAWN_PROJECT_PATH="$PROJECTS/$SPAWN_PROJECT_PATH"
-      ;;
-  esac
+  SPAWN_PROJECT_PATH=$(resolve_project_dir_arg "${POS[1]}")
   SPAWN_PROJECT_NAME=$(python3 "$SCRIPT_DIR/fm-project-name.py" "$DATA/projects.md" "$SPAWN_PROJECT_PATH") || exit 1
   # shellcheck source=bin/fm-project-owner-lib.sh
   . "$SCRIPT_DIR/fm-project-owner-lib.sh"
@@ -1959,14 +1967,6 @@ effort_flag_for_harness() {
 
 json_escape() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
-}
-
-resolve_project_dir_arg() {
-  local path=$1
-  case "$path" in
-  projects/*) printf '%s/%s\n' "$PROJECTS" "${path#projects/}" ;;
-  *) printf '%s\n' "$path" ;;
-  esac
 }
 
 
