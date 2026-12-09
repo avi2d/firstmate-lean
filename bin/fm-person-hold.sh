@@ -454,6 +454,7 @@ body_has_resolution_record() {  # <task-body>
     *"Resolution recorded by fm-captain-hold."*"Captain decision:"*) return 0 ;;
     *"Resolution recorded by fm-decision-hold."*"Captain decision:"*) return 0 ;;
     *"Resolution recorded by fm-captain-hold."*"Reconciliation evidence:"*) return 0 ;;
+    *"Resolution recorded by fm-person-hold."*"Reconciliation evidence:"*) return 0 ;;
   esac
   return 1
 }
@@ -477,7 +478,7 @@ resolution_record_count() {  # <task-body>
   local body
   body=$(decode_shown_value "$1") || return 1
   printf '%s\n' "$body" \
-    | grep -Ec '^Resolution recorded by fm-(captain|decision)-hold\.$' || true
+    | grep -Ec '^Resolution recorded by fm-(captain|decision|person)-hold\.$' || true
 }
 
 # The newest record's `Resolution mode:` value; empty for a record predating it.
