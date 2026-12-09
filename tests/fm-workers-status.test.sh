@@ -161,6 +161,34 @@ test_title_shows_name_not_remote_path() {
   pass "title shows the project name, never a path"
 }
 
+test_pr_shows_short_ref() {
+  local home fakebin out same cross
+  home=$(make_home short-pr)
+  cat > "$home/data/backlog.md" <<'EOF'
+## In flight
+- [ ] same-repo - Same repo work (repo: alpha) (kind: ship) (since 2026-12-09)
+- [ ] cross-repo - Cross repo work (repo: alpha) (kind: ship) (since 2026-12-09)
+EOF
+  fm_write_herdr_meta "$home/state/same-repo.meta" "firstmate:w1:p-same" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.1.1" "pr=https://github.com/o/alpha/pull/9"
+  printf 'working: building\n' > "$home/state/same-repo.status"
+  fm_write_herdr_meta "$home/state/cross-repo.meta" "firstmate:w1:p-cross" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.2.2" "pr=https://github.com/o/beta/pull/12"
+  printf 'working: building\n' > "$home/state/cross-repo.status"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  same=$(printf '%s\n' "$out" | grep '^same-repo' || true)
+  cross=$(printf '%s\n' "$out" | grep '^cross-repo' || true)
+  assert_contains "$same" "#9" "same-repo PR shortens to its number"
+  assert_contains "$cross" "beta#12" "foreign-repo PR names its repo"
+  assert_not_contains "$out" "https://" "PR column shows the full URL"
+  pass "PR shows a short ref, naming the repo only when foreign"
+}
+
 test_empty_fleet() {
   local home out
   home=$(make_home empty)
