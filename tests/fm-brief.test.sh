@@ -2087,3 +2087,37 @@ test_report_type_unknown_is_refused_before_writing
 
 
 
+
+fill_task_sections() {  # <brief> <intent> <spec>
+  local brief=$1 intent=$2 spec=$3 text
+  text=$(cat "$brief")
+  text=${text/'{TASK}'/$intent}
+  text=${text/'{FIRSTMATE_SPEC}'/$spec}
+  printf '%s\n' "$text" > "$brief"
+}
+
+test_heading_line_in_task_text_does_not_cut_the_task_sections() {
+  local home kind brief intent spec got
+  local -a scaffold
+  intent=$'Fix the report.\n# Notes\nIntent text after a level-one heading line.\n## Details\nIntent text after a level-two heading line.\n```\n# Fenced\n```'
+  spec=$'Spec text.\n# Plan\nSpec text after a level-one heading line.\n## Check\nSpec text after a level-two heading line.'
+  for kind in ship scout ship-herdr; do
+    home="$TMP_ROOT/heading-line-$kind"
+    mkdir -p "$home/data"
+    case "$kind" in
+      ship) scaffold=(--mode direct-PR) ;;
+      scout) scaffold=(--scout) ;;
+      ship-herdr) scaffold=(--mode direct-PR --herdr-lab) ;;
+    esac
+    FM_HOME="$home" "$ROOT/bin/fm-brief.sh" heading-task some-proj "${scaffold[@]}" >/dev/null 2>&1 || fail "$kind scaffold was refused"
+    brief="$home/data/heading-task/brief.md"
+    fill_task_sections "$brief" "$intent" "$spec"
+    got=$(bash -c '. "$1"; fm_brief_task_heading_body "$2" "## Captain'"'"'s intent"' _ "$ROOT/bin/fm-brief-heading-lib.sh" "$brief")
+    assert_equals "$intent" "$got" "$kind: a heading line in the intent cut the Captain's intent the worker sees"
+    got=$(bash -c '. "$1"; fm_brief_task_heading_body "$2" "## Firstmate spec"' _ "$ROOT/bin/fm-brief-heading-lib.sh" "$brief")
+    assert_equals "$spec" "$got" "$kind: a heading line in the task text cut or leaked into the Firstmate spec"
+  done
+  pass "fm-brief.sh: a heading line inside the task text does not cut the task sections"
+}
+
+test_heading_line_in_task_text_does_not_cut_the_task_sections

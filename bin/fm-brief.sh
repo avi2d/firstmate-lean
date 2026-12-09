@@ -26,6 +26,7 @@ For ships:
 
 Ships deliver through their selected mode; scouts deliver a report.
 Fill both Task subsections before spawning the worker.
+A heading line written inside a subsection is task text and does not end it.
 Refuses to overwrite an existing brief.
 EOF
 }
