@@ -382,6 +382,12 @@ function done(book, ticket, options, now, project) {
   });
 }
 
+function listingTasks(book, project, includeDrafts) {
+  const active = Array.from(book.tickets.values()).filter(ticket => !ticket.archived);
+  const drafts = includeDrafts ? book.drafts() : [];
+  return active.concat(drafts).sort(taskOrder).map(project);
+}
+
 function main(root, verb, args) {
   const command = Object.hasOwn(aliases, verb ?? '') ? aliases[verb] : verb;
   if (!command || command === '--help' || command === '-h') {
@@ -400,9 +406,7 @@ function main(root, verb, args) {
   const project = ticket => projectTask(ticket, book.tickets, now);
   if (command === 'add') return add(book, positionals, options, now, project);
   if (command === 'list' || command === 'ready') {
-    const active = Array.from(book.tickets.values()).filter(ticket => !ticket.archived);
-    const drafts = !options.state || options.state === 'draft' ? book.drafts() : [];
-    const tasks = active.concat(drafts).sort(taskOrder).map(project);
+    const tasks = listingTasks(book, project, !options.state || options.state === 'draft');
     return command === 'ready' ? ready(tasks, options) : describeTasks(tasks, options);
   }
 
@@ -421,15 +425,19 @@ function main(root, verb, args) {
   }
 }
 
-try {
-  const [root, verb, ...args] = process.argv.slice(2);
-  console.log(main(root, verb, args));
-} catch (error) {
-  if (error instanceof CliFailure) {
-    console.log([`error: ${scalar(error.message)}`, `code: ${error.code}`, ...(error.hints.length ? help(error.hints, true) : [])].join('\n'));
-    process.exitCode = error.code === 'NOT_FOUND' ? 1 : 2;
-  } else {
-    console.error(`fm-tasks-axi: ${error.message}`);
-    process.exitCode = 2;
+module.exports = { listingTasks, describeTasks, ready };
+
+if (require.main === module) {
+  try {
+    const [root, verb, ...args] = process.argv.slice(2);
+    console.log(main(root, verb, args));
+  } catch (error) {
+    if (error instanceof CliFailure) {
+      console.log([`error: ${scalar(error.message)}`, `code: ${error.code}`, ...(error.hints.length ? help(error.hints, true) : [])].join('\n'));
+      process.exitCode = error.code === 'NOT_FOUND' ? 1 : 2;
+    } else {
+      console.error(`fm-tasks-axi: ${error.message}`);
+      process.exitCode = 2;
+    }
   }
 }

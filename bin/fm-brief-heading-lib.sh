@@ -8,8 +8,7 @@
 # and the task text bin/fm-dispatch-resolve.sh sends to the router, so every
 # consumer sees the same section bodies.
 
-# Task text is free prose: a `# Notes` line in it is not a boundary, so the
-# Task section ends only at a heading the scaffold writes after it.
+# Scaffolded Task text can contain headings, so its boundary is the scaffold's next section.
 FM_BRIEF_TASK_END_HEADINGS=$'# Herdr isolation - HARD SAFETY CONTRACT\n# Herdr lifecycle declaration - NOT ENABLED\n# Setup'
 FM_BRIEF_TASK_SUBSECTIONS=$'## Captain\'s intent\n## Firstmate spec'
 
@@ -140,8 +139,18 @@ fm_brief_omit_lines() {
   fm_brief_heading_parse "$1" '' omit-lines "$2"
 }
 
+fm_brief_has_task_boundary() {
+  local boundary task
+  task=$(fm_brief_heading_parse "$1" '# Task' body)
+  fm_brief_heading_parse - "## Captain's intent" present >/dev/null <<< "$task" || return 1
+  while IFS= read -r boundary; do
+    fm_brief_heading_parse "$1" "$boundary" present >/dev/null && return 0
+  done <<< "$FM_BRIEF_TASK_END_HEADINGS"
+  return 1
+}
+
 fm_brief_heading_body() {  # <file> <heading>
-  if [ "$2" = "# Task" ]; then
+  if [ "$2" = "# Task" ] && fm_brief_has_task_boundary "$1"; then
     fm_brief_heading_parse "$1" "$2" body '' "$FM_BRIEF_TASK_END_HEADINGS"
   else
     fm_brief_heading_parse "$1" "$2" body

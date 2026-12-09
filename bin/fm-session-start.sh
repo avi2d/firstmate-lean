@@ -95,6 +95,11 @@ fi
 SESSION_START_STAGES='lock role bootstrap wake-queue supervision-instructions read-once fleet-state network-checks context next-step'
 
 stage() {  # <stage-name>: breadcrumb for the parent's truncation banner
+  if [ -n "${FM_TIMING_LOG:-}" ]; then
+    fm_timing_record digest "$timed_stage" "$stage_started"
+    timed_stage=$1
+    stage_started=$(fm_timing_now_ms)
+  fi
   [ -n "${FM_SESSION_START_STAGE_FILE:-}" ] || return 0
   printf '%s\n' "$1" > "$FM_SESSION_START_STAGE_FILE" 2>/dev/null || true
 }
@@ -174,6 +179,13 @@ if [ -z "${FM_SESSION_START_STAGE_FILE:-}" ]; then
   fi
   rm -f "$SESSION_START_STAGE_FILE" 2>/dev/null || true
   exit 0
+fi
+
+if [ -n "${FM_TIMING_LOG:-}" ]; then
+  . "${SCRIPT_DIR%/bin}/bin/fm-timing-lib.sh"
+  fm_timing_epoch_ensure
+  timed_stage=setup
+  stage_started=$(fm_timing_now_ms)
 fi
 
 PRIMARY_HARNESS=$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null || printf unknown)
@@ -450,9 +462,7 @@ print_backlog_summary_groups() {
 backlog_digest_query() {
   local path=$1
   shift
-  if [ -z "$path" ]; then
-    FM_DATA_OVERRIDE="$DATA" FM_CONFIG_OVERRIDE="$CONFIG" bash "$SCRIPT_DIR/fm-tasks-axi.sh" "$@"
-  elif [ "$1" = ready ]; then
+  if [ "$1" = ready ]; then
     shift
     fm_tasks_axi_ready_with_priority "$@" --file "$path"
   else
@@ -510,19 +520,34 @@ print_host_order_refusals() {
   printf '%s\n' "${refusals:-machine order check failed without output}"
 }
 
+load_backlog_groups() {
+  local path=$1 in_flight_fields=$2 groups
+  if [ -z "$path" ]; then
+    fm_project_owners_read || { err=$FM_PROJECT_OWNERS_ERROR; return 1; }
+    groups=$(python3 "$SCRIPT_DIR/fm-backlog-md/locked.py" "$DATA" .fm-backlog-md.lock \
+      "$SCRIPT_DIR/fm-backlog-md/startup.cjs" digest "$in_flight_fields" "$BACKLOG_FIELDS" 2>&1) || { err=$groups; return 1; }
+    if ! in_flight=$(jq -er .inFlight <<< "$groups") || ! held=$(jq -er .held <<< "$groups") ||
+      ! blocked=$(jq -er .blocked <<< "$groups") || ! ready=$(jq -er .ready <<< "$groups"); then
+      err='could not decode the Backlog.md digest'
+      return 1
+    fi
+    fm_project_owners_foreign "$FM_HOME"
+    if [ -n "$FM_PROJECT_OWNERS_FOREIGN" ]; then
+      ready=$(printf '%s\n' "$ready" | fm_project_owners_filter_ready) || { err='could not filter ready work by home'; return 1; }
+    fi
+    return 0
+  fi
+  in_flight=$(backlog_digest_query "$path" list --state in_flight --fields "$in_flight_fields" 2>&1) || { err=$in_flight; return 1; }
+  held=$(backlog_digest_query "$path" list --state held --fields "$BACKLOG_FIELDS" 2>&1) || { err=$held; return 1; }
+  blocked=$(backlog_digest_query "$path" list --state queued --blocked --fields "$BACKLOG_FIELDS" 2>&1) || { err=$blocked; return 1; }
+  ready=$(backlog_digest_query "$path" ready 2>&1) || { err=$ready; return 1; }
+}
+
 print_backlog_backend_compact() {
   local path=$1 backend=tasks-axi in_flight_fields=$BACKLOG_FIELDS in_flight held blocked ready drafts err
   [ -n "$path" ] || backend=Backlog.md
   [ "$REEMIT" -eq 0 ] || in_flight_fields=held
-  if ! in_flight=$(backlog_digest_query "$path" list --state in_flight --fields "$in_flight_fields" 2>&1); then
-    err=$in_flight
-  elif ! held=$(backlog_digest_query "$path" list --state held --fields "$BACKLOG_FIELDS" 2>&1); then
-    err=$held
-  elif ! blocked=$(backlog_digest_query "$path" list --state queued --blocked --fields "$BACKLOG_FIELDS" 2>&1); then
-    err=$blocked
-  elif ! ready=$(backlog_digest_query "$path" ready 2>&1); then
-    err=$ready
-  else
+  if load_backlog_groups "$path" "$in_flight_fields"; then
     if [ "$REEMIT" -eq 1 ]; then
       print_backlog_reemit_groups "$in_flight" "$held" "$blocked" "$backend"
     else
@@ -536,7 +561,7 @@ print_backlog_backend_compact() {
       fi
       print_ready_queued_bounded "$(printf '%s\n' "$ready" | ready_owned_by_this_home)"
     else
-      print_ready_queued_bounded "$(printf '%s\n' "$ready" | sed '/^drafts\[/,$d' | ready_owned_by_this_home)"
+      print_ready_queued_bounded "$(printf '%s\n' "$ready" | sed '/^drafts\[/,$d')"
       drafts=$(printf '%s\n' "$ready" | strip_axi_help | sed -n '/^drafts\[/,$p')
       if [ -n "$drafts" ]; then
         printf '\ndrafts (not dispatchable):\n'
@@ -1289,4 +1314,7 @@ if [ "$READ_ONLY" -eq 0 ] && [ "$REEMIT" -eq 0 ]; then
   fi
 fi
 
+if [ -n "${FM_TIMING_LOG:-}" ]; then
+  fm_timing_record digest "$timed_stage" "$stage_started"
+fi
 exit 0
