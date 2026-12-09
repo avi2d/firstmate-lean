@@ -374,6 +374,8 @@ The wrapper supports `show`, `add`, `list`, `ready`, `update`, `done`, `block`, 
 Use `update --body` to replace a task body.
 Use `add --parent <id>` to record the new ticket as a subtask of an open ticket.
 The wrapper rejects `note`, as does tasks-axi.
+The wrapper's `done` refuses a task whose `state/<id>.meta` still exists, because that task is in flight and its pull request may be open.
+`bin/fm-teardown.sh` closes the row once the work has landed.
 The wrapper finds tickets by their `id` field, not their filename or labels such as `old:blog-page-work`.
 `list` includes drafts, and `list --state draft` shows only drafts.
 `ready` and the session-start digest show drafts from `data/backlog/drafts` in a separate section.
