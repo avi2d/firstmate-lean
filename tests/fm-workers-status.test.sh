@@ -249,6 +249,18 @@ test_runner_shows_machine_name() {
   pass "runner shows the machine name, not the ssh account alias"
 }
 
+test_footer_counts_live_buckets() {
+  local home fakebin out footer
+  home=$(make_home live-buckets)
+  write_fixture "$home"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  footer=$(printf '%s\n' "$out" | tail -1)
+  [ "$footer" = "1 live · 2 idle · 1 finished · 3 of 8" ] \
+    || fail "live count includes down workers: got '$footer' in: $out"
+  pass "footer counts each live state once"
+}
+
 test_empty_fleet() {
   local home out
   home=$(make_home empty)
