@@ -189,6 +189,27 @@ EOF
   pass "PR shows a short ref, naming the repo only when foreign"
 }
 
+test_status_shortens_pr_urls() {
+  local home fakebin out line
+  home=$(make_home short-status)
+  cat > "$home/data/backlog.md" <<'EOF'
+## In flight
+- [ ] note-task - Note work (repo: alpha) (kind: ship) (since 2026-12-09)
+EOF
+  fm_write_herdr_meta "$home/state/note-task.meta" "firstmate:w1:p-note" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.1.1" "pr=https://github.com/o/alpha/pull/9"
+  printf 'paused: PR https://github.com/o/alpha/pull/9 needs a look\n' > "$home/state/note-task.status"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  line=$(printf '%s\n' "$out" | grep '^note-task' || true)
+  assert_contains "$line" "paused" "status keeps its verb"
+  assert_contains "$line" "#9" "status shortens the PR url already in PR"
+  assert_not_contains "$out" "https://" "status repeats a url already in PR"
+  pass "status keeps the verb and shortens urls like PR does"
+}
+
 test_empty_fleet() {
   local home out
   home=$(make_home empty)
