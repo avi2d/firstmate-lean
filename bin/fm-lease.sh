@@ -1,43 +1,46 @@
 #!/usr/bin/env bash
 # fm-lease.sh - claim, release, inspect, and sweep per-task supervision leases.
-#
-# The lease contract itself (file format, actors, staleness, guard semantics)
-# is owned by bin/fm-lease-lib.sh; this is the command surface the two
-# supervision actors use around the overlap set (steering, stopping, cleanup,
-# backlog status, stuck-worker recovery). "backlog" is the reserved resource
-# the branch prompt claims around its own backlog writes; main's tasks-axi path
-# is deliberately unguarded in this scope.
-#
-# Usage:
-#   fm-lease.sh claim <task> [--actor main|branch]
-#       Take the lease for the calling actor. Idempotent for the holder (the
-#       claim refreshes its own lease). Refuses with exit 6 while the other
-#       actor holds a live lease. A stale lease (dead pid, or a torn record)
-#       is cleared and re-claimed.
-#   fm-lease.sh release <task> [--actor main|branch]
-#       Drop the calling actor's lease. Releasing a lease the actor does not
-#       hold is a silent no-op, so a retry after a partial failure is safe.
-#       Naming the other actor is refused loudly.
-#   fm-lease.sh check <task>
-#       Print "<actor> <pid> <epoch> <live|stale>" for a held lease, or
-#       nothing (exit 1) when the task is unleased.
-#   fm-lease.sh release-actor --actor main|branch
-#       Drop every lease the named actor holds; the Pi branch extension runs
-#       this at generation activation so a replaced branch conversation's
-#       leases never outlive it.
-#   fm-lease.sh sweep
-#       Remove every provably stale lease in this home. Run at session start
-#       (a lease held by a dead actor is cleared at session start); safe to
-#       run any time - a live lease is never touched.
-#
-# The default actor is $FM_SUPERVISION_ACTOR (else main); when --actor is
-# supplied for a mutation, it must name that calling actor. Exit codes: 0 ok,
-# 1 check-miss, 2 usage, 6 refused (other actor holds or actor mismatch).
+# The lease contract is owned by bin/fm-lease-lib.sh; --help describes each command.
+
 set -eu
 
 USAGE='usage: fm-lease.sh claim|release <task> [--actor main|branch] | release-actor --actor main|branch | check <task> | sweep'
+help_text() {
+  cat <<'HELP'
+Commands:
+  claim <task> [--actor main|branch]
+      Take the lease for the calling actor. Idempotent for the holder: a claim
+      refreshes the holder's own lease and restarts its time limit. Refuses
+      with exit 6 while the other actor holds a live lease. A stale lease (dead
+      pid, torn record, or a claim older than FM_LEASE_TTL_SECONDS, default
+      1800) is cleared and re-claimed, so a holder whose tool call timed out
+      before its release frees the task by itself; a holder still working
+      claims again to renew.
+  release <task> [--actor main|branch]
+      Drop the calling actor's lease. Releasing a lease the actor does not
+      hold is a silent no-op, so a retry after a partial failure is safe.
+      Naming the other actor is refused loudly.
+  check <task>
+      Print "<actor> <pid> <epoch> <live|stale>" for a held lease, or nothing
+      (exit 1) when the task is unleased. A claim older than
+      FM_LEASE_TTL_SECONDS reads stale.
+  release-actor --actor main|branch
+      Drop every lease the named actor holds; the Pi branch extension runs this
+      at generation activation so a replaced branch conversation's leases
+      never outlive it.
+  sweep
+      Remove every provably stale lease in this home. Run at session start; a
+      live lease is never touched.
+"backlog" is the reserved resource the branch prompt claims around its own
+backlog writes.
+The default actor is $FM_SUPERVISION_ACTOR (else main); when --actor is supplied
+for a mutation, it must name that calling actor.
+Exit codes: 0 ok, 1 check-miss, 2 usage, 6 refused (other actor holds or actor
+mismatch).
+HELP
+}
 case "${1:-}" in
-  --help|-h) printf '%s\n' "$USAGE"; exit 0 ;;
+  --help|-h) { printf '%s\n\n' "$USAGE"; help_text; }; exit 0 ;;
 esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
