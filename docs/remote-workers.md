@@ -122,7 +122,7 @@ Omit a route from the list to keep the project off that route.
 Pass `--local` to `fm-spawn.sh` to start a fresh worker on the local machine instead.
 A project without `host=` starts locally.
 
-A instance can declare its route order once in `config/host-order` and mark the user's own machines there.
+An instance can declare its route order once in `config/host-order` and mark the user's own machines there.
 `fm-spawn.sh` then refuses a project whose `host=` list differs from that order.
 A project tagged `+own` must list the order without its rented routes.
 [Machine order](configuration.md#machine-order) owns the file format, the `+own` tag, and the refusals.

@@ -187,7 +187,7 @@ The empty file is the historical presence-based opt-in form.
 So every instance that had already enabled the projection stays enabled with no migration step.
 No previously enabled instance can be turned off by the default or by the floor.
 
-A instance that never created the file gains the projection at its next Herdr spawn on a supported release.
+An instance that never created the file gains the projection at its next Herdr spawn on a supported release.
 That flip is deliberate.
 It reaches only the Herdr backend, because no other runtime backend has a projection path.
 

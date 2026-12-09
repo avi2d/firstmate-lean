@@ -62,13 +62,13 @@ Decay advances only when a pass runs, so an instance stowed less often than a cl
 ### Optional pass horizon (config/stow-pass-horizon)
 
 The wall-clock horizons above are this skill's default contract, and an instance gets exactly them unless it asks for more.
-A instance may opt in to a second, per-pass horizon by creating the local, gitignored `config/stow-pass-horizon` presence flag.
+An instance may opt in to a second, per-pass horizon by creating the local, gitignored `config/stow-pass-horizon` presence flag.
 While that file is absent nothing else in this section applies: no counter is written, no counter already in a file is read, and every entry decays on its date alone.
 
 Opt in where admission and decay are not commensurable.
 A pass admits the findings that pass produced, so growth is a per-pass quantity, while a wall-clock horizon alone is a per-day one.
 In an instance that stows daily those two rates diverge by the stow cadence, an entry the workers keep exercising never sits unreinforced for 30 wall-clock days, and the date horizon is evaluated vacuously every pass while the file only grows.
-A instance stowed monthly already exceeds its date horizon on a single pass and gains nothing from the flag.
+An instance stowed monthly already exceeds its date horizon on a single pass and gains nothing from the flag.
 
 While the flag is present:
 

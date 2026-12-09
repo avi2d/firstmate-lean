@@ -145,7 +145,7 @@ When `FM_CONFIG_OVERRIDE` is present for tests or specialized setup, it selects 
 Both written values end with one newline.
 `max` is a legacy value from a removed third presentation level.
 Its behavior is now ordinary Calm, so it is still read as `on`.
-A instance upgraded from `max` keeps Calm on rather than dropping to off.
+An instance upgraded from `max` keeps Calm on rather than dropping to off.
 
 ### Saving and reloading the preference
 
@@ -361,7 +361,7 @@ The command's closing message reports both choices as they will take effect.
 The local, gitignored `config/backlog-backend` file selects the backend: `backlog-md`, `tasks-axi`, or `manual`.
 An absent file selects `tasks-axi`.
 The tracked `.tasks.toml` pins the `tasks-axi` markdown backend to `data/backlog.md`, with `done_keep = 10` and an archive at `data/done-archive.md`.
-A instance may instead select another tasks-axi adapter such as Beads through its own `.tasks.toml` or `TASKS_AXI_BACKEND`; firstmate still uses only tasks-axi verbs for routine backlog reads and mutations, and the adapter maps `start` and evidence-bearing `done` transitions to its native statuses and evidence fields.
+An instance may instead select another tasks-axi adapter such as Beads through its own `.tasks.toml` or `TASKS_AXI_BACKEND`; firstmate still uses only tasks-axi verbs for routine backlog reads and mutations, and the adapter maps `start` and evidence-bearing `done` transitions to its native statuses and evidence fields.
 
 ### Backlog.md backend
 
@@ -1036,7 +1036,7 @@ There is no shared learnings file by user decision.
 
 ## External memory tiers (Memory layering section)
 
-A instance may declare memory stores outside firstmate, such as MCP-served knowledge stores, as authoritative for named classes of knowledge.
+An instance may declare memory stores outside firstmate, such as MCP-served knowledge stores, as authoritative for named classes of knowledge.
 No declaration means firstmate's local files under `data/` are the only memory owners, which is the default.
 
 Each declared tier states, in plain prose or a table:
@@ -1078,7 +1078,7 @@ The helper's header owns exact parsing, publication, and report output mechanics
 
 ### Daily startup growth check
 
-A instance can arm a lightweight daily growth monitor with `bin/fm-startup-growth-check.sh arm`.
+An instance can arm a lightweight daily growth monitor with `bin/fm-startup-growth-check.sh arm`.
 It writes `state/startup-growth.check.sh` and binds it through the existing authenticated watcher-check mechanism, so no extra daemon or scheduler is installed.
 Registering it is a reason to watch on the same terms as the [watched-tool check](#watched-tool-updates-configwatched-toolsjson), so an armed instance keeps needing a watcher after its last task is torn down.
 Use `bin/fm-startup-growth-check.sh disarm` to remove the check and its local report record.
@@ -1112,7 +1112,7 @@ The skill text owns the marker spelling, the tick order, and the reinforcement r
 
 A locked session start and each watcher heartbeat, including idle heartbeats, run [`bin/fm-auto-update.sh`](../bin/fm-auto-update.sh).
 It checks this instance's checkout, each distinct checkout named in [Project ownership](#project-ownership), and the [execution routes](#machine-routes) registered in those instances.
-A instance that keeps only private data does not update a shared local checkout.
+An instance that keeps only private data does not update a shared local checkout.
 Each checkout follows its configured source and advances only by fast-forward, without changing project clones or task worktrees.
 A checkout with local work or a different history, and a route that cannot be reached, are left for the next check.
 The supervisor of the affected instance receives an inbox note with the refusal.
@@ -1264,7 +1264,7 @@ Use the [Pi project trust reference](../.agents/skills/harness-adapters/referenc
 The optional local, gitignored `config/agent-sandbox` file runs pi scouts and pi no-mistakes ships inside a nono program sandbox on the Mac.
 An absent file leaves every launch exactly as it was, so instances that never opt in are unaffected.
 The file holds one line with the pinned nono version, such as `0.80.0`.
-A instance with the file set refuses the spawn when nono is missing or its version differs from the pin, instead of launching unsandboxed.
+An instance with the file set refuses the spawn when nono is missing or its version differs from the pin, instead of launching unsandboxed.
 `fm-spawn.sh` renders a per-task profile at `state/<id>.nono.json` and launches the worker through it with its own pi directory, its own temp directory, a domain allow list, and the model key held outside the sandbox.
 A no-mistakes ship additionally receives the daemon data directory and read-write git directories, so its pipeline client can reach the gate.
 That grant reaches state the daemon mediates for other tasks, so a ship is isolated from secrets and user files but not from all other task state.
@@ -1374,7 +1374,7 @@ The task record shows `account=` and `account_provider=`.
 
 ## Claude accounts (config/claude-accounts)
 
-A instance with several Claude subscriptions can list each account as a separate candidate in a dispatch profile array.
+An instance with several Claude subscriptions can list each account as a separate candidate in a dispatch profile array.
 Set `claude_account` to the ID that subquo reports for that Claude account, such as `main`.
 A profile without `claude_account` resolves and launches on the worker's ambient Claude login, except on a Pi `claude-bridge/` model, which always needs an account, as [launch checks](#launch-checks-records-and-inheritance) describe.
 
@@ -1573,13 +1573,14 @@ This applies only to agents Firstmate launches; the user's own primary Firstmate
 ### Commit attribution
 
 The optional local, gitignored `config/keep-ai-trailers` presence flag opts this instance into keeping AI co-author trailers on its launched workers.
-With the flag absent, every workers launch appends a worker-scoped `GIT_CONFIG` `core.hooksPath` entry pointing at `state/<id>.git-hooks`, where a `pre-commit` guard refuses an author or committer that differs from the machine git config and git's `commit-msg` hook strips known AI trailers even when a runtime injects them after the typed message.
+With the flag absent, every worker launch appends a worker-scoped `GIT_CONFIG` `core.hooksPath` entry pointing at `state/<id>.git-hooks`, where a `pre-commit` guard refuses an author or committer that differs from the machine git config and git's `commit-msg` hook strips known AI trailers even when a runtime injects them after the typed message.
 The entry follows any `GIT_CONFIG_*` entries the worker inherits, so an inherited scoped `credential.helper` still applies to the worker and to the repository's own hooks, such as a git-lfs `pre-push`.
 An inherited `GIT_CONFIG_COUNT` that is not a decimal number, or that leaves no room for another entry within Git's signed int, stops the launch before the worker runs.
-When the flag is present, workers launches keep the identity guard and the project-hook chaining while the `commit-msg` hook leaves trailers alone.
+When the flag is present, worker launches keep the identity guard and the project-hook chaining while the `commit-msg` hook leaves trailers alone.
 `bin/fm-git-strip-ai-trailers.sh` owns the trailer identities, the install, the identity reference, and chaining the hooks of whichever repository git is running in, including when `git -c core.hooksPath` supplies the pane's hook override, so a project hook such as husky still runs.
 A repository whose config sets `core.hooksPath` to the empty string runs no project hook, as in plain git; if the wrapper otherwise cannot resolve that repository's hooks directory, the git operation fails rather than silently skipping a project hook such as a pre-push guard.
-The hooks directory is read-only, so a hook manager run inside a workers pane (lefthook's npm postinstall, `pre-commit install`) fails instead of displacing the hooks; install a project's hooks from outside the pane, where the wrappers chain them.
+The hooks directory is read-only, so a hook manager run inside a worker pane, such as lefthook's npm postinstall or `pre-commit install`, fails instead of displacing the hooks.
+Install a project's hooks from outside the pane, where the wrappers chain them.
 
 ## Heavy queue on the worker PATH
 
@@ -1592,7 +1593,7 @@ On a machine, the spawn or relaunch stops instead and prints orc's own error, so
 
 ## Supervised worker limit
 
-A instance supervises at most 8 live workers at once, counted across every runner: its local machine and every machine it routes work to.
+An instance supervises at most 8 live workers at once, counted across every runner: its local machine and every machine it routes work to.
 The 8 ships in git, in [`bin/fm-worker-limit-lib.sh`](../bin/fm-worker-limit-lib.sh), so every instance gets it without local setup.
 The optional local, gitignored `config/worker-limit` overrides it for one instance with a single positive integer:
 
@@ -1694,7 +1695,7 @@ A tier orders dispatch only, and dependencies, holds, time gates, and [project c
 
 Each Firstmate instance has its own projects and backlog.
 When one machine runs more than one instance, the ownership record says which instance owns each project.
-A instance does not file or start new work for a project owned by another instance.
+An instance does not file or start new work for a project owned by another instance.
 The record lives outside every instance, so all instances on the machine read the same file:
 `$XDG_CONFIG_HOME/firstmate/project-owners`, which is `~/.config/firstmate/project-owners` when `XDG_CONFIG_HOME` is unset.
 `FM_PROJECT_OWNERS_FILE` names a different file, for tests and lab instances.
@@ -2095,7 +2096,7 @@ A usage or configuration error (exit 2) writes no record.
 The optional local, gitignored `config/dispatch-credential-sources.json` tells the resolver where a provider's key lives when neither the environment nor `.env` supplies one.
 It names a source and never holds a key.
 It is read from the effective config directory, which is `FM_CONFIG_OVERRIDE` when set and `$FM_HOME/config` otherwise, so each instance reads only its own file.
-A instance without the file behaves exactly as it did before the file existed.
+An instance without the file behaves exactly as it did before the file existed.
 It covers the `openrouter` key only.
 The typesafe key comes from Bitwarden as above, and the `systemone` and OpenAI keys still come from the environment or `.env`.
 
@@ -2641,7 +2642,7 @@ A database that cannot be read is reported once until it reads again.
 
 ## Trusted external process-event adapters (config/extensions.d)
 
-A instance can explicitly enable a trusted external `process-event-adapter/1` package without adding package code to Firstmate.
+An instance can explicitly enable a trusted external `process-event-adapter/1` package without adding package code to Firstmate.
 This is one narrow extension type, not a general plugin or hook system.
 
 [`extension-bindings.md`](extension-bindings.md) owns the manifest, binding, trust, handshake, invocation-envelope, capability, version-compatibility, and authority-boundary contracts.
@@ -2845,7 +2846,7 @@ The adapter automates only the exact deterministic subset: anything needing judg
 **Wake on orc-dash alert events**
 
 The `orc-dash` adapter, `bin/fm-procevent-orc-dash.sh`, turns each line `orc-dash alerts --json` prints into its own durable `check` wake, whose captured result is that alert event unchanged, unless the adapter's `silent` command judges the alert deterministically routine and records it with no wake.
-A instance arms it once with the configured orc-dash command, which defaults to `orc-dash` and is stored in the registration.
+An instance arms it once with the configured orc-dash command, which defaults to `orc-dash` and is stored in the registration.
 The stream runs in a detached tap that outlives each runner, so orc-dash keeps its episodes and quiet clocks between alerts instead of refiring them.
 The tap stops when no runner has polled it for `FM_ORC_DASH_TAP_IDLE_SECONDS`, 1800 by default, or when its registration is gone.
 A poll window that sees no alert lasts `FM_ORC_DASH_POLL_WINDOW_SECONDS`, 300 by default, and the runner then polls again under the same claim.
@@ -3127,7 +3128,7 @@ Retirement removes the marker as well.
 
 **Reject unusable settings**
 
-A value this command cannot use is refused by name before anything is launched, the same way `FM_PROCEVENT_LAUNCH_FLOOR_SECONDS` and `FM_PROCEVENT_MAX_OUTPUT_BYTES` are refused, so a mistyped window can never present as a workers of sources that cannot start.
+A value this command cannot use is refused by name before anything is launched, the same way `FM_PROCEVENT_LAUNCH_FLOOR_SECONDS` and `FM_PROCEVENT_MAX_OUTPUT_BYTES` are refused, so a mistyped window can never present as a group of sources that cannot start.
 `bin/fm-watch.sh` validates the same value when it arms and refuses to arm on an unusable one, naming the variable and the range: under a running watcher that refusal would otherwise repeat on every cycle into a discarded stdout and leave the whole instance disarmed while presenting as supervised, whereas a watcher that will not arm is loud through the liveness guard.
 
 **Limit captured output**
