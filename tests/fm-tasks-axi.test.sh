@@ -459,7 +459,7 @@ run_priority_board_twins() {
   sed -e 's/(task.priority === null) === missingPriority/!missingPriority/' -e '/^    delete fields.priority;$/d' "$cli" > "$cli.mutant"
   mv "$cli.mutant" "$cli"
   lib="$mutant/fm-auto-dispatch-lib.sh"
-  sed -e 's/if ((id($0) in priority) && /if (!(id($0) in priority) || /' "$lib" > "$lib.mutant"
+  sed -e 's/if ((id(/if (!(id(/' -e 's/in priority) && priority/in priority) || priority/' "$lib" > "$lib.mutant"
   ! cmp -s "$lib" "$lib.mutant" || fail "the priority mutant no longer lets unprioritized rows past the threshold"
   mv "$lib.mutant" "$lib"
   for name in ready ready_capacity update_none; do
