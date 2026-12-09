@@ -20,6 +20,8 @@ TARGET_HOME=${FM_HOME:?FM_HOME is required}
 . "$SCRIPT_DIR/fm-project-capacity-lib.sh"
 # shellcheck source=bin/fm-worker-account-lib.sh
 . "$SCRIPT_DIR/fm-worker-account-lib.sh"
+# shellcheck source=bin/fm-project-origin-lib.sh
+. "$SCRIPT_DIR/fm-project-origin-lib.sh"
 # bin/fm-task-inbox-lib.sh creates $FM_HOME/state when sourced, so the two
 # verbs that write steering records source it lazily only after the worker
 # record they write beside is proven to exist.
@@ -358,6 +360,52 @@ worker_admit() {  # <id> <project>
   printf 'admit project=%s holders=%s load=%s load_limit=%s heavy_free=%s heavy_limit=%s\n' "$project" "${holders}${limit:+/$limit}" "$loadavg" "$FM_HOST_ROOM_LOAD_LIMIT" "$FM_HOST_ROOM_FREE" "$FM_HOST_ROOM_HEAVY_LIMIT"
 }
 
+worker_ensure_project() {  # <project> <mode>; origin line (empty when unknown) then registry line on stdin
+  local project=$1 mode=$2 origin registry_line dest stage existing registry
+  case "$project" in ''|.|-*|*[!A-Za-z0-9._-]*|*..*) die "invalid project name" ;; esac
+  case "$mode" in no-mistakes|direct-PR) ;; *) die "project $project has unsupported remote mode: $mode" ;; esac
+  validate_home
+  IFS= read -r origin || die "ensure-project requires the project origin on stdin"
+  IFS= read -r registry_line || die "ensure-project requires the project registry line on stdin"
+  [ -z "$origin" ] || fm_project_origin_safe "$origin" || die "project $project origin is not an accepted clone URL: $origin"
+  case "$registry_line" in "- $project "*) ;; *) die "project $project registry line is malformed" ;; esac
+  [ ! -L "$TARGET_HOME/projects" ] && [ ! -L "$TARGET_HOME/data" ] || die "unsafe execution home directory"
+  dest="$TARGET_HOME/projects/$project"
+  if [ -e "$dest" ] || [ -L "$dest" ]; then
+    [ -d "$dest" ] && [ ! -L "$dest" ] && [ -d "$dest/.git" ] || die "project destination exists but is not a safe clone: $dest"
+    existing=$(git -C "$dest" remote get-url origin 2>/dev/null || true)
+    [ -z "$origin" ] || [ "$existing" = "$origin" ] || die "project $project origin differs from the requested route"
+    printf 'project=%s clone=present\n' "$project"
+  else
+    [ -n "$origin" ] || die "project $project has no clone in the execution home and no origin to clone it from; give its local clone an origin remote or seed it with bin/fm-remote-home-seed.sh --exec $project=<origin-url>"
+    mkdir -p "$TARGET_HOME/projects" || die "cannot create the execution home projects directory"
+    stage=$(mktemp -d "$TARGET_HOME/projects/.clone-$project.XXXXXX") || die "cannot create clone staging directory"
+    if ! git clone --no-local --quiet -- "$origin" "$stage/clone"; then
+      rm -rf -- "$stage"
+      die "could not clone project $project on the remote host"
+    fi
+    if [ "$mode" = no-mistakes ]; then
+      if ! command -v no-mistakes >/dev/null 2>&1 || ! (cd "$stage/clone" && no-mistakes init >/dev/null && no-mistakes doctor >/dev/null); then
+        rm -rf -- "$stage"
+        die "no-mistakes initialization failed for project $project"
+      fi
+    fi
+    if [ -e "$dest" ] || [ -L "$dest" ] || ! mv -- "$stage/clone" "$dest"; then
+      rm -rf -- "$stage"
+      [ -d "$dest/.git" ] || die "cannot install the project clone"
+    else
+      rm -rf -- "$stage"
+    fi
+    printf 'project=%s clone=created\n' "$project"
+  fi
+  registry="$TARGET_HOME/data/projects.md"
+  mkdir -p "$TARGET_HOME/data" || die "cannot create the execution home data directory"
+  [ ! -L "$registry" ] || die "execution home project registry is a symlink"
+  if ! awk -v p="$project" '$1 == "-" && $2 == p { found = 1 } END { exit !found }' "$registry" 2>/dev/null; then
+    printf '%s\n' "$registry_line" >> "$registry" || die "cannot record the project in the execution home registry"
+  fi
+}
+
 route() {
   local id=$1 meta="$TARGET_HOME/state/$1.meta" key value
   validate_home
@@ -592,6 +640,10 @@ case "${1:-}" in
   done-gate)
     [ "$#" -eq 3 ] || die "done-gate requires a task id and done line"
     worker_done_gate "$2" "$3"
+    ;;
+  ensure-project)
+    [ "$#" -eq 3 ] || die "ensure-project requires a project and mode"
+    worker_ensure_project "$2" "$3"
     ;;
   admit)
     [ "$#" -eq 3 ] || die "admit requires a task id and project"

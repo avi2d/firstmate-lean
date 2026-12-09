@@ -111,6 +111,8 @@ If the doorbell is deferred or fails, the watcher retries it and names the task 
 Update both homes to use this notification.
 
 A project with `host=<route>` starts on that execution home, even when a local clone exists.
+When the host has no clone of the project yet, `fm-spawn.sh` has the host clone it from this home's clone origin and register it before anything is published, so a project newly annotated with `host=<route>` needs no seed or manual clone first.
+The launch is refused, with nothing published, when the host cannot do that, such as a local clone with no `origin` remote.
 A project with `host=<first>,<second>,local` tries `first`, then `second`, then the local machine.
 `fm-spawn.sh` records the entry that takes the task.
 When an entry defers the launch or the transport to it fails, `fm-spawn.sh` passes the task to the next entry.
