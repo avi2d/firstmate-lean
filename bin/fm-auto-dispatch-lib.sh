@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fm-auto-dispatch-lib.sh - the lowest task priority this home starts without
-# the user's word (docs/configuration.md "Automatic dispatch threshold").
+# the user's word.
 
 FM_AUTO_DISPATCH_DEFAULT=1
 
