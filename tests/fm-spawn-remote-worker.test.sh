@@ -178,6 +178,46 @@ assert_grep 'claude_account=main' "$HOME_DIR/state/acct-clear.meta" "the selecte
 rm "$HOME_DIR/config/crew-dispatch.json"
 pass "remote launch takes the clear dispatch profile line unchanged and refuses one missing its account"
 
+# Contract: docs/configuration.md "Crew dispatch profiles" - the spawn refuses a launch whose task data holds no dispatch proof
+# (a clear resolver output or a selection record naming the matched rule), whether the launch is local or remote.
+printf '%s\n' '{"rules":[{"when":"test work","use":[{"harness":"pi","model":"claude-bridge/opus"},{"harness":"pi","model":"openai/gpt-5"}]}]}' > "$HOME_DIR/config/crew-dispatch.json"
+write_remote_selection() {  # <task-id> [extra record line]
+  printf 'dispatch-selection:\nrule: rule_1\ncandidate: pi:claude-bridge/opus provider=claude remaining=80%% -> eligible\ncandidate: pi:openai/gpt-5 provider=openai quota=unavailable -> eligible\nchosen: --harness pi --model claude-bridge/opus --claude-account main\n%s' "${2:+$2
+}" > "$HOME_DIR/data/$1/dispatch-selection.md"
+}
+new_remote_scout proof-none
+printf '{"task":"proof-none","status":"ambiguous","profile":null}\n' > "$HOME_DIR/data/proof-none/dispatch-resolution.json"
+rm -f "$HOME_DIR/launch-args"
+out=$(remote_spawn proof-none --claude-account main) && fail "remote spawn accepted an ambiguous dispatch selection with no dispatch proof: $out"
+assert_contains "$out" 'holds no dispatch proof' "remote refusal did not name the missing dispatch proof"
+[ ! -e "$HOME_DIR/launch-args" ] || fail "a remote launch with no dispatch proof reached the host"
+[ ! -e "$HOME_DIR/state/proof-none.meta" ] || fail "a remote launch with no dispatch proof published a task record"
+pass "remote spawn refuses an ambiguous dispatch selection that has no dispatch proof, as a local spawn does"
+
+new_remote_scout proof-override-bare
+printf '{"task":"proof-override-bare","status":"clear","profile":{"harness":"pi","model":"claude-bridge/opus","effort":null,"claude_account":"main"}}\n' > "$HOME_DIR/data/proof-override-bare/dispatch-resolution.json"
+rm -f "$HOME_DIR/launch-args"
+out=$(remote_spawn proof-override-bare --claude-account main --dispatch-override 'user chose it') && fail "remote spawn accepted a bare --dispatch-override with no dispatch proof: $out"
+assert_contains "$out" 'holds no dispatch proof' "remote refusal did not name the missing dispatch proof for a bare override"
+[ ! -e "$HOME_DIR/launch-args" ] || fail "a bare override reached the host"
+pass "remote spawn refuses a --dispatch-override with no dispatch proof behind it"
+
+new_remote_scout proof-record
+printf '{"task":"proof-record","status":"ambiguous","profile":null}\n' > "$HOME_DIR/data/proof-record/dispatch-resolution.json"
+write_remote_selection proof-record
+out=$(remote_spawn proof-record --claude-account main) || fail "remote spawn refused an ambiguous selection backed by a selection record: $out"
+assert_grep 'claude_account=main' "$HOME_DIR/state/proof-record.meta" "a remote launch backed by a selection record was not recorded"
+pass "remote spawn accepts an ambiguous dispatch selection backed by a selection record naming its rule"
+
+new_remote_scout proof-unknown-rule
+printf '{"task":"proof-unknown-rule","status":"ambiguous","profile":null}\n' > "$HOME_DIR/data/proof-unknown-rule/dispatch-resolution.json"
+write_remote_selection proof-unknown-rule
+sed -i 's/^rule: rule_1$/rule: rule_9/' "$HOME_DIR/data/proof-unknown-rule/dispatch-selection.md"
+out=$(remote_spawn proof-unknown-rule --claude-account main) && fail "remote spawn accepted a selection record naming a rule the config lacks: $out"
+assert_contains "$out" 'unknown rule' "remote refusal did not name the unknown rule"
+pass "remote spawn refuses a selection record whose rule is not in the dispatch rules"
+rm "$HOME_DIR/config/crew-dispatch.json"
+
 NOTMUX="$TMP_ROOT/no-tmux"
 mkdir -p "$NOTMUX"
 printf '#!/usr/bin/env bash\nexit 1\n' > "$NOTMUX/tmux"

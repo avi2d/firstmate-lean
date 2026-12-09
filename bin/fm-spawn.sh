@@ -604,6 +604,9 @@ spawn_remote_worker() {
       echo "error: remote worker dispatch selection is invalid or does not match" >&2
       return 1
     fi
+    if [ "$(jq -r '.status' "$DATA/$ID/dispatch-resolution.json")" != clear ] || [ -n "$DISPATCH_OVERRIDE" ]; then
+      fm_dispatch_proof_gate "$CONFIG/crew-dispatch.json" "$DATA" "$ID" "$harness" "$MODEL" "$EFFORT" "$CLAUDE_ACCOUNT" || return 1
+    fi
   fi
   if [ "$KIND" = ship ]; then
     contract=$(grep '^Delivery contract: mode=' "$brief" || true)
