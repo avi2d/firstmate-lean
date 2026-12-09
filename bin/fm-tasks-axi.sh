@@ -17,6 +17,8 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 . "$SCRIPT_DIR/fm-project-tiers-lib.sh"
 # shellcheck source=bin/fm-project-owner-lib.sh disable=SC1091
 . "$SCRIPT_DIR/fm-project-owner-lib.sh"
+# shellcheck source=bin/fm-auto-dispatch-lib.sh disable=SC1091
+. "$SCRIPT_DIR/fm-auto-dispatch-lib.sh"
 
 usage() {
   cat <<'EOF'
@@ -38,6 +40,8 @@ directory. --report is stored verbatim.
 show (including view) and list decode stored hold reasons.
 ready lists dispatchable queued work with priority 0-4.
 ready --missing-priority lists dependency-cleared work that needs a priority.
+ready --auto-dispatch lists only work at or above the priority this home
+starts without the user's word: config/auto-dispatch-priority, default p1.
 Use update <id> --priority none to clear priority on the Backlog.md backend.
 update <id> --note <text> appends the text to the body as a new paragraph and
 keeps the rest of the body; --body and --body-file replace the whole body, and
@@ -204,6 +208,30 @@ ready_owned_filter() {
   fi
 }
 
+AUTO_DISPATCH=0
+if [ "${1:-}" = ready ]; then
+  ready_command_args=()
+  for arg in "${ARGS[@]}"; do
+    if [ "$arg" = --auto-dispatch ]; then
+      AUTO_DISPATCH=1
+    else
+      ready_command_args+=("$arg")
+    fi
+  done
+  ARGS=("${ready_command_args[@]}")
+  if [ "$AUTO_DISPATCH" = 1 ] && ! fm_auto_dispatch_read "$CONFIG"; then
+    fail "fix or remove $FM_AUTO_DISPATCH_FILE to list work for automatic dispatch"
+  fi
+fi
+
+auto_dispatch_filter() {
+  if [ "$AUTO_DISPATCH" = 1 ]; then
+    fm_auto_dispatch_filter_ready "$AUTO_DISPATCH_QUEUED"
+  else
+    cat
+  fi
+}
+
 OWNERS_FILTER=0
 if [ "${1:-}" = ready ]; then
   if ! fm_project_owners_read; then
@@ -256,6 +284,11 @@ case "${1:-}" in
     ;;
   ready)
     set -o pipefail
+    AUTO_DISPATCH_QUEUED=
+    if [ "$AUTO_DISPATCH" = 1 ]; then
+      AUTO_DISPATCH_QUEUED=$("${BACKLOG[@]}" list --state queued --fields priority) \
+        || fail "queued priorities could not be read for automatic dispatch"
+    fi
     if [ "${BACKLOG[0]}" = tasks-axi ]; then
       ready_filter='set'
       ready_args=()
@@ -267,13 +300,13 @@ case "${1:-}" in
         fi
       done
       if [ -n "$FM_PROJECT_TIERS" ]; then
-        fm_tasks_axi_ready_by_priority "$ready_filter" ${ready_args[@]+"${ready_args[@]}"} | fm_project_tiers_order_ready | ready_owned_filter
+        fm_tasks_axi_ready_by_priority "$ready_filter" ${ready_args[@]+"${ready_args[@]}"} | fm_project_tiers_order_ready | auto_dispatch_filter | ready_owned_filter
       else
-        fm_tasks_axi_ready_by_priority "$ready_filter" ${ready_args[@]+"${ready_args[@]}"} | ready_owned_filter
+        fm_tasks_axi_ready_by_priority "$ready_filter" ${ready_args[@]+"${ready_args[@]}"} | auto_dispatch_filter | ready_owned_filter
       fi
       exit $?
     fi
-    "${BACKLOG[@]}" ${ARGS[@]+"${ARGS[@]}"} | ready_owned_filter
+    "${BACKLOG[@]}" ${ARGS[@]+"${ARGS[@]}"} | auto_dispatch_filter | ready_owned_filter
     exit $?
     ;;
 esac

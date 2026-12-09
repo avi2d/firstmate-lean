@@ -310,6 +310,60 @@ test_wrapper_ready_orders_by_project_tier() {
   pass "fm-tasks-axi.sh ready lists higher project tiers first and refuses a malformed tier file"
 }
 
+# One ready item at each of priorities 0, 1, 2, and 4, queued in that order.
+queue_one_per_priority() {  # <wrapper command...>
+  "$@" add demo-1 "Priority zero" --repo demo --priority 0 >/dev/null || fail "could not queue priority zero"
+  "$@" add demo-2 "Priority one" --repo demo --priority 1 >/dev/null || fail "could not queue priority one"
+  "$@" add demo-3 "Priority two" --repo demo --priority 2 >/dev/null || fail "could not queue priority two"
+  "$@" add demo-4 "Priority four" --repo demo --priority 4 >/dev/null || fail "could not queue priority four"
+}
+
+auto_dispatch_threshold_steps() {  # <config-dir> <wrapper command...>
+  local config=$1 out status
+  shift
+  queue_one_per_priority "$@"
+  out=$("$@" ready --auto-dispatch) || fail "$out"
+  assert_equals "demo-1 demo-2" "$(printf '%s\n' "$out" | ready_ids)" \
+    "automatic dispatch offered p2 or lower work with no threshold file"
+  assert_contains "$out" 'ready[2]{' "the filtered table kept the unfiltered row count"
+  assert_contains "$out" 'count: 2' "the filtered listing kept the unfiltered count"
+  out=$("$@" ready) || fail "$out"
+  assert_equals "demo-1 demo-2 demo-3 demo-4" "$(printf '%s\n' "$out" | ready_ids)" \
+    "plain ready hid prioritized work below the automatic dispatch threshold"
+
+  printf '%s\n' p0 > "$config/auto-dispatch-priority"
+  out=$("$@" ready --auto-dispatch) || fail "$out"
+  assert_equals "demo-1" "$(printf '%s\n' "$out" | ready_ids)" "a p0 threshold still offered p1 work"
+  printf '%s\n' '# weekend backlog' 'P2' > "$config/auto-dispatch-priority"
+  out=$("$@" ready --auto-dispatch) || fail "$out"
+  assert_equals "demo-1 demo-2 demo-3" "$(printf '%s\n' "$out" | ready_ids)" \
+    "a P2 threshold after a comment line did not offer p2 work or offered p4 work"
+
+  printf '%s\n' p5 > "$config/auto-dispatch-priority"
+  status=0
+  out=$("$@" ready --auto-dispatch 2>&1) || status=$?
+  expect_code 2 "$status" "ready --auto-dispatch guessed a threshold from p5"
+  assert_contains "$out" "$config/auto-dispatch-priority must hold one of p0, p1, p2, p3, or p4" \
+    "the bad threshold file was not named"
+  assert_contains "$out" "fm-tasks-axi: fix or remove $config/auto-dispatch-priority to list work for automatic dispatch" \
+    "the refusal did not say how to recover"
+  assert_not_contains "$out" "demo-1" "ready --auto-dispatch listed work under a threshold it could not read"
+}
+
+test_auto_dispatch_never_offers_p2_by_default_on_backlog_md() {
+  local home="$TMP_ROOT/backlog-md-auto-dispatch"
+  make_backlog_md_home "$home"
+  auto_dispatch_threshold_steps "$home/config" env FM_HOME="$home" bash "$WRAPPER"
+  pass "Backlog.md ready --auto-dispatch lists only work at or above this home's threshold, p1 by default"
+}
+
+test_auto_dispatch_never_offers_p2_by_default_on_tasks_axi() {
+  local dir
+  dir=$(make_split auto-dispatch)
+  auto_dispatch_threshold_steps "$dir/home/config" wrapper_from_code "$dir"
+  pass "tasks-axi ready --auto-dispatch lists only work at or above this home's threshold, p1 by default"
+}
+
 make_backlog_md_home() {
   mkdir -p "$1/data/backlog/tasks" "$1/config" "$1/state"
   printf '%s\n' 'filesystem_only: true' 'statuses: [Queued, Waiting, In Flight, Done]' 'task_prefix: task' > "$1/data/backlog/config.yml"
@@ -374,7 +428,7 @@ test_ready_capacity_does_not_count_an_item_without_priority() {
   out=$(FM_HOME="$home" "$bin/fm-ready-capacity.sh") || fail "$out"
   assert_not_contains "$out" 'demo-2' "ready-capacity counted an item without priority"
   assert_equals "demo-1" "$out" "ready-capacity dropped priority zero despite having room"
-  FM_HOME="$home" "$bin/fm-tasks-axi.sh" update demo-2 --priority 4 >/dev/null || fail "could not assign priority"
+  FM_HOME="$home" "$bin/fm-tasks-axi.sh" update demo-2 --priority 1 >/dev/null || fail "could not assign priority"
   out=$(FM_HOME="$home" "$bin/fm-ready-capacity.sh") || fail "$out"
   assert_equals $'demo-1\ndemo-2' "$out" "ready-capacity did not immediately count the newly prioritized item"
   pass "ready-capacity excludes missing priorities even when there is room"
@@ -399,11 +453,15 @@ test_update_none_does_not_leave_priority_in_place() {
 }
 
 run_priority_board_twins() {
-  local mutant="$TMP_ROOT/priority-mutant" cli name reason out rc
+  local mutant="$TMP_ROOT/priority-mutant" cli lib name reason out rc
   cp -R "$ROOT/bin" "$mutant" || fail "could not copy the priority mutant"
   cli="$mutant/fm-backlog-md/cli.cjs"
   sed -e 's/(task.priority === null) === missingPriority/!missingPriority/' -e '/^    delete fields.priority;$/d' "$cli" > "$cli.mutant"
   mv "$cli.mutant" "$cli"
+  lib="$mutant/fm-auto-dispatch-lib.sh"
+  sed -e 's/if ((id($0) in priority) && /if (!(id($0) in priority) || /' "$lib" > "$lib.mutant"
+  ! cmp -s "$lib" "$lib.mutant" || fail "the priority mutant no longer lets unprioritized rows past the threshold"
+  mv "$lib.mutant" "$lib"
   for name in ready ready_capacity update_none; do
     case "$name" in
       ready) name=test_ready_does_not_include_an_item_without_priority; reason="ready included an item without priority" ;;
@@ -793,6 +851,7 @@ fi
 test_backlog_md_mint_counts_drafts_and_archive_without_reusing_ids
 test_numbered_ticket_does_not_ship_on_legacy_slug_or_number_only
 test_backlog_md_keeps_drafts_visible_without_making_them_dispatchable
+test_auto_dispatch_never_offers_p2_by_default_on_backlog_md
 run_priority_board_twins
 test_backlog_md_lifecycle_preserves_a_running_slug_id
 test_finished_scan_does_not_reload_the_board_for_each_captain_call
@@ -816,6 +875,7 @@ if [ "$HAVE_TASKS_AXI" = 1 ]; then
   test_wrapper_done_refuses_an_in_flight_task_whose_record_is_live
   test_wrapper_single_home
   test_wrapper_ready_orders_by_project_tier
+  test_auto_dispatch_never_offers_p2_by_default_on_tasks_axi
 else
   echo "skip: tasks-axi not found; home-addressing cases not run"
 fi

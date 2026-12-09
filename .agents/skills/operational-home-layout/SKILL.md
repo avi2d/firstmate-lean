@@ -24,9 +24,10 @@ config/claude-accounts  optional map from subquo Claude account ID to the login 
 config/crew-dispatch.json  optional worker dispatch profiles; LOCAL, gitignored; firstmate-maintained but human-editable natural-language rules that choose a per-task harness/model/effort profile (section 4)
 config/project-capacity  optional per-machine count of workers each named project admits at once, read from the root home by every local home; LOCAL, gitignored; see docs/configuration.md "Project capacity"
 config/remote-only-tests  optional project list for remote-only tests and builds; LOCAL, gitignored; execution-home seeding carries it when present; see docs/configuration.md "Remote-only tests"
+config/auto-dispatch-priority  optional lowest priority (p0-p4, default p1) started without the user's word; LOCAL, gitignored; see docs/configuration.md "Automatic dispatch threshold"
 config/project-tiers  optional dispatch tiers for tasks-axi homes; LOCAL, gitignored, not inherited; see docs/configuration.md "Project tiers"
 config/lane-capacity  optional lane cap and limits for this home, read by bin/fm-capacity.sh and the opt-in that makes its watcher publish state/lane-capacity.json; LOCAL, gitignored; see docs/configuration.md "Lane capacity"
-config/backlog-backend  backlog backend override; LOCAL, gitignored; absent or "tasks-axi" = the configured tasks-axi backend, "manual" = force routine backlog updates to hand-editing
+config/backlog-backend  backlog backend override; LOCAL, gitignored; absent or "tasks-axi" = the configured tasks-axi backend, "backlog-md" = Backlog.md tickets under data/backlog, "manual" = force routine backlog updates to hand-editing
 config/backend  runtime session-provider backend override for new tasks; LOCAL, gitignored; docs/configuration.md "Runtime backend" owns supported values, selection, and limits
 config/calm     Calm presentation preference for the Pi extension; LOCAL, gitignored, and not inherited; see docs/configuration.md "Calm preference"
 config/keep-ai-trailers  optional presence flag to keep AI co-author trailers in this home's fleet commits; LOCAL, gitignored; see docs/configuration.md "Commit attribution"

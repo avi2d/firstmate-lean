@@ -28,6 +28,7 @@ case "${1:-}" in
   -h|--help)
     printf '%s\n' 'Usage: fm-ready-capacity.sh [--disposition]' \
       'Default: list ready IDs admitted by local capacity or routed to execution-host checks.' \
+      'Only work at or above config/auto-dispatch-priority (default p1) is listed. Lower work waits for the user.' \
       '--disposition: show one handoff or blocker for the ready queue without starting work.' \
       'Exit 2 means the ready queue could not be read.'
     exit 0 ;;
@@ -144,9 +145,15 @@ dispatch_handoff() {
 }
 
 [ "$disposition" = false ] || [ -d "$DATA" ] || exit 0
-ready_ids=$(read_ready) || unreadable "the ready queue could not be read"
+ready_ids=$(read_ready --auto-dispatch) || unreadable "the ready queue could not be read"
 if [ -z "$ready_ids" ]; then
   if [ "$disposition" = true ]; then
+    below_threshold=$(read_ready) || unreadable "the ready queue could not be read"
+    IFS=$'\t' read -r id _ <<< "$below_threshold"
+    if [ -n "$id" ]; then
+      printf 'READY QUEUE: %s: waits-for-user. Its priority is below the automatic dispatch threshold. Leave it queued until the user says to start it.\n' "$id"
+      exit 0
+    fi
     unprioritized=$(read_ready --missing-priority) || unreadable "queued work without priority could not be read"
     IFS=$'\t' read -r id _ <<< "$unprioritized"
     if [ -n "$id" ]; then
