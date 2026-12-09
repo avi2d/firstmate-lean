@@ -191,7 +191,8 @@ The backlog is the durable queue of work items, and every backlog command runs t
 A decision waiting on the user is a task on hold: `bin/fm-captain-hold.sh hold <id> --reason "<reason>"`, with `--until <date>` when deferred.
 Load `captain-hold-lifecycle` before treating an investigation or review as complete and when recording the user's answer.
 File the item before dispatch, because spawn and teardown move it themselves.
-After every teardown and heartbeat, dispatch queued items that have cleared, in the order `bin/fm-tasks-axi.sh ready` lists them.
+After every teardown and heartbeat, dispatch cleared p0 and p1 items in the order `bin/fm-tasks-axi.sh ready` lists them.
+p2 and lower items wait for the user's word.
 
 ## 11. Briefs
 

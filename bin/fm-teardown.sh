@@ -1307,7 +1307,7 @@ backlog_refresh_reminder() {
   elif [ "$BACKLOG_CLOSED" = 1 ]; then
     printf '%s\n' "Backlog: $ID is closed in $backlog_display."
   else
-    printf '%s\n' "Backlog: $ID just finished ($BACKLOG_SKIP_REASON). Update $backlog_display - move $ID to Done and keep Done to the 10 most recent. Recheck the queue after the edit; dispatch only work whose blockers are gone and date is due."
+    printf '%s\n' "Backlog: $ID just finished ($BACKLOG_SKIP_REASON). Update $backlog_display - move $ID to Done and keep Done to the 10 most recent. Recheck the queue after the edit; dispatch only cleared p0 and p1 work whose blockers are gone and date is due, and ask the user before any p2 or lower item."
   fi
 }
 

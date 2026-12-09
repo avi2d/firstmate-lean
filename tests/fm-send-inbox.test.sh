@@ -378,7 +378,64 @@ test_delivered_send_does_not_drop_its_backlog_message_under_a_descriptor_droppin
   pass "fm-send: a delivered steer is logged on its backlog item when python3 forwards no inherited descriptors"
 }
 
+test_file_flag_sends_the_file_not_the_flag_text() {
+  local dir err rc body want
+  dir=$(setup_case filesend)
+  err="$dir/send.err"
+  want=$'line one\nline two with $dollar and "quotes"'
+  printf '%s\n' "$want" >"$dir/msg.txt"
+  run_send "$dir" "$err" -- t1 --file "$dir/msg.txt"
+  rc=$?
+  expect_code 0 "$rc" "a --file steer should exit 0 at enqueue: $(cat "$err")"
+  body=$(record_body _ "$dir/home/state/t1.inbox/001.msg")
+  [ "$body" = "$want" ] || fail "the recorded body should be the file's contents, got: $body"
+  pass "fm-send inbox: --file sends the file's contents, not the text '--file <path>'"
+}
+
+test_file_flag_dash_reads_stdin() {
+  local dir err body want
+  dir=$(setup_case filestdin)
+  err="$dir/send.err"
+  want=$'from stdin\nsecond line'
+  printf '%s\n' "$want" | env PATH="$dir/fakebin:$PATH" \
+    FM_ROOT_OVERRIDE="$dir/home" FM_HOME="$dir/home" FM_SEND_LOG="$dir/send.log" \
+    FM_SEND_SETTLE=0 "$SEND" t1 --file - >/dev/null 2>"$err" || fail "the stdin steer failed: $(cat "$err")"
+  body=$(record_body _ "$dir/home/state/t1.inbox/001.msg")
+  [ "$body" = "$want" ] || fail "the recorded body should be the stdin text, got: $body"
+  pass "fm-send inbox: --file - sends stdin, not the text '--file -'"
+}
+
+test_file_flag_misuse_is_refused_before_anything_is_sent() {
+  local dir err rc
+  dir=$(setup_case filemisuse)
+  err="$dir/send.err"
+  printf 'body\n' >"$dir/msg.txt"
+  : >"$dir/empty.txt"
+  run_send "$dir" "$err" -- t1 --file "$dir/msg.txt" "and more text"
+  rc=$?
+  expect_code 1 "$rc" "text after --file should be refused"
+  run_send "$dir" "$err" -- t1 --file "$dir/missing.txt"
+  rc=$?
+  expect_code 1 "$rc" "an unreadable --file path should be refused"
+  assert_contains "$(cat "$err")" "not a readable file" "the refusal should name the cause"
+  run_send "$dir" "$err" -- t1 --file "$dir/empty.txt"
+  rc=$?
+  expect_code 1 "$rc" "an empty --file should be refused"
+  run_send "$dir" "$err" -- t1 --file
+  rc=$?
+  expect_code 1 "$rc" "--file without a path should be refused"
+  run_send "$dir" "$err" -- t1 --file "$dir/msg.txt" --key Enter
+  rc=$?
+  expect_code 1 "$rc" "--file with --key should be refused"
+  [ ! -e "$dir/home/state/t1.inbox/001.msg" ] || fail "a refused --file send left a record"
+  [ ! -s "$dir/send.log" ] || fail "a refused --file send typed something:"$'\n'"$(cat "$dir/send.log")"
+  pass "fm-send inbox: a misused --file is refused and nothing is recorded or typed"
+}
+
 test_ci_completion_retries_a_failed_doorbell_without_duplicate_records
+test_file_flag_sends_the_file_not_the_flag_text
+test_file_flag_dash_reads_stdin
+test_file_flag_misuse_is_refused_before_anything_is_sent
 test_delivered_send_does_not_drop_its_backlog_message_under_a_descriptor_dropping_python3
 test_text_steer_rides_inbox
 test_deep_home_doorbell_stays_short
