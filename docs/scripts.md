@@ -49,7 +49,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-remote-readiness-lib.sh` | Shared execution-home readiness gate: check and, when needed, repair then re-check through `fm-remote-doctor.sh` |
 | [`fm-project-origin-lib.sh`](../bin/fm-project-origin-lib.sh) | Accepted origin-form owner shared by both remote provisioning boundaries |
 | `fm-lavish-address-lib.sh` | Lavish `host:port` validation and an execution home's supervisor-reachable board URL |
-| `fm-spawn.sh`            | Spawn ship and scout workers, including `id=repo` batches on the resolved harness and runtime backend |
+| `fm-spawn.sh`            | Spawn ship and scout workers, including `id=repo` batches on the resolved harness and runtime backend. The project is a path, a bare name, or `projects/<name>` |
 | `fm-git-strip-ai-trailers.sh` | Strip known AI commit trailers at commit-msg time and install that hook, plus any forge=external push guard, for a fleet launch |
 | `fm-home-write-diff.sh` | Record `~/.claude` and `~/.pi/agent` at spawn and report what changed there at cleanup, read-only |
 | `fm-git-push-guard.sh`  | Refuse a forge=external task's pushes to the shared origin and of task-prefixed branches, and write its per-task guard record ([design](external-review-forge.md)) |
