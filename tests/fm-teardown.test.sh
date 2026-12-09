@@ -5799,6 +5799,102 @@ SH
   pass "a recorded open PR blocks teardown even when matching content is in the default branch"
 }
 
+# Report a recorded PR as merged with the supplied head, whatever repository it is in.
+# Args: case_dir pr_url head
+add_gh_merged_recorded_pr() {
+  local case_dir=$1 url=$2 head=$3
+  cat > "$case_dir/fakebin/gh" <<SH
+#!/usr/bin/env bash
+printf '%s\t%s\t%s\n' MERGED '$head' '$url'
+SH
+  chmod +x "$case_dir/fakebin/gh"
+}
+
+test_merged_release_pr_head_lacking_the_work_is_refused_though_content_is_in_default() {
+  local case_dir rc baseline
+  case_dir=$(make_case release-pr-head)
+  write_meta "$case_dir" direct-PR ship
+  wt_commit_file "$case_dir" feature.txt landed-content "feature"
+  baseline=$(git -C "$case_dir/wt" rev-parse HEAD~1)
+  land_on_origin_main "$case_dir" feature.txt landed-content
+  append_pr_meta_url "$case_dir"
+  add_gh_merged_recorded_pr "$case_dir" https://github.com/example/repo/pull/7 "$baseline"
+
+  set +e
+  run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+
+  expect_code 0 "$rc" "release-pr-head: a merged recorded PR whose head lacks the work must not refuse landed content"
+  ! grep -q REFUSED "$case_dir/stderr" || fail "release-pr-head: teardown printed a REFUSED line"
+  pass "a merged recorded PR whose head lacks the work does not refuse content already in the default branch"
+}
+
+test_merged_pr_head_lacking_the_work_still_refuses_when_content_is_not_in_default() {
+  local case_dir rc baseline local_head
+  case_dir=$(make_case release-pr-unlanded)
+  write_meta "$case_dir" direct-PR ship
+  wt_commit_file "$case_dir" feature.txt unlanded-content "feature"
+  baseline=$(git -C "$case_dir/wt" rev-parse HEAD~1)
+  local_head=$(git -C "$case_dir/wt" rev-parse HEAD)
+  append_pr_meta_url "$case_dir"
+  add_gh_merged_recorded_pr "$case_dir" https://github.com/example/repo/pull/7 "$baseline"
+
+  set +e
+  run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+
+  expect_code 1 "$rc" "release-pr-unlanded: unlanded work must still refuse behind a merged PR that does not hold it"
+  grep -q REFUSED "$case_dir/stderr" || fail "release-pr-unlanded: no REFUSED line in stderr"
+  assert_refusal_retained_task_state "$case_dir" release-pr-unlanded "$local_head"
+  pass "a merged recorded PR whose head lacks the work still refuses work that is not in the default branch"
+}
+
+test_merged_pr_in_another_repository_is_refused_though_the_work_is_on_a_fork() {
+  local case_dir rc
+  case_dir=$(make_case other-repo-pr)
+  write_meta "$case_dir" direct-PR ship
+  wt_commit_file "$case_dir" feature.txt fork-content "feature"
+  add_fork_with_pushed_branch "$case_dir"
+  printf '%s\n' 'pr=https://github.com/upstream/project/pull/41' >> "$case_dir/state/task-x1.meta"
+  add_gh_merged_recorded_pr "$case_dir" https://github.com/upstream/project/pull/41 1111111111111111111111111111111111111111
+
+  set +e
+  run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+
+  expect_code 0 "$rc" "other-repo-pr: a merged PR in another repository must not refuse work pushed to a fork"
+  ! grep -q REFUSED "$case_dir/stderr" || fail "other-repo-pr: teardown printed a REFUSED line"
+  pass "a merged recorded PR in another repository does not refuse work already on a fork remote"
+}
+
+test_open_pr_in_another_repository_still_refuses_work_on_a_fork() {
+  local case_dir rc
+  case_dir=$(make_case other-repo-open-pr)
+  write_meta "$case_dir" direct-PR ship
+  wt_commit_file "$case_dir" feature.txt fork-content "feature"
+  add_fork_with_pushed_branch "$case_dir"
+  printf '%s\n' 'pr=https://github.com/upstream/project/pull/41' >> "$case_dir/state/task-x1.meta"
+  cat > "$case_dir/fakebin/gh" <<'SH'
+#!/usr/bin/env bash
+printf 'OPEN\t1111111111111111111111111111111111111111\thttps://github.com/upstream/project/pull/41\n'
+SH
+  chmod +x "$case_dir/fakebin/gh"
+
+  set +e
+  run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+
+  expect_code 1 "$rc" "other-repo-open-pr: an open PR in another repository must still block cleanup"
+  assert_grep "recorded PR https://github.com/upstream/project/pull/41 is not merged" "$case_dir/stderr" \
+    "other-repo-open-pr: refusal did not explain the required merge"
+  assert_present "$case_dir/state/task-x1.meta" "other-repo-open-pr: refusal removed task metadata"
+  pass "an open recorded PR in another repository still blocks teardown"
+}
+
 test_scout_board_copy_failure_refuses_cleanup() {
   local case_dir rc
   case_dir=$(make_scout_board_case board-fail)
@@ -6013,6 +6109,10 @@ test_force_cannot_remove_open_board_owner_after_copy
 test_scout_board_copy_failure_refuses_cleanup
 test_scout_report_without_references_refuses_cleanup
 test_recorded_open_pr_is_not_landed_even_when_content_is_in_default
+test_merged_release_pr_head_lacking_the_work_is_refused_though_content_is_in_default
+test_merged_pr_head_lacking_the_work_still_refuses_when_content_is_not_in_default
+test_merged_pr_in_another_repository_is_refused_though_the_work_is_on_a_fork
+test_open_pr_in_another_repository_still_refuses_work_on_a_fork
 test_unrecorded_open_pr_for_pushed_branch_refuses
 test_unrecorded_finished_pr_for_pushed_branch_allows
 test_local_only_pushed_branch_ignores_open_pr

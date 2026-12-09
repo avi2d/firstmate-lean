@@ -1118,7 +1118,9 @@ local_delivery_landed() {
 # tea (fm_pr_forgejo_read_record), and everything else through GitHub. Returns
 # non-zero when the PR is not merged, the current work is not contained in the
 # PR head, no PR is found, or any forge read error occurs - the caller then
-# falls back to the content check.
+# falls back to the content check. PR_MERGE_LOOKUP says why: open (not merged),
+# error (state unreadable), or merged-unproven (merged, but its head lacks the
+# work or cannot be fetched, as for a release PR or a PR in another repository).
 pr_is_merged() {
   local branch=$1 target view state remainder head resolved_url current landed=0
   PR_MERGE_LOOKUP=error
@@ -1153,6 +1155,7 @@ pr_is_merged() {
     esac
   fi
   TEARDOWN_PR_RESULT=accepted
+  PR_MERGE_LOOKUP=merged-unproven
   [ -n "$head" ] || return 1
   ensure_commit_object "$target" "$head" || return 1
   current=$(git -C "$WT" rev-parse --verify HEAD 2>/dev/null) || return 1
@@ -1240,17 +1243,15 @@ content_in_default() {
 # Has the worktree's committed work actually LANDED, though its commits are not
 # reachable from any remote-tracking branch? True when a merged PR proves the
 # current local work is contained in the PR head, OR the content is already in the
-# default branch (fallback, which also covers the no-PR and gh-error paths). False
-# when neither proof establishes that the work landed.
+# default branch (fallback, which also covers the no-PR and gh-error paths); a
+# recorded GitHub PR must be merged before that fallback counts. False when
+# neither proof establishes that the work landed.
 work_is_landed() {
   local branch=$1
-  case "$PR_URL" in
-    https://github.com/*/pull/[0-9]*)
-      pr_is_merged "$branch"
-      return $?
-      ;;
-  esac
   pr_is_merged "$branch" && return 0
+  case "$PR_URL" in
+    https://github.com/*/pull/[0-9]*) [ "$PR_MERGE_LOOKUP" = merged-unproven ] || return 1 ;;
+  esac
   content_in_default
 }
 
@@ -1688,7 +1689,7 @@ validate_worktree_teardown_safety() {
       branch=$(git -C "$WT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo HEAD)
       TEARDOWN_WORKTREE_BRANCH_FOR_SAFETY=$branch
     fi
-    if ! pr_is_merged "$branch"; then
+    if ! pr_is_merged "$branch" && [ "$PR_MERGE_LOOKUP" != merged-unproven ]; then
       if [ "$PR_MERGE_LOOKUP" = open ]; then
         echo "REFUSED: recorded PR $PR_URL is not merged; cleanup requires GitHub to report it merged." >&2
       else
