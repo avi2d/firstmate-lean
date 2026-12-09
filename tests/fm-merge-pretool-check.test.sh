@@ -53,6 +53,7 @@ check 'gh api can still list PRs of a denied owner' 0 'gh api repos/qutraDev/fix
 check 'gh cannot undraft a PR of a denied owner' 2 'gh pr ready 1'
 check 'gh-axi cannot undraft a PR of a denied owner' 2 'gh-axi pr ready 1'
 check 'gh api cannot call the denied ready endpoint' 2 'gh api --method POST repos/qutraDev/fixture/pulls/1/ready_for_review'
+check 'gh api undrafts through GraphQL' 2 'gh api graphql -f query=mutation{markPullRequestReadyForReview}'
 check 'force cannot push HEAD to denied main' 2 'git push --force origin HEAD:main'
 check 'a URL refspec cannot push to the recorded default branch' 2 'git push https://github.com/QutraDev/fixture.git +HEAD:refs/heads/trunk'
 check 'a push to a recorded task base is allowed' 0 'git push origin HEAD:integration'
