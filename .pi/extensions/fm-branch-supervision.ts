@@ -180,7 +180,7 @@ const PROCESSING_INSTRUCTION =
   "Your reply to the captain covers only the still-open outcomes: give a visible response where one is due, answer or escalate a decision, or act on a blocker or failure, writing as if the settled outcomes had never been listed. " +
   "When every outcome is processed, call fm_branch_processed with through={N} exactly once. " +
   "For each row marked terminal, add a handoff with its sequence and a verbatim excerpt of your captain-facing message. " +
-  "For reported or blocker-routed, write the visible report before the tool call in the same assistant message. " +
+  "For reported or blocker-routed, write the visible report before the tool call in the same assistant message, as reply text rather than thinking. " +
   "If you send the report as a separate reply, use already-reported on the next request and quote that reply. Omit handoffs for rows not marked terminal. " +
   "A done backlog item or a branch transcript entry is not proof that main reported the result. " +
   "Until that call they stay open and are presented again; an answer without that call never counts as processing.";
@@ -234,6 +234,14 @@ const scriptEnv = {
   FM_STATE_OVERRIDE: state,
   FM_CONFIG_OVERRIDE: config,
 };
+
+const QUOTABLE_REPORT_MIN_LENGTH = 24;
+
+// The captain reads rendered markdown, so a faithful quote may drop the
+// emphasis and code markers or join paragraphs the stored text keeps.
+function asRenderedReportText(text: string): string {
+  return text.replace(/\*\*|__|~~|`/g, "").replace(/\s+/g, " ").trim();
+}
 
 function offerEligible(offer: BranchDispatchOffer): boolean {
   return offer.eligible === true;
@@ -2418,16 +2426,25 @@ ${context.command}
             if (!outcome.terminal) return refuse(receipt.seq, "not marked terminal; omit its handoff and keep through unchanged");
             const url = outcome.summary.match(/https:\/\/[^\s)>]+\/pull\/[0-9]+/)?.[0];
             if (url && !receipt.proof.includes(url)) return refuse(receipt.seq, `quote report text that includes the full PR URL ${url}`);
+            const quote = asRenderedReportText(receipt.proof);
+            if (quote.length < QUOTABLE_REPORT_MIN_LENGTH) {
+              return refuse(receipt.seq, `quote at least ${QUOTABLE_REPORT_MIN_LENGTH} characters of report text, not markdown markers`);
+            }
             const earlier = receipt.disposition === "already-reported";
-            const verified = messages.some((content) => {
+            const eligible = messages.filter((content) => {
               const current = content.some((part) => part.type === "toolCall" &&
                 (part.id === toolCallId || (part.name === "codemode" && part.id === parentCallId)));
-              if (earlier === current) return false;
-              return content.some((part) => part.type === "text" && part.text.includes(receipt.proof));
+              return earlier !== current;
             });
-            if (!verified) {
-              return refuse(receipt.seq, earlier
-                ? "quote exact visible text from an earlier assistant message on this session branch, not the branch note or backlog"
+            const quoted = eligible.some((content) => content.some((part) =>
+              part.type === "text" && asRenderedReportText(part.text).includes(quote)));
+            if (!quoted) {
+              if (earlier) {
+                return refuse(receipt.seq, "no earlier assistant reply text on this session branch contains that quote; thinking, tool arguments, the branch note and backlog are not shown to the captain, so a report drafted there was never sent: send it as a visible reply and quote it as already-reported on the next request");
+              }
+              const silent = !eligible.some((content) => content.some((part) => part.type === "text" && part.text.trim() !== ""));
+              return refuse(receipt.seq, silent
+                ? "this assistant message has no visible reply text, so the captain was sent no report; thinking is not shown. Send the report as your final reply and quote it as already-reported on the next request"
                 : "write the visible report before the tool call in the same assistant message, or send it as your final reply and quote it as already-reported on the next request");
             }
           }
