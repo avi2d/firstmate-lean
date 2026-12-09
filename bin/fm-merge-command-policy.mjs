@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
   Lexer, commandPosition, splitProgram, shellInvocation, shellHeredocPayloads,
@@ -42,6 +41,34 @@ function apiOwner(value) {
   return /^(?:(?:https?:\/\/[^/]+)?\/(?:[^/]+\/)*)?repos\/([a-z\d-]+|\{owner\})\/[^/]+\/pulls\/\d+\/merge\/?$/i.exec(route)?.[1];
 }
 
+function apiReadyOwner(value) {
+  let route;
+  try {
+    route = decodeURIComponent(value.split(/[?#]/, 1)[0]);
+  } catch {
+    return undefined;
+  }
+  return /^(?:(?:https?:\/\/[^/]+)?\/(?:[^/]+\/)*)?repos\/([a-z\d-]+|\{owner\})\/[^/]+\/pulls\/\d+\/ready_for_review\/?$/i.exec(route)?.[1];
+}
+
+function apiCreateOwner(value) {
+  let route;
+  try {
+    route = decodeURIComponent(value.split(/[?#]/, 1)[0]);
+  } catch {
+    return undefined;
+  }
+  return /^(?:(?:https?:\/\/[^/]+)?\/(?:[^/]+\/)*)?repos\/([a-z\d-]+|\{owner\})\/[^/]+\/pulls\/?$/i.exec(route)?.[1];
+}
+
+function draftField(field) {
+  return /^\s*draft\s*=\s*(true|1|yes)\s*$/i.test(field);
+}
+
+function draftFlag(arg) {
+  return arg === "--draft" || /^--draft=(true|1|yes)$/i.test(arg);
+}
+
 function ghDefaultOwner(cwd) {
   const readGit = (args) => git(cwd, args);
   const remotes = readGit(["remote"]).split("\n").filter(Boolean);
@@ -66,6 +93,10 @@ function githubCommand(cwd, args, env) {
   let repo;
   let isMerge = false;
   let isApi = false;
+  let isCreate = false;
+  let isReady = false;
+  let method = "";
+  const fields = [];
   const operands = [];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -74,30 +105,55 @@ function githubCommand(cwd, args, env) {
     else if (arg.startsWith("-R") && arg.length > 2) repo = arg.slice(2).replace(/^=/, "");
     else if (arg === "api" && operands.length === 0) isApi = true;
     else if (!isApi && arg === "merge" && operands[0] === "pr") isMerge = true;
+    else if (!isApi && arg === "create" && operands[0] === "pr") isCreate = true;
+    else if (!isApi && arg === "ready" && operands[0] === "pr") isReady = true;
+    else if (isApi && ["-X", "--request", "--method"].includes(arg)) method = `${args[++i] || ""}`.toUpperCase();
+    else if (isApi && /^(?:-X=?|--(?:request|method)=)/.test(arg)) method = arg.replace(/^(?:-X=?|--(?:request|method)=)/, "").toUpperCase();
+    else if (isApi && ["--field", "-F", "--raw-field", "-f"].includes(arg)) fields.push(args[++i] || "");
+    else if (isApi && /^(?:-F|--(?:raw-)?field)=/.test(arg)) fields.push(arg.slice(arg.indexOf("=") + 1));
     else if (["--hostname", "--method", "-X", "--header", "-H", "--field", "-F", "--raw-field", "-f", "--input",
       "--body", "-b", "--body-file", "--subject", "-t", "--match-head-commit"].includes(arg)) i += 1;
     else operands.push(arg);
   }
-  if (!isMerge && !isApi) return false;
+  if (!isMerge && !isApi && !isCreate && !isReady) return false;
   const explicitRepo = repo || env.GH_REPO;
   const configuredOwner = () => explicitRepo
     ? repository(explicitRepo)?.owner || githubOwner(explicitRepo)
     : ghDefaultOwner(cwd);
+  const resolveOwner = (owner) => (owner === "{owner}" ? configuredOwner() : owner);
   if (isApi) {
+    const draft = fields.some(draftField);
     for (const operand of operands) {
-      const owner = apiOwner(operand);
-      const reason = ownerDenied(owner === "{owner}" ? configuredOwner() : owner, "request to the pull request merge endpoint");
-      if (reason) return reason;
+      const mergeOwner = apiOwner(operand);
+      if (mergeOwner) {
+        const reason = ownerDenied(resolveOwner(mergeOwner), "request to the pull request merge endpoint");
+        if (reason) return reason;
+        continue;
+      }
+      const readyOwner = apiReadyOwner(operand);
+      if (readyOwner) {
+        const reason = ownerDenied(resolveOwner(readyOwner), "request to the pull request ready endpoint");
+        if (reason) return reason;
+        continue;
+      }
+      if (!draft && method === "POST") {
+        const reason = ownerDenied(resolveOwner(apiCreateOwner(operand)), "creating a pull request that is not a draft");
+        if (reason) return reason;
+      }
     }
     return false;
   }
+  const action = isMerge ? "pull request merge"
+    : isReady ? "undrafting pull request"
+    : "creating a pull request that is not a draft";
+  if (isCreate && args.some(draftFlag)) return false;
   for (const operand of operands) {
     const owner = /^https?:\/\/[^/]+\/([a-z\d-]+)\/[^/]+\/pull\/\d+(?:[/?#]|$)/i.exec(operand)?.[1];
-    const reason = ownerDenied(owner, "pull request merge");
+    const reason = ownerDenied(owner, action);
     if (reason) return reason;
   }
   const hasExplicitPullUrl = operands.some((operand) => /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+(?:[/?#]|$)/i.test(operand));
-  return !repo && hasExplicitPullUrl ? false : ownerDenied(configuredOwner(), "pull request merge");
+  return !repo && hasExplicitPullUrl ? false : ownerDenied(configuredOwner(), action);
 }
 
 function httpCommand(name, args) {
@@ -114,34 +170,6 @@ function httpCommand(name, args) {
     if (reason) return reason;
   }
   return false;
-}
-
-function* taskBases(identity) {
-  if (workerProject) {
-    if (workerBase && repository(git(workerProject, ["remote", "get-url", "origin"]))?.identity === identity) yield workerBase;
-    return;
-  }
-  let records;
-  try {
-    records = readdirSync(state, { withFileTypes: true });
-  } catch (error) {
-    if (error.code === "ENOENT") return;
-    throw error;
-  }
-  for (const entry of records) {
-    if (!entry.isFile() || !entry.name.endsWith(".meta")) continue;
-    let record;
-    try {
-      record = readFileSync(path.join(state, entry.name), "utf8");
-    } catch (error) {
-      if (error.code === "ENOENT") continue;
-      throw error;
-    }
-    const base = /^base_branch=(.+)$/m.exec(record)?.[1];
-    const project = /^project=(.+)$/m.exec(record)?.[1];
-    if (!base || !project || !path.isAbsolute(project)) continue;
-    if (repository(git(project, ["remote", "get-url", "origin"]))?.identity === identity) yield base;
-  }
 }
 
 function branchName(ref) {
@@ -203,7 +231,7 @@ function pushCommand(start, args) {
       return ref.startsWith(prefix) ? ref.slice(prefix.length) : "";
     };
     const defaultBranch = remoteHead(remote) || (project?.identity === target.identity ? remoteHead("origin") : "");
-    const protectedBranches = new Set(["main", defaultBranch || "master", ...taskBases(target.identity)]);
+    const protectedBranches = new Set(["main", defaultBranch || "master"]);
     const configured = gitConfig(readGit, `remote.${remote}.push`, true).split("\n").filter(Boolean);
     const refspecs = operands.length ? operands : configured;
     const pushDefault = gitConfig(readGit, "push.default") || "simple";
