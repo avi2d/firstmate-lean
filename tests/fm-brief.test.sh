@@ -1955,6 +1955,64 @@ EOF
   pass "fm-brief: Linux omits Simulator guidance and Mac gets one section"
 }
 
+titled_heading_count() {  # <brief> <title>
+  grep -ciE "^#{1,6} +$2 *$" "$1"
+}
+
+test_include_subheadings_do_not_repeat_local_tests_or_simulator() {
+  local home="$TMP_ROOT/titled-home" fake="$TMP_ROOT/titled-tools" os brief
+  mkdir -p "$home/config" "$fake"
+  : > "$home/config/no-local-tests"
+  cat > "$fake/uname" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${BRIEF_TEST_OS:?}"
+EOF
+  chmod +x "$fake/uname"
+  cat > "$home/config/brief-include.md" <<'EOF'
+## Local Tests
+Never run the project's tests on this Mac; CI is the proof.
+
+## simulator
+Boot simulators only through ~/bin/fm-sim-boot.sh.
+
+## Style
+Prefer small commits.
+EOF
+  for os in Linux Darwin; do
+    PATH="$fake:$PATH" BRIEF_TEST_OS="$os" FM_HOME="$home" \
+      "$ROOT/bin/fm-brief.sh" "titled-$os" alpha --mode direct-PR >/dev/null \
+      || fail "$os scaffold with a subheading include failed"
+  done
+  brief="$home/data/titled-Linux/brief.md"
+  assert_equals 1 "$(titled_heading_count "$brief" 'local tests')" "Linux printed Local tests other than once"
+  assert_equals 0 "$(titled_heading_count "$brief" simulator)" "Linux kept a lower-level Simulator section"
+  assert_no_grep 'fm-sim-boot.sh' "$brief" "Linux kept the Simulator body"
+  assert_grep 'Prefer small commits.' "$brief" "Linux dropped the section after Simulator"
+  brief="$home/data/titled-Darwin/brief.md"
+  assert_equals 1 "$(titled_heading_count "$brief" 'local tests')" "Mac printed Local tests other than once"
+  assert_equals 1 "$(titled_heading_count "$brief" simulator)" "Mac printed Simulator other than once"
+  assert_grep 'Boot simulators only through ~/bin/fm-sim-boot.sh.' "$brief" "Mac dropped the home Simulator rule"
+  assert_grep "Never run the project's tests on this Mac; CI is the proof." "$brief" "Mac dropped a distinct home rule"
+  pass "fm-brief: include sections at any level or case print Local tests and Simulator once"
+}
+
+test_scratch_proof_line_names_local_tests_only_when_the_section_exists() {
+  local home="$TMP_ROOT/scratch-line-home" brief
+  mkdir -p "$home/config"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" scratch-off alpha --mode direct-PR >/dev/null \
+    || fail "scaffold without no-local-tests failed"
+  : > "$home/config/no-local-tests"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" scratch-on alpha --mode direct-PR >/dev/null \
+    || fail "scaffold with no-local-tests failed"
+  brief="$home/data/scratch-off/brief.md"
+  assert_no_grep '# Local tests' "$brief" "a home without the flag got a Local tests section"
+  assert_no_grep 'see Local tests' "$brief" "the scratch line pointed at a Local tests section the brief lacks"
+  assert_grep "You may run a throwaway script or command under your task's scratch directory" "$brief" \
+    "the scratch proof allowance went missing"
+  assert_grep 'see Local tests' "$home/data/scratch-on/brief.md" "the flagged brief lost its Local tests pointer"
+  pass "fm-brief: the scratch proof line points at Local tests only when the brief has it"
+}
+
 test_remote_brief_marks_task_for_host_scaffold() {
   local home="$TMP_ROOT/remote-home" brief
   mkdir -p "$home/data"
@@ -1983,6 +2041,8 @@ test_demo_handoff_does_not_leave_ship_or_scout_to_publish_tunnels() {
 test_demo_handoff_does_not_leave_ship_or_scout_to_publish_tunnels
 test_remote_brief_marks_task_for_host_scaffold
 test_simulator_guidance_does_not_leak_to_linux_or_drop_from_mac
+test_include_subheadings_do_not_repeat_local_tests_or_simulator
+test_scratch_proof_line_names_local_tests_only_when_the_section_exists
 test_script_parses
 test_no_heredoc_in_command_substitution
 test_help_reports_overwrite_refusal

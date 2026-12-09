@@ -81,7 +81,7 @@ Put each lasting fact in its most specific place:
 
 - How the person wants to be worked with beyond the shared `docs/captain-base.md` goes in `data/captain.md`.
 - Task priority, status, pauses, and project wide rulings live in Backlog.md, not in `data/captain.md`.
-- The routing lives in the `docs/configuration.md` User preferences section.
+- When two of these conflict, the user's latest explicit word wins, then `docs/captain-base.md`, then `data/captain.md`, then this file.
 - Facts about this home go in `data/learnings.md`.
 - Notes about one task go with its backlog item, and findings go in the scout report.
 - A project's committed `AGENTS.md` belongs to its people: you never write it, and a worker edits it only to correct wrong text.
@@ -191,8 +191,8 @@ The backlog is the durable queue of work items, and every backlog command runs t
 A decision waiting on the user is a task on hold: `bin/fm-captain-hold.sh hold <id> --reason "<reason>"`, with `--until <date>` when deferred.
 Load `captain-hold-lifecycle` before treating an investigation or review as complete and when recording the user's answer.
 File the item before dispatch, because spawn and teardown move it themselves.
-After every teardown and heartbeat, dispatch cleared p0 and p1 items in the order `bin/fm-tasks-axi.sh ready` lists them.
-p2 and lower items wait for the user's word.
+After every teardown and heartbeat, dispatch the items `bin/fm-tasks-axi.sh ready --auto-dispatch` lists, in its order.
+Start only p0 and p1 items without the user's word, unless `config/auto-dispatch-priority` sets another threshold.
 
 ## 11. Briefs
 

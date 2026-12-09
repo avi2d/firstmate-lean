@@ -632,7 +632,7 @@ test_ready_handoff_uses_one_slot_without_starting_the_next_task() {
   fm_test_tasks_toml "$HOME_DIR/.tasks.toml"
   printf 'project 1\n' > "$HOME_DIR/config/project-capacity"
   tasks-axi add "$first" "First authorized task" --repo project --priority 1 --file "$HOME_DIR/data/backlog.md" >/dev/null || fail "could not queue first"
-  tasks-axi add "$next" "Next authorized task" --repo project --priority 2 --file "$HOME_DIR/data/backlog.md" >/dev/null || fail "could not queue next"
+  tasks-axi add "$next" "Next authorized task" --repo project --priority 1 --file "$HOME_DIR/data/backlog.md" >/dev/null || fail "could not queue next"
   printf '1\t1\theartbeat\tprimary\theartbeat: review fleet\n' > "$HOME_DIR/state/.wake-queue"
   out=$(FM_HOME="$HOME_DIR" FM_MAC_LOAD_MOCK_5MIN=1 "$ROOT/bin/fm-wake-drain.sh" 2>"$CASE_DIR/drain.err") || fail "$(cat "$CASE_DIR/drain.err")"
   assert_contains "$out" "READY QUEUE: $first: queued-with-capacity" "the first authorized task did not get the slot"

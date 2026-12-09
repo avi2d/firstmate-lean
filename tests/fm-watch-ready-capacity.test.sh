@@ -63,8 +63,8 @@ make_ready_home() {  # <name>; prints the home dir
   (cd "$home/projects/projA" && git init -q)
   printf 'projA 5
 ' > "$home/config/project-capacity"
-  tasks-axi add task-one "First task" --repo projA --priority 2 --file "$home/data/backlog.md" >/dev/null
-  tasks-axi add task-two "Second task" --repo projA --priority 2 --file "$home/data/backlog.md" >/dev/null
+  tasks-axi add task-one "First task" --repo projA --priority 1 --file "$home/data/backlog.md" >/dev/null
+  tasks-axi add task-two "Second task" --repo projA --priority 1 --file "$home/data/backlog.md" >/dev/null
   printf '%s
 ' "$home"
 }
@@ -141,6 +141,24 @@ test_heartbeat_names_missing_priority_on_dependency_cleared_work() {
   assert_contains "$out" "READY QUEUE: task-three: no-priority" "heartbeat silently ignored the missing priority"
   assert_not_contains "$out" "queued-with-capacity" "heartbeat offered an unprioritized or held item"
   pass "a dependency-cleared item without priority remains queued"
+}
+
+test_heartbeat_leaves_p2_work_for_the_user() {
+  local home out
+  home=$(make_ready_home heartbeat-threshold)
+  FM_HOME="$home" "$ROOT/bin/fm-tasks-axi.sh" update task-one --priority 2 >/dev/null || fail "could not lower the first item"
+  FM_HOME="$home" "$ROOT/bin/fm-tasks-axi.sh" update task-two --priority 3 >/dev/null || fail "could not lower the second item"
+  out=$(FM_HOME="$home" FM_MAC_LOAD_MOCK_5MIN=1 "$READY") || fail "$out"
+  assert_equals "" "$out" "ready-capacity offered p2 or lower work for automatic dispatch"
+  printf '1\t1\theartbeat\tprimary\theartbeat: review fleet\n' > "$home/state/.wake-queue"
+  out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_MAC_LOAD_MOCK_5MIN=1 "$DRAIN" 2>"$home/drain.err") || fail "$(cat "$home/drain.err")"
+  assert_contains "$out" "READY QUEUE: task-one: waits-for-user" "heartbeat did not say the p2 item waits for the user"
+  assert_not_contains "$out" "queued-with-capacity" "heartbeat handed p2 or lower work to dispatch"
+
+  printf '%s\n' p2 > "$home/config/auto-dispatch-priority"
+  out=$(FM_HOME="$home" FM_MAC_LOAD_MOCK_5MIN=1 "$READY") || fail "$out"
+  assert_equals "task-one" "$out" "a p2 threshold did not admit p2 work or admitted p3 work"
+  pass "ready-capacity leaves work below the automatic dispatch threshold for the user"
 }
 
 test_helper_lists_dispatchable() {
@@ -249,7 +267,7 @@ test_watcher_changed_set_fires() {
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "changed-set fixture did not fire first: $(cat "$out")"; }
   ack_queue "$home" || fail "changed-set fixture could not acknowledge the first wake"
-  tasks-axi add task-three "Third task" --repo projA --priority 2 --file "$home/data/backlog.md" >/dev/null
+  tasks-axi add task-three "Third task" --repo projA --priority 1 --file "$home/data/backlog.md" >/dev/null
   rm -f "$out"
   set_mtime $(( $(date +%s) - 7200 )) "$home/state/.last-heartbeat"
   watch_home_bg "$home" "$out"
@@ -306,6 +324,7 @@ test_heartbeat_does_not_leave_the_first_ready_task_without_a_disposition
 test_heartbeat_does_not_offer_a_task_at_capacity
 test_ready_wake_does_not_offer_a_second_worker_for_a_recorded_run
 test_heartbeat_names_missing_priority_on_dependency_cleared_work
+test_heartbeat_leaves_p2_work_for_the_user
 test_helper_lists_dispatchable
 test_helper_empty_at_capacity
 test_helper_empty_when_loaded

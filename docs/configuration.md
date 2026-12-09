@@ -356,17 +356,21 @@ The command's closing message reports both choices as they will take effect.
 
 ## Backlog backend (.tasks.toml / config/backlog-backend)
 
-The tracked `.tasks.toml` pins the default `tasks-axi` markdown backend to `data/backlog.md`, with `done_keep = 10` and an archive at `data/done-archive.md`.
+The local, gitignored `config/backlog-backend` file selects the backend: `backlog-md`, `tasks-axi`, or `manual`.
+An absent file selects `tasks-axi`.
+The tracked `.tasks.toml` pins the `tasks-axi` markdown backend to `data/backlog.md`, with `done_keep = 10` and an archive at `data/done-archive.md`.
 A home may instead select another tasks-axi adapter such as Beads through its own `.tasks.toml` or `TASKS_AXI_BACKEND`; firstmate still uses only tasks-axi verbs for routine backlog reads and mutations, and the adapter maps `start` and evidence-bearing `done` transitions to its native statuses and evidence fields.
 
-### Backlog.md lab backend
+### Backlog.md backend
 
-Set `config/backlog-backend` to `backlog-md` only in a disposable home.
-This option changes `bin/fm-tasks-axi.sh` but does not move the dispatch or completion transitions.
-It does not import or replace either source file when you select it.
+Backlog.md is the working backend of every Firstmate instance.
+Set `config/backlog-backend` to `backlog-md` to keep the backlog as Backlog.md tickets under `data/backlog`.
+`bin/fm-tasks-axi.sh` and the [automatic dispatch and completion](#automatic-dispatch-and-completion) transitions then read and write those tickets.
+Selecting it does not import or replace a tasks-axi backlog or its Done archive.
+The converter below does that.
 
 Install the pinned Backlog.md package with `npm ci --prefix bin/fm-backlog-md`.
-From the lab home's `data` directory, run the installed `backlog init Firstmate --defaults --no-git --integration-mode none`.
+From the home's `data` directory, run the installed `backlog init Firstmate --defaults --no-git --integration-mode none`.
 In `data/backlog/config.yml`, replace `statuses` with `[Queued, Waiting, In Flight, Done]` and set `default_status` to `Queued`.
 List the project's task types and priorities `p0` through `p4` in `task_types` and `priorities` for the board's filters.
 Do not edit `projects` by hand: each session start runs `bin/fm-backlog-projects-sync.sh`, which sets it to the projects the [project ownership](#project-ownership) record assigns to this home.
@@ -391,7 +395,7 @@ The `tasks-axi` backend does not support clearing priority with its current `upd
 A held ticket uses the `Waiting` column and a `waiting-on:<kind>` label, with an optional `hold_until` date.
 On or after that date, `ready` no longer excludes the ticket for the hold.
 
-Run the installed `backlog browser` from the lab home's `data` directory to view the board.
+Run the installed `backlog browser` from the home's `data` directory to view the board.
 Write through `bin/fm-tasks-axi.sh` so all writes take the same lock.
 The native board and CLI do not take that lock.
 
@@ -400,7 +404,7 @@ Run `--help` for the dry-run and apply commands.
 The converter counts queued and in-flight tasks as open, and counts every open task with a recorded hold as waiting, even if the hold date has passed.
 It keeps archived tasks in the archive and retains non-blocking relations and blocker reasons in the ticket's implementation notes.
 The converter rejects duplicate ticket IDs and public follow-up obligations rather than dropping records.
-Keep both source copies if an import stops partway through, and retry in a fresh lab board.
+Keep both source copies if an import stops partway through, and retry in a fresh board.
 
 ### User holds on Beads
 
@@ -446,6 +450,17 @@ The wrapper still passes through the documented direct transition `tasks-axi sta
 Completion refuses to report success until the item is closed, and session start reconciles this home's own books after an interrupted run.
 
 When a spawn is interrupted after launch delivery began, its exit path re-reads the paired task record and the backlog row under the same per-task lock as the commit, repairs a row the commit believed it had moved, and reports only what was verified or honestly attempted, never intent phrased as outcome ([`bin/fm-spawn.sh`](../bin/fm-spawn.sh); [`tests/fm-backlog-atomicity.test.sh`](../tests/fm-backlog-atomicity.test.sh)).
+
+### Automatic dispatch threshold
+
+The local, gitignored `config/auto-dispatch-priority` holds the lowest priority this home starts without the user's word, as one of `p0` to `p4`.
+Without the file the threshold is `p1`, so p0 and p1 work starts as soon as a slot is free and p2 or lower work waits, as the [shared base](captain-base.md) asks.
+`bin/fm-tasks-axi.sh ready --auto-dispatch` lists only ready work at or above the threshold, on every backlog backend.
+The ready-capacity wake reads that listing, so it never offers lower work for dispatch.
+When only lower work is ready, its disposition names the first such item as waiting for the user.
+Plain `bin/fm-tasks-axi.sh ready` still lists all prioritized ready work.
+A file that does not hold one priority, or cannot be read, makes `ready --auto-dispatch` and the ready-capacity wake refuse until it is fixed or removed, rather than guess a threshold.
+[`bin/fm-auto-dispatch-lib.sh`](../bin/fm-auto-dispatch-lib.sh) owns the parse and the filter.
 
 ### Every task has a backlog item
 
@@ -1002,6 +1017,8 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the firstmate-specific local test 
 ## User preferences (data/captain.md)
 
 Each home's gitignored `data/captain.md` holds only how the person wants to be worked with beyond the shared `docs/captain-base.md`.
+When two rules about working with the user conflict, the user's latest explicit word wins, then the shared base `docs/captain-base.md`, then this home's `data/captain.md`, then `AGENTS.md`.
+So `data/captain.md` adds to the shared base and never overrides it.
 Before changing it, inspect the current file and curate the matching bullet in place under the internal [`stow` skill's](../.agents/skills/stow/SKILL.md) tiering and archive contract.
 Add a new bullet only for a genuinely new durable preference.
 A task priority lives in its Backlog.md priority field.
@@ -1581,9 +1598,9 @@ A malformed or unreadable file refuses every fresh ship or scout spawn until it 
 
 ## Project tiers
 
-If the home uses `tasks-axi`, the optional local, gitignored `config/project-tiers` ranks projects for dispatch.
+Only the `tasks-axi` backend reads the optional local, gitignored `config/project-tiers`, which ranks projects for dispatch.
 Without it, ready work keeps the backlog's own order.
-The [Backlog.md backend](#backlogmd-lab-backend) uses task priority instead.
+The [Backlog.md backend](#backlogmd-backend) never reads the file and orders ready work by task priority, so a Backlog.md home can delete it.
 
 ```text
 # fleet speed tiers
@@ -1633,7 +1650,7 @@ For a project another home owns, this home refuses three things and names the ow
 
 A malformed line, a project named twice, or an unreadable file refuses every spawn, backlog add, and ready listing until it is fixed, rather than guessing which home owns a project.
 The session-start digest lists the other homes and the projects each owns, and reports an unreadable record.
-In a home whose backlog is a [Backlog.md board](#backlogmd-lab-backend), session start also runs `bin/fm-backlog-projects-sync.sh`, which sets the board's `projects` list to the projects this home owns, so the board cannot offer another home's project.
+In a home whose backlog is a [Backlog.md board](#backlogmd-backend), session start also runs `bin/fm-backlog-projects-sync.sh`, which sets the board's `projects` list to the projects this home owns, so the board cannot offer another home's project.
 Without the record, it leaves the list unchanged.
 
 To hand work to the owning home, run `bin/fm-handoff.sh <project> "<title>" --body-file <file>`.

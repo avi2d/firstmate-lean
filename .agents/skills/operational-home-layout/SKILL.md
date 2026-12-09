@@ -26,7 +26,7 @@ config/project-capacity  optional per-machine count of workers each named projec
 config/remote-only-tests  optional project list for remote-only tests and builds; LOCAL, gitignored; execution-home seeding carries it when present; see docs/configuration.md "Remote-only tests"
 config/project-tiers  optional dispatch tiers for tasks-axi homes; LOCAL, gitignored, not inherited; see docs/configuration.md "Project tiers"
 config/lane-capacity  optional lane cap and limits for this home, read by bin/fm-capacity.sh and the opt-in that makes its watcher publish state/lane-capacity.json; LOCAL, gitignored; see docs/configuration.md "Lane capacity"
-config/backlog-backend  backlog backend override; LOCAL, gitignored; absent or "tasks-axi" = the configured tasks-axi backend, "manual" = force routine backlog updates to hand-editing
+config/backlog-backend  backlog backend override; LOCAL, gitignored; absent or "tasks-axi" = the configured tasks-axi backend, "backlog-md" = Backlog.md tickets under data/backlog, "manual" = force routine backlog updates to hand-editing
 config/backend  runtime session-provider backend override for new tasks; LOCAL, gitignored; docs/configuration.md "Runtime backend" owns supported values, selection, and limits
 config/calm     Calm presentation preference for the Pi extension; LOCAL, gitignored, and not inherited; see docs/configuration.md "Calm preference"
 config/keep-ai-trailers  optional presence flag to keep AI co-author trailers in this home's fleet commits; LOCAL, gitignored; see docs/configuration.md "Commit attribution"

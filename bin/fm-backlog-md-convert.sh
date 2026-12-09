@@ -8,7 +8,7 @@ usage() {
     '' \
     'Use copies of the source files.' \
     'Dry run prints counts without opening a destination or writing files.' \
-    'Apply imports into an initialized, empty Backlog.md lab board.'
+    'Apply imports into an initialized, empty Backlog.md board.'
 }
 
 destination=

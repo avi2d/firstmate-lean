@@ -316,17 +316,22 @@ BRIEF_INCLUDE_BODY=
   fi
 fi
 
+# A home include names its sections at any level and in any case, so the
+# Simulator and Local tests sections are matched by title, not by exact line.
 append_host_guidance() {
   local body=$BRIEF_INCLUDE_BODY
   if [ "$(uname -s)" = Darwin ]; then
-    if ! fm_brief_heading_present - '# Simulator' <<< "$body"; then
+    if ! fm_brief_titled_present - Simulator <<< "$body"; then
       printf '\n%s\n%s\n' '# Simulator' \
         "Boot iOS simulators only through \`$FM_ROOT/bin/fm-sim-boot.sh\`." >> "$BRIEF"
     fi
   elif [ -n "$body" ]; then
-    body=$(fm_brief_omit_section - '# Simulator' <<< "$body") || return 1
+    body=$(fm_brief_omit_titled_section - Simulator <<< "$body") || return 1
   fi
   [ -n "$body" ] || return 0
+  if [ -n "$LOCAL_TESTS_BLOCK" ]; then
+    body=$(fm_brief_omit_titled_headings - 'Local tests' <<< "$body") || return 1
+  fi
   body=$(fm_brief_omit_lines - "$LOCAL_TESTS_BLOCK"$'\n'"$CI_PROOF"$'\n- '"$CI_PROOF" <<< "$body") || return 1
   [[ $body == *[![:space:]]* ]] || return 0
   printf '\n%s\n%s\n%s\n' \
@@ -534,13 +539,17 @@ IFS= read -r -d '' CI_PROOF <<'EOF' || true
 CI on the branch or pull request is proof in the real place. If the project's CI does not start on pull requests, dispatch it on the branch and name the run id, unless its instructions restrict CI to main. For a main-only project, run lint and typecheck locally, report the PR without waiting for CI, and identify the main run that will test it after merge.
 EOF
 CI_PROOF=${CI_PROOF%$'\n'}
+SCRATCH_PROOF_LINE="You may run a throwaway script or command under your task's scratch directory to exercise the change."
+if [ -n "$LOCAL_TESTS_BLOCK" ]; then
+  SCRATCH_PROOF_LINE="You may run a throwaway script or command under your task's scratch directory to exercise the change; do not run the repository's own tests on this machine (see Local tests)."
+fi
 IFS= read -r -d '' MACHINE_PROOF_RULES <<EOF || true
 - Live behavior is proven on the machine it runs on: a change to a machine's own behavior (a test runner, a shell, an OS-specific path) is proven on that machine before merge, because a run elsewhere does not count.
 - To preview a site, serve it on a local port and inspect it there; never depend on a login-gated deployment.
 - For a demo, keep the server running and append this line to the task status so firstmate can register it with local-apps: \`working [at=<epoch>]: demo name=<name> port=<port> pid=<pid> path=<path>\`.
 - Use a unique name of up to 40 lowercase letters, digits, or hyphens starting with a letter, the server's port and PID, and an absolute URL path such as \`/\` or \`/preview/\`.
 - Let firstmate register and share the demo link, and never put SSH tunnel commands in reports.
-- You may run a throwaway script or command under your task's scratch directory to exercise the change; do not run the repository's own tests on this machine (see Local tests).
+- $SCRATCH_PROOF_LINE
 - $CI_PROOF
 - Never start CI by hand on a head that a pull-request run already tests: no \`gh workflow run\` and no \`gh run rerun\` for it. When a run fails on something your change did not touch, such as a flaky test or a runner fault, append \`blocked:\` with the run URL and the failing check instead of rerunning it.
 - Unfinished work is not a blocker: report what is left and keep working the rest.
