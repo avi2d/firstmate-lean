@@ -1267,7 +1267,7 @@ The task record shows `account=` and `account_provider=`.
 
 A home with several Claude subscriptions can list each account as a separate candidate in a dispatch profile array.
 Set `claude_account` to the ID that subquo reports for that Claude account, such as `main`.
-A profile without `claude_account` resolves and launches on the worker's ambient Claude login, except on a Pi `claude-bridge/` model, which needs an account once the map below declares one, as [launch checks](#launch-checks-records-and-inheritance) describe.
+A profile without `claude_account` resolves and launches on the worker's ambient Claude login, except on a Pi `claude-bridge/` model, which always needs an account, as [launch checks](#launch-checks-records-and-inheritance) describe.
 
 ### Map each account to a login
 
@@ -1318,7 +1318,7 @@ The map selects the login, and the sign-in check does not compare its identity t
 That check runs with the same cleared environment as the worker account pin check.
 The spawn prints and records `claude_account=<name>`.
 A ship or scout for a project placed on an [execution home](remote-workers.md) runs that check on the host, against the host's own `config/claude-accounts`, and refuses before this home records the task when the host does not map the account or runs code too old to apply it.
-Once the map declares an account, a ship or scout spawn or relaunch on a Pi `claude-bridge/<id>` model that names no account refuses before any of those exist, or before the running worker stops, and names `--claude-account` and the declared accounts.
+A ship or scout spawn or relaunch on a Pi `claude-bridge/<id>` model that names no account refuses, whether or not the map declares one, before any of those exist, or before the running worker stops, and names `--claude-account` and the declared accounts.
 A relaunch that keeps the same harness and model, or lands on a Pi `claude-bridge/<id>` model, keeps the account under the same check before the running worker stops, and a relaunch onto another profile drops it.
 `fm-control.sh <id> relaunch --claude-account <name>` sets or replaces the account for the replacement.
 

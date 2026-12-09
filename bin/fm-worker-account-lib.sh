@@ -401,10 +401,11 @@ fm_claude_bridge_model() {
 }
 
 fm_claude_bridge_account_required() {
-  local harness=$1 config=$2 model=$3 entries
+  local harness=$1 config=$2 model=$3 entries declared
   fm_claude_bridge_model "$harness" "$model" || return 0
   entries=$(fm_claude_accounts_read "$config") || return 1
-  [ -n "$entries" ] || return 0
-  echo "error: --model $model needs --claude-account <name> (declared: $(printf '%s\n' "$entries" | cut -f1 | paste -sd ' ' -)) because config/claude-accounts declares Claude accounts, and without one the worker would start on the terminal's ambient Claude login, which may be signed out: $config/claude-accounts" >&2
+  declared="declared: $(printf '%s\n' "$entries" | cut -f1 | paste -sd ' ' -)"
+  [ -n "$entries" ] || declared="none declared yet in $config/claude-accounts"
+  echo "error: --model $model requires --claude-account <name> ($declared) because without one the worker would start on the terminal's ambient Claude login, which may be signed out" >&2
   return 1
 }

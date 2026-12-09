@@ -59,7 +59,7 @@ Use `relaunch` to start from the recorded brief instead of relying on a private 
    A recorded [Claude account](configuration.md#claude-accounts-configclaude-accounts) follows a relaunch that keeps the same harness and model or lands on a Pi `claude-bridge/<id>` model, under the same pre-stop sign-in check, and is dropped for any other profile.
    An explicit `--claude-account <name>` sets or replaces the account for the replacement.
    `--claude-account default` relaunches with no account.
-   A ship or scout replacement on a Pi `claude-bridge/<id>` model with no account refuses before the old agent stops once `config/claude-accounts` declares one, exactly as a fresh spawn does.
+   A ship or scout replacement on a Pi `claude-bridge/<id>` model with no account refuses before the old agent stops, whether or not `config/claude-accounts` declares one, exactly as a fresh spawn does.
       Ship and scout replacements also pass the [worker tool exclusion checks](configuration.md#worker-tool-exclusions-configcrew-exclude-tools) at this step.
 2. **Safe checkpoint.**
    The recorded worktree must exist and be a worktree root; its head and dirty state are recorded.
