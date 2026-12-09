@@ -135,7 +135,74 @@ MD
   pass "local links resolve while dates, versions, commands, and incident prose remain semantically reviewed"
 }
 
+write_anchor_fixture() {
+  local repo=$1
+  mkdir -p "$repo/docs" "$repo/.agents/skills/demo"
+  git -C "$repo" init -q
+  printf '%s\n' '[Setup](docs/setup.md) [Policy](docs/policy.md)' > "$repo/README.md"
+  printf '%s\n' '# Setup' > "$repo/docs/setup.md"
+  cat > "$repo/docs/guide.md" <<'MD'
+# Guide
+
+## Backlog.md backend
+
+## User preferences (data/captain.md)
+
+## Notes
+
+## Notes
+MD
+  printf '%s\n' '# Rules' \
+    '[Backend](docs/guide.md#backlogmd-backend) [Preferences](docs/guide.md#user-preferences-datacaptainmd)' \
+    > "$repo/AGENTS.md"
+  printf '%s\n' '# Policy' '[Second notes](guide.md#notes-1)' > "$repo/docs/policy.md"
+  printf '%s\n' '# Demo' '[Notes](../../../docs/guide.md#notes)' > "$repo/.agents/skills/demo/SKILL.md"
+  cat > "$repo/docs/documentation-audiences.json" <<'JSON'
+{
+  "version": 1,
+  "scope": {"trackedPatterns": ["*.md", "*.mdx", "*.rst", "*.txt", "docs/examples/*"]},
+  "allowedAudiences": ["public-product", "operator-current"],
+  "setupAudiences": ["public-product", "operator-current"],
+  "readmeSetupTargets": ["docs/setup.md"],
+  "requiredOwnerPointers": [
+    {"source": "README.md", "target": "docs/policy.md"}
+  ],
+  "surfaces": [
+    {"path": ".agents/skills/demo/SKILL.md", "audience": "operator-current"},
+    {"path": "AGENTS.md", "audience": "operator-current"},
+    {"path": "README.md", "audience": "public-product"},
+    {"path": "docs/guide.md", "audience": "operator-current"},
+    {"path": "docs/policy.md", "audience": "operator-current"},
+    {"path": "docs/setup.md", "audience": "operator-current"}
+  ]
+}
+JSON
+  git -C "$repo" add -A
+}
+
+test_github_heading_anchors_resolve_from_agents_docs_and_skills() {
+  local repo="$TMP_ROOT/anchors-resolve"
+  write_anchor_fixture "$repo"
+  "$CHECK" --root "$repo" >/dev/null \
+    || fail "checker refused anchors GitHub renders for headings with dots, parentheses, and repeats"
+  pass "docs anchors written as GitHub renders them resolve from AGENTS.md, docs/, and .agents/skills/"
+}
+
+test_a_renamed_heading_breaks_docs_anchors_in_agents_docs_and_skills() {
+  local repo source
+  for source in AGENTS.md docs/policy.md .agents/skills/demo/SKILL.md; do
+    repo="$TMP_ROOT/anchors-stale-$(printf '%s' "$source" | tr '/.' '__')"
+    write_anchor_fixture "$repo"
+    perl -0pi -e 's/#(backlogmd-backend|notes-1|notes)\)/#backlogmd-lab-backend)/' "$repo/$source"
+    git -C "$repo" add -A
+    run_expect_failure "unresolved local anchor in $source" "$CHECK" --root "$repo"
+  done
+  pass "a docs anchor whose heading no longer exists fails from AGENTS.md, docs/, and .agents/skills/"
+}
+
 test_repository_inventory_passes
+test_github_heading_anchors_resolve_from_agents_docs_and_skills
+test_a_renamed_heading_breaks_docs_anchors_in_agents_docs_and_skills
 test_duplicate_and_setup_classification_fail
 test_required_pointer_fails
 test_local_links_and_no_keyword_heuristic
