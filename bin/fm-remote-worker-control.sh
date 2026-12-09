@@ -426,6 +426,65 @@ claude_account_check() {  # <harness> <model|-> <account>
   printf 'claude_account=%s\n' "$account"
 }
 
+fill_task_sections() {  # <scaffold> <intent-file> <spec-file>
+  awk -v intent="$2" -v spec="$3" '
+    $0 == "{TASK}" { while ((getline line < intent) > 0) print line; close(intent); next }
+    $0 == "{FIRSTMATE_SPEC}" { while ((getline line < spec) > 0) print line; close(spec); next }
+    { print }
+  ' "$1"
+}
+
+worker_stage_inputs() (  # <id>; tar archive of inputs/ on stdin
+  local id=$1 temp task_data name
+  case "$id" in ''|.|-*|*[!A-Za-z0-9._-]*|*..*) die "invalid task id" ;; esac
+  validate_home
+  task_data="$TARGET_HOME/data/$id"
+  [ ! -L "$TARGET_HOME/data" ] && [ ! -L "$task_data" ] || die "unsafe task data directory"
+  temp=$(mktemp -d "${TMPDIR:-/tmp}/fm-remote-inputs.XXXXXX") || die "cannot create staging scratch"
+  trap 'rm -rf -- "$temp"' EXIT
+  head -c 1048577 > "$temp/archive"
+  [ "$(wc -c < "$temp/archive")" -le 1048576 ] || die "inputs archive exceeds size limit"
+  tar -tf "$temp/archive" > "$temp/names" || die "inputs archive is unreadable"
+  [ -s "$temp/names" ] || die "inputs archive is empty"
+  while IFS= read -r name; do
+    case "$name" in inputs|inputs/*) ;; *) die "inputs archive holds a path outside inputs/: $name" ;; esac
+    case "/$name/" in */../*) die "inputs archive holds a path traversal: $name" ;; esac
+  done < "$temp/names"
+  mkdir "$temp/stage"
+  tar -xf "$temp/archive" -C "$temp/stage" || die "inputs archive cannot be extracted"
+  [ "$(find "$temp/stage" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] && [ -d "$temp/stage/inputs" ] && [ ! -L "$temp/stage/inputs" ] || die "inputs archive must hold only inputs/"
+  [ -z "$(find "$temp/stage" ! -type f ! -type d -print -quit)" ] || die "inputs archive holds a link or special file"
+  chmod -R u+rwX,go-rwx "$temp/stage/inputs"
+  mkdir -p "$task_data" || die "cannot create task data directory"
+  if [ -e "$task_data/inputs" ] || [ -L "$task_data/inputs" ]; then mv -- "$task_data/inputs" "$temp/previous" || die "cannot replace the staged inputs"; fi
+  mv -- "$temp/stage/inputs" "$task_data/inputs" || die "cannot install the staged inputs"
+  printf 'inputs=staged\n'
+)
+
+worker_update_brief() (  # <id>; replacement brief on stdin
+  local id=$1 temp task_data mode_new mode_old
+  worker_endpoint_require "$id"
+  task_data="$TARGET_HOME/data/$id"
+  [ ! -L "$TARGET_HOME/data" ] && [ ! -L "$task_data" ] || die "unsafe task data directory"
+  [ -f "$task_data/brief.md" ] && [ ! -L "$task_data/brief.md" ] && [ -f "$task_data/brief.scaffold" ] && [ ! -L "$task_data/brief.scaffold" ] \
+    || die "worker $id has no host brief that can take an update"
+  temp=$(mktemp -d "${TMPDIR:-/tmp}/fm-remote-brief.XXXXXX") || die "cannot create update scratch"
+  trap 'rm -rf -- "$temp"' EXIT
+  head -c 1048577 > "$temp/input"
+  [ "$(wc -c < "$temp/input")" -le 1048576 ] || die "brief exceeds size limit"
+  fm_brief_task_content_valid "$temp/input" || die "brief task sections are invalid"
+  fm_brief_task_placeholders_present "$temp/input" && die "brief contains unfilled task placeholders"
+  mode_new=$(sed -n 's/^Delivery contract: mode=\([^ ]*\).*$/\1/p' "$temp/input" | head -n 1)
+  mode_old=$(sed -n 's/^Delivery contract: mode=\([^ ]*\).*$/\1/p' "$task_data/brief.md" | head -n 1)
+  [ "$mode_new" = "$mode_old" ] || die "a brief update cannot change the delivery mode"
+  fm_brief_task_heading_body "$temp/input" "## Captain's intent" > "$temp/intent"
+  fm_brief_task_heading_body "$temp/input" '## Firstmate spec' > "$temp/spec"
+  [ -s "$temp/intent" ] && [ -s "$temp/spec" ] || die "both task sections are required"
+  fill_task_sections "$task_data/brief.scaffold" "$temp/intent" "$temp/spec" > "$task_data/.brief.md.update" || die "cannot render the updated brief"
+  mv -- "$task_data/.brief.md.update" "$task_data/brief.md" || die "cannot publish the updated brief"
+  printf 'brief=updated\n'
+)
+
 remote_launch_finish() {
   local rc=$1 temp=$2 task_data=$3 meta=$4 journal=$5 spawn_attempted=$6 data_existed=$7 marker=$8
   shift 8
@@ -434,7 +493,7 @@ remote_launch_finish() {
     [ ! -e "$meta" ] && [ ! -L "$meta" ] && [ ! -e "$journal" ] && [ ! -L "$journal" ] &&
     [ -n "$marker" ] && [ -f "$task_data/launch-marker" ] && [ ! -L "$task_data/launch-marker" ] &&
     [ "$(cat "$task_data/launch-marker")" = "$marker" ]; then
-    if rm -f -- "$task_data/brief.md" "$task_data/launch-brief.md" "$task_data/launch-marker" "$@"; then
+    if rm -f -- "$task_data/brief.md" "$task_data/brief.scaffold" "$task_data/launch-brief.md" "$task_data/launch-marker" "$@"; then
       [ "$data_existed" = 1 ] || rmdir -- "$task_data" 2>/dev/null || true
       printf 'launch=rolled-back\n'
       [ "$rc" -eq 75 ] || rc=76
@@ -519,11 +578,8 @@ launch() (
   FM_HOME="$TARGET_HOME" FM_ROOT_OVERRIDE="${SCRIPT_DIR%/bin}" FM_BRIEF_HERDR_ROOT="${SCRIPT_DIR%/bin}" \
     FM_BRIEF_PROJECT_CLONE="$project_clone" FM_BRIEF_WORKER_NAME="$worker_name" \
     "$SCRIPT_DIR/fm-brief.sh" "${brief_args[@]}" >&2 || die "host-local scaffold failed"
-  awk -v intent="$temp/intent" -v spec="$temp/spec" '
-    $0 == "{TASK}" { while ((getline line < intent) > 0) print line; close(intent); next }
-    $0 == "{FIRSTMATE_SPEC}" { while ((getline line < spec) > 0) print line; close(spec); next }
-    { print }
-  ' "$task_data/brief.md" > "$temp/brief"
+  cp -- "$task_data/brief.md" "$task_data/brief.scaffold"
+  fill_task_sections "$task_data/brief.scaffold" "$temp/intent" "$temp/spec" > "$temp/brief"
   mv "$temp/brief" "$task_data/brief.md"
   if [ -n "$dispatch_file" ]; then
     FM_HOME="$TARGET_HOME" "$SCRIPT_DIR/fm-dispatch-resolve.sh" "$task_data/brief.md" --project "$project" >/dev/null || die "host-local dispatch resolution failed"
@@ -587,6 +643,14 @@ case "${1:-}" in
     # shellcheck source=bin/fm-classify-lib.sh
     . "$SCRIPT_DIR/fm-classify-lib.sh"
     wait_ci_repository "$TARGET_HOME/state/$2.meta"
+    ;;
+  stage-inputs)
+    [ "$#" -eq 2 ] || die "stage-inputs requires a task id"
+    worker_stage_inputs "$2"
+    ;;
+  update-brief)
+    [ "$#" -eq 2 ] || die "update-brief requires a task id"
+    worker_update_brief "$2"
     ;;
   send-stdin)
     [ "$#" -ge 2 ] && [ "$#" -le 3 ] || die "send-stdin requires a task id and optional delivery mode"

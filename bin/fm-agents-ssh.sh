@@ -90,7 +90,7 @@ def valid_worker(args):
             len(args) == 1 and re.fullmatch(r"--after-steer=(?:0|[1-9][0-9]{0,11})", args[0])
         )
     if verb in {"route", "state", "ci-repository", "resolve-stdin", "interrupt",
-                "exit", "teardown"}:
+                "exit", "teardown", "stage-inputs", "update-brief"}:
         return not args
     if verb == "admit":
         return len(args) == 1 and safe_id(args[0])

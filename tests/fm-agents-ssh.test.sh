@@ -112,6 +112,9 @@ worker_control_rejects_extra_verbs_and_flags() {
   allowed '' fm-remote-worker-control.sh claude-account-check pi claude-bridge/sonnet account
   allowed $'brief fixture\n' fm-remote-worker-control.sh launch task-1 project ship direct-PR off '' main pi claude-bridge/sonnet high herdr account
   allowed $'brief fixture\n' fm-remote-worker-control.sh launch task-1 project scout - - fm/ - pi-signed - - herdr
+  allowed 'archive fixture' fm-remote-worker-control.sh stage-inputs task-1
+  allowed 'brief fixture' fm-remote-worker-control.sh update-brief task-1
+  refused 'arguments are not allowed' fm_on agents fm-remote-worker-control.sh stage-inputs task-1 extra
   allowed 'message fixture' fm-remote-worker-control.sh send-stdin task-1 until-rung
   allowed $'resolved fixture\n' fm-remote-worker-control.sh resolve-stdin task-1
   allowed '' fm-remote-worker-control.sh key task-1 Enter

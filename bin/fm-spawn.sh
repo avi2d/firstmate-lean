@@ -142,6 +142,8 @@ fi
 . "$SCRIPT_DIR/fm-remote-registry-lib.sh"
 # shellcheck source=bin/fm-project-origin-lib.sh
 . "$SCRIPT_DIR/fm-project-origin-lib.sh"
+# shellcheck source=bin/fm-remote-sync-lib.sh
+. "$SCRIPT_DIR/fm-remote-sync-lib.sh"
 # shellcheck source=bin/fm-ff-lib.sh
 . "$SCRIPT_DIR/fm-ff-lib.sh"
 # shellcheck source=bin/fm-wake-lib.sh
@@ -723,6 +725,11 @@ spawn_remote_worker() {
     echo "error: remote launch refused for task $ID: the host could not admit it, and nothing was published" >&2
     return "$rc"
   fi
+  fm_remote_sync_warn_unstaged "$brief" "$DATA/$ID" "$ID"
+  if ! fm_remote_sync_inputs "$route" "$ID" "$DATA/$ID"; then
+    echo "error: remote launch refused for task $ID: its inputs could not be copied to the host, and nothing was published" >&2
+    return 1
+  fi
   SPAWN_META_LOCK=$(fm_meta_lock_path "$meta") || return 1
   fm_lock_acquire_wait "$SPAWN_META_LOCK" || return 1
   SPAWN_META_LOCK_HELD=1
@@ -755,7 +762,7 @@ spawn_remote_worker() {
   rc=0
   launch_args=("$ID" "$project" "$KIND" "$mode_arg" "$yolo_arg" "$BRANCH_PREFIX" "$base_arg" "$harness" "$model_arg" "$effort_arg" "$backend")
   [ -z "$CLAUDE_ACCOUNT" ] || launch_args+=("$CLAUDE_ACCOUNT")
-  out=$("$SCRIPT_DIR/fm-on.sh" --stdin "$route" fm-remote-worker-control.sh launch "${launch_args[@]}" < "$brief" 2>"$launch_report/stderr") || rc=$?
+  out=$("$SCRIPT_DIR/fm-on.sh" --stdin "$route" fm-remote-worker-control.sh launch "${launch_args[@]}" < <(fm_remote_sync_rewrite "$DATA/$ID" "$home/data/$ID" < "$brief") 2>"$launch_report/stderr") || rc=$?
   if [ "$rc" -ne 0 ]; then
     printf '%s\n' "$rc" > "$launch_report/exit-code" || echo "warning: could not save the remote launch exit code" >&2
     printf 'error: remote launch of %s returned exit %s; diagnostics: %s\n' "$ID" "$rc" "$launch_report" >&2
@@ -1381,6 +1388,11 @@ if [ "$RELAUNCH" -eq 1 ] && [ -n "$(fm_meta_get "$STATE/$ID.meta" remote_host)" 
   if [ "$remote_wt" = "$remote_home" ] || [ "$remote_wt" = "$remote_project" ] ||
     { [ "$remote_recorded_wt" != "$remote_wt" ] && [ "$remote_recorded_wt" != "$remote_home" ]; }; then
     echo "error: task $ID's remote worktree does not match its recorded identity" >&2; exit 1
+  fi
+  if [ -f "$DATA/$ID/brief.md" ] && [ ! -L "$DATA/$ID/brief.md" ]; then
+    fm_remote_sync_task "$remote_route" "$ID" "$DATA/$ID" "$remote_home" || {
+      echo "error: could not copy task $ID's inputs and brief to $remote_route before relaunch" >&2; exit 1;
+    }
   fi
   remote_args=(spawn-relaunch "$ID")
   [ "$HARNESS_SET" -eq 0 ] || remote_args+=(--harness "$HARNESS_ARG")

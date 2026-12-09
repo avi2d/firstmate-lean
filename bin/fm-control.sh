@@ -322,6 +322,9 @@ fm_control_remote_worker() {
       [ "$NOTE_SET" = 1 ] && hop_args+=(--note "$NOTE")
       ;;
   esac
+  if [ "$VERB" = relaunch ] && [ -f "$DATA/$ID/brief.md" ] && [ ! -L "$DATA/$ID/brief.md" ]; then
+    "$SCRIPT_DIR/fm-remote-sync.sh" "$ID" >&2 || die "task $ID's inputs and brief could not be copied to its execution home; nothing was relaunched"
+  fi
   FM_CONTROL_REMOTE_BUDGET=${FM_CONTROL_REMOTE_BUDGET:-180}
   case "$FM_CONTROL_REMOTE_BUDGET" in ''|*[!0-9]*|0)
     die "FM_CONTROL_REMOTE_BUDGET must be a positive integer: $FM_CONTROL_REMOTE_BUDGET" ;;
