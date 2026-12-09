@@ -464,6 +464,9 @@ remind_action_locked() {
   done <<< "$rows"
 }
 
+# A bare exit 2 is silent to the caller, so each refusal names its cause.
+refuse_usage() { printf 'wake drain: %s\n' "$1" >&2; exit 2; }
+
 case "${1:-}" in
   '') ;;
   --ack-through)
@@ -479,30 +482,30 @@ case "${1:-}" in
     ACTION_MODE=${1#--}
     ACTION_SEQ=${2:-}
     ACK_GENERATION=${4:-}
-    case "$ACTION_SEQ:$ACK_GENERATION" in *[!A-Za-z0-9._:-]*) exit 2 ;; esac
-    case "$ACTION_SEQ" in ''|*[!0-9]*) exit 2 ;; esac
-    [ "${3:-}" = --recovery-generation ] && [ -n "$ACK_GENERATION" ] || exit 2
+    case "$ACTION_SEQ:$ACK_GENERATION" in *[!A-Za-z0-9._:-]*) refuse_usage "row and generation may contain only letters, digits, '.', '_', ':' and '-'" ;; esac
+    case "$ACTION_SEQ" in ''|*[!0-9]*) refuse_usage "row must be a wake sequence number, not '$ACTION_SEQ'" ;; esac
+    [ "${3:-}" = --recovery-generation ] && [ -n "$ACK_GENERATION" ] || refuse_usage "a receipt needs --recovery-generation GEN after the row, as the drain printed it"
     if [ "$ACTION_MODE" = deliver ]; then
-      [ "$#" -ge 6 ] || exit 2
+      [ "$#" -ge 6 ] || refuse_usage "usage: fm-wake-drain.sh --deliver ROW --recovery-generation GEN TASK [--resolve-key KEY] TEXT"
       ACTION_TARGET=$5
-      fm_lease_valid_id "$ACTION_TARGET" && [ -f "$STATE/$ACTION_TARGET.meta" ] || exit 2
+      fm_lease_valid_id "$ACTION_TARGET" && [ -f "$STATE/$ACTION_TARGET.meta" ] || refuse_usage "no task '$ACTION_TARGET' to deliver to"
       ACTION_ARGS=("${@:6}")
     else
-      [ "$#" -eq 6 ] || exit 2
+      [ "$#" -eq 6 ] || refuse_usage "usage: fm-wake-drain.sh --disposition ROW --recovery-generation GEN endpoint-reconciled|already-handled|blocker-routed PROOF"
       ACTION_TYPE=$5
       ACTION_PROOF=$6
-      case "$ACTION_TYPE" in endpoint-reconciled|already-handled|blocker-routed) ;; *) exit 2 ;; esac
-      case "$ACTION_PROOF" in *$'\n'*|*$'\t'*|*$'\r'*) exit 2 ;; esac
-      [[ $ACTION_PROOF == *[![:space:]]* ]] && [ "${#ACTION_PROOF}" -le 512 ] || exit 2
+      case "$ACTION_TYPE" in endpoint-reconciled|already-handled|blocker-routed) ;; *) refuse_usage "unknown disposition '$ACTION_TYPE'; accepted types are endpoint-reconciled, already-handled and blocker-routed. A terminal row is already-handled with report:<what the captain was told> or branch:<captain outcome sequence>" ;; esac
+      case "$ACTION_PROOF" in *$'\n'*|*$'\t'*|*$'\r'*) refuse_usage "proof must be one line with no tab or carriage return" ;; esac
+      [[ $ACTION_PROOF == *[![:space:]]* ]] && [ "${#ACTION_PROOF}" -le 512 ] || refuse_usage "proof must be 1 to 512 characters and not blank"
     fi
     ;;
   --claim-timeout)
-    [ "$#" -eq 1 ] && [ "$ACTOR" = main ] || exit 2
+    [ "$#" -eq 1 ] && [ "$ACTOR" = main ] || refuse_usage "--claim-timeout is for the main actor and takes no other arguments"
     ACTION_MODE=claim-timeout
     ;;
   --remind|--pending-action)
-    [ "$#" -eq 1 ] || exit 2
-    case "$1:$ACTOR" in --remind:main|--pending-action:branch) ;; *) exit 2 ;; esac
+    [ "$#" -eq 1 ] || refuse_usage "$1 takes no other arguments"
+    case "$1:$ACTOR" in --remind:main|--pending-action:branch) ;; *) refuse_usage "$1 is not available to the $ACTOR actor" ;; esac
     ACTION_MODE=${1#--}
     ;;
   *) echo "usage: fm-wake-drain.sh [--ack-through SEQ --recovery-generation GEN | --disposition SEQ --recovery-generation GEN TYPE PROOF | --deliver SEQ --recovery-generation GEN TASK [--resolve-key KEY] TEXT]" >&2; exit 2 ;;
