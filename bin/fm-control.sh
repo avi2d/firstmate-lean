@@ -13,6 +13,7 @@ Usage: fm-control.sh <task-id> interrupt
        fm-control.sh <task-id> exit
        fm-control.sh <task-id> relaunch [--harness <name>] [--model <name>]
                                         [--effort <level>]
+                                        [--claude-account <name|default>]
                                         (--note <text> | --note-file <path>)
 
 Use `fm-send.sh` for text and these verbs for lifecycle commands.
@@ -55,6 +56,9 @@ Use `fm-send.sh` for text and these verbs for lifecycle commands.
              A recorded Claude account (claude_account=) follows a relaunch
              that keeps the same harness and model, under the same pre-stop
              sign-in check; any other profile relaunches without it.
+             A replacement on a Pi claude-bridge/<id> model with no account
+             (recorded or from --claude-account) refuses here, before the old
+             agent stops, as a fresh spawn does.
              The same pre-stop refusal applies to this home's worker tool
              exclusions (bin/fm-exclude-tools-lib.sh): a malformed list, or a
              replacement runtime that cannot hide the listed tools.

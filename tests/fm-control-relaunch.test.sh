@@ -383,6 +383,30 @@ test_herdr_reclaim_refuses_an_agent_that_came_back() {
   pass "reclaim: a herdr agent that came back with its server refuses, so one worktree keeps one agent"
 }
 
+test_relaunch_onto_a_claude_bridge_model_without_an_account_stops_nothing() {
+  local dir out rc=0 map
+  for map in absent declared; do
+    herdr_case_or_skip "bridge-$map" "rlb-$map" || {
+      echo "skip - herdr relaunch needs jq (the herdr adapter parses JSON with it)"
+      return 0
+    }
+    dir=$HERDR_CASE_DIR
+    rm -f "$dir/fake/herdr-stopped"
+    : > "$dir/fake/herdr-agent-live"
+    [ "$map" = absent ] || printf '%s\n' 'main ordinary' > "$dir/home/config/claude-accounts"
+    out=$(run_control "$dir" "rlb-$map" relaunch --model claude-bridge/claude-opus-5-5 --note "switch model") || rc=$?
+    expect_code 1 "$rc" "a bridge relaunch with no account must refuse (map $map)"$'\n'"$out"
+    assert_contains "$out" "requires --claude-account" "the refusal should name the missing account (map $map)"
+    assert_not_contains "$out" "replacement agent" "the refusal must come before any launch is attempted (map $map)"
+    [ ! -e "$dir/home/state/rlb-$map.control-relaunch" ] \
+      || fail "a refused relaunch must leave no transaction journal, so the old agent was never stopped (map $map)"
+    [ "$(meta_field "$dir" "rlb-$map" model)" = default ] \
+      || fail "a refused relaunch must keep the prior record (map $map)"
+    rc=0
+  done
+  pass "fm-control relaunch: a claude-bridge model with no account refuses before the old agent stops, with or without an account map"
+}
+
 test_herdr_reclaim_keeps_the_task_whole() {
   local dir out rc=0 head_before
   herdr_case_or_skip gone-herdr-work rl75 fmlab '%none' || {
@@ -592,6 +616,7 @@ test_herdr_reclaim_adopts_a_pane_that_outlived_its_server
 test_herdr_exit_reports_already_stopped_when_the_pane_outlived_its_server
 test_herdr_rebind_stays_in_the_recorded_session
 test_herdr_reclaim_refuses_an_agent_that_came_back
+test_relaunch_onto_a_claude_bridge_model_without_an_account_stops_nothing
 test_herdr_reclaim_keeps_the_task_whole
 test_herdr_rebind_failure_from_a_plain_shell_names_the_real_cause
 test_relaunch_refuses_a_recorded_worktree_that_is_the_primary_home
