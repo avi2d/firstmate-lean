@@ -1155,7 +1155,7 @@ pr_is_merged() {
     esac
   fi
   TEARDOWN_PR_RESULT=accepted
-  PR_MERGE_LOOKUP=merged-unproven
+  PR_MERGE_LOOKUP="merged-unproven"
   [ -n "$head" ] || return 1
   ensure_commit_object "$target" "$head" || return 1
   current=$(git -C "$WT" rev-parse --verify HEAD 2>/dev/null) || return 1

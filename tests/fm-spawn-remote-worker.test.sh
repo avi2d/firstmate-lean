@@ -5,6 +5,8 @@ set -eu
 TMP_ROOT=$(fm_test_tmproot fm-spawn-remote-worker)
 HOME_DIR="$TMP_ROOT/home"
 mkdir -p "$HOME_DIR/data" "$HOME_DIR/state" "$HOME_DIR/config" "$HOME_DIR/projects"
+# This fixture launches more live workers than the default cap of 8; the cap has its own test.
+printf '100\n' > "$HOME_DIR/config/worker-limit"
 printf '%s\n' '- alpha [direct-PR host=exec-one] - project' > "$HOME_DIR/data/projects.md"
 mkdir -p "$HOME_DIR/data/test-task"
 printf '# Task\n## Captain\x27s intent\nResearch.\n\n## Firstmate spec\nReport evidence.\n' > "$HOME_DIR/data/test-task/brief.md"
