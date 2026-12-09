@@ -282,7 +282,7 @@ EOF
   pass "narrow terminals shrink title and status, never the row"
 }
 
-test_age_shows_relaunch_run_time() {
+test_age_shows_worker_run_time() {
   local home fakebin out relaunched normal
   home=$(make_home relaunch-age)
   cat > "$home/data/backlog.md" <<'EOF'
@@ -304,10 +304,12 @@ EOF
   out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
   relaunched=$(printf '%s\n' "$out" | grep '^relaunched-task' || true)
   normal=$(printf '%s\n' "$out" | grep '^normal-task' || true)
-  assert_contains "$relaunched" "2h31m" "age stays the task age after relaunch"
-  assert_contains "$relaunched" "↻21m" "age hides the relaunched agent run time"
-  assert_not_contains "$normal" "↻" "age marks a run time without a relaunch"
-  pass "age keeps the task age and appends the relaunched run time"
+  assert_contains "$relaunched" "21m" "age shows the relaunched worker run time"
+  assert_not_contains "$relaunched" "2h31m" "age shows no task age"
+  assert_not_contains "$relaunched" "↻" "age shows no relaunch mark"
+  assert_contains "$normal" "1h0m" "age shows the worker run time"
+  assert_not_contains "$normal" "↻" "age shows no relaunch mark without a relaunch"
+  pass "age shows the worker run time"
 }
 
 test_empty_fleet() {
@@ -363,4 +365,4 @@ TS
   pass "workers-status command renders the fixture fleet"
 }
 
-fm_test_run test_snapshot_worker_fields test_rendering test_footer_does_not_widen_task_column test_title_shows_name_not_remote_path test_pr_shows_short_ref test_status_shortens_pr_urls test_model_drops_provider_and_role_suffix test_runner_shows_machine_name test_footer_counts_live_buckets test_narrow_terminal_keeps_one_line_rows test_age_shows_relaunch_run_time test_empty_fleet test_command_wiring
+fm_test_run test_snapshot_worker_fields test_rendering test_footer_does_not_widen_task_column test_title_shows_name_not_remote_path test_pr_shows_short_ref test_status_shortens_pr_urls test_model_drops_provider_and_role_suffix test_runner_shows_machine_name test_footer_counts_live_buckets test_narrow_terminal_keeps_one_line_rows test_age_shows_worker_run_time test_empty_fleet test_command_wiring
