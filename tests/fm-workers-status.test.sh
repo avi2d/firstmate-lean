@@ -116,8 +116,8 @@ test_rendering() {
   assert_contains "$out" "winbox" "remote row names its runner"
   assert_contains "$out" "Mac" "local row names the local runner"
   assert_contains "$out" "gpt-5.2/high" "model and effort render together"
-  assert_contains "$out" "https://github.com/o/alpha/pull/9" "PR link renders"
-  assert_contains "$out" "3 live · 1 finished · 1 paused (limit 8)" "total counts live, finished, and paused against the limit"
+  assert_contains "$out" "#9" "PR link renders as a short ref"
+  assert_contains "$out" "1 live · 2 idle · 1 finished · 3 of 8" "total counts each live state once against the limit"
   order=$(printf '%s\n' "$out" | grep -o '^local-live\|^remote-idle\|^local-paused\|^remote-done' | tr '\n' ' ')
   [ "$order" = "local-live remote-idle local-paused remote-done " ] \
     || fail "newest activity first, live before finished, got: $order in: $out"
@@ -315,7 +315,7 @@ test_empty_fleet() {
   home=$(make_home empty)
   out=$(FM_HOME="$home" FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
   assert_contains "$out" "No workers." "empty fleet says no workers"
-  assert_contains "$out" "0 live · 0 finished · 0 paused (limit 8)" "empty total still names the limit"
+  assert_contains "$out" "0 of 8" "empty total still names the limit"
   pass "empty fleet renders the zero total"
 }
 
@@ -352,7 +352,7 @@ const pi = {
 if (!seen.includes("workers-status")) { console.error("command not registered"); process.exit(1); }
 await (pi as unknown as { handler: (a: string, c: unknown) => Promise<void> }).handler("", {});
 const body = String(sent[0]?.content ?? "");
-for (const id of ["local-live", "remote-idle", "remote-done", "(limit 8)"]) {
+for (const id of ["local-live", "remote-idle", "remote-done", "of 8"]) {
   if (!body.includes(id)) { console.error(`missing ${id} in: ${body}`); process.exit(1); }
 }
 console.log("command wired");
