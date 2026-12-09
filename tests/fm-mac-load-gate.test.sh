@@ -213,7 +213,7 @@ test_unreadable_record_refuses() {
   chmod 000 "$home/state/live-a.meta"
   out=$(spawn_ship_load 1.0 "$case_dir" task-c "$case_dir/unused") || rc=$?
   expect_code 1 "$rc" "an unreadable record did not refuse the spawn: $out"
-  assert_contains "$out" "cannot all be read" "the refusal did not say the records could not be read"
+  assert_contains "$out" "cannot be read" "the refusal did not say a task record could not be read"
   assert_absent "$home/state/task-c.meta" "the refused spawn published a record"
   pass "an unreadable task record refuses a heavy start rather than undercounting"
 }
