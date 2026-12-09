@@ -66,6 +66,10 @@ case ",${FM_TEST_UNREACHABLE_ROUTES:-}," in
 esac
 case "$*" in
   *' capabilities') printf 'fm-remote-worker-control.v2\n' ;;
+  *' ensure-project '*)
+    cat >/dev/null
+    printf 'ensure route=%s\n' "$route" >> "${FM_HOME:?}/contact.log"
+    printf 'project=alpha clone=present\n' ;;
   *' admit '*)
     printf 'admit route=%s\n' "$route" >> "${FM_HOME:?}/contact.log"
     case "$route" in
