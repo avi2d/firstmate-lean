@@ -2199,7 +2199,7 @@ FIXTURE
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
   mkdir -p "$home/data"
-  awk 'BEGIN { for (i = 0; i < 400; i++) printf "preference line %04d padding padding padding\n", i }' > "$home/data/captain.md"
+  awk 'BEGIN { for (i = 0; i < 400; i++) printf "preference line %04d padding padding padding\n", i }' > "$home/data/person.md"
   local i
   for i in $(seq 1 80); do
     printf 'window=sess:p-%s\nkind=ship\nbackend=herdr\n' "$i" > "$home/state/task-$i.meta"
@@ -2275,7 +2275,7 @@ $rec
 EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
-  printf '%s\n' 'REEMIT_MANIFEST_CAPTAIN_CANARY=present' > "$home/data/captain.md"
+  printf '%s\n' 'REEMIT_MANIFEST_CAPTAIN_CANARY=present' > "$home/data/person.md"
   printf '%s\n' 'REEMIT_MANIFEST_LEARNINGS_CANARY=present' > "$home/data/learnings.md"
   : > "$home/data/projects.md"
 
@@ -2285,7 +2285,7 @@ EOF
   reemit=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$root" FM_FAKE_HARNESS_PID=$$ PATH="$fakebin:$BASE_PATH" \
     env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
     "$SESSION_START" --reemit)
-  assert_contains "$reemit" "data/captain.md" "--reemit dropped the captain source label"
+  assert_contains "$reemit" "data/person.md" "--reemit dropped the captain source label"
   assert_contains "$reemit" "data/learnings.md" "--reemit dropped the learnings source label"
   assert_contains "$reemit" "data/projects.md" "--reemit dropped the projects source label"
   assert_contains "$reemit" "sha256:" "--reemit manifest names no hash the model could verify"
