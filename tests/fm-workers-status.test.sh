@@ -130,6 +130,18 @@ test_rendering() {
   pass "workers-status renders one row per worker, live first, with a total"
 }
 
+test_footer_does_not_widen_task_column() {
+  local home fakebin out title_col
+  home=$(make_home narrow-task)
+  write_fixture "$home"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  title_col=$(printf '%s\n' "$out" | sed -n '1p' | awk '{ print index($0, "TITLE") }')
+  [ "$title_col" -gt 0 ] && [ "$title_col" -lt 20 ] \
+    || fail "footer widens the task column: TITLE starts at column $title_col: $out"
+  pass "footer stays out of the column layout"
+}
+
 test_empty_fleet() {
   local home out
   home=$(make_home empty)
