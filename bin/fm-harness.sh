@@ -72,6 +72,7 @@ detect_own() {
 resolve_worker_harness() {
   local name=
   [ -f "$CONFIG/worker-harness" ] && name=$(tr -d '[:space:]' < "$CONFIG/worker-harness" || true)
+  [ -n "$name" ] || [ ! -f "$CONFIG/crew-harness" ] || name=$(tr -d '[:space:]' < "$CONFIG/crew-harness" || true)
   if [ -z "$name" ] || [ "$name" = "default" ]; then detect_own; else echo "$name"; fi
 }
 
