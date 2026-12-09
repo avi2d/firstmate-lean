@@ -227,6 +227,25 @@ test_wrapper_refuses_add_start() {
   pass "fm-tasks-axi.sh refuses add --start while plain add and start <id> pass through"
 }
 
+test_wrapper_done_refuses_an_in_flight_task_whose_record_is_live() {
+  local dir out rc
+  dir=$(make_split done-live-record)
+  wrapper_from_code "$dir" add lr-1 "in flight" >/dev/null || fail "add was refused"
+  wrapper_from_code "$dir" start lr-1 >/dev/null || fail "start was refused"
+  printf 'kind=ship\nmode=direct-PR\npr=https://github.com/example/repo/pull/7\n' > "$dir/home/state/lr-1.meta"
+  for verb in "done" close; do
+    out=$(wrapper_from_code "$dir" "$verb" lr-1 --pr https://github.com/example/repo/pull/7 2>&1)
+    rc=$?
+    expect_code 2 "$rc" "$verb on an in-flight task with a live record"
+    assert_contains "$out" "bin/fm-teardown.sh" "the $verb refusal did not name the close path"
+    assert_contains "$(wrapper_from_code "$dir" show lr-1)" "state: in_flight" "a refused $verb still moved the row"
+  done
+  rm "$dir/home/state/lr-1.meta"
+  wrapper_from_code "$dir" "done" lr-1 >/dev/null || fail "done was refused after the task record was removed"
+  assert_contains "$(wrapper_from_code "$dir" show lr-1)" "state: done" "done did not close the row once the record was gone"
+  pass "fm-tasks-axi.sh done refuses a task whose record is live and closes it once the record is gone"
+}
+
 test_wrapper_single_home() {
   local dir
   dir="$TMP_ROOT/single-wrapper"
@@ -794,6 +813,7 @@ if [ "$HAVE_TASKS_AXI" = 1 ]; then
   test_wrapper_overrides_ambient_file
   test_wrapper_refusals
   test_wrapper_refuses_add_start
+  test_wrapper_done_refuses_an_in_flight_task_whose_record_is_live
   test_wrapper_single_home
   test_wrapper_ready_orders_by_project_tier
 else
