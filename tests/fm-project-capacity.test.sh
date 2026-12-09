@@ -398,7 +398,7 @@ test_unreadable_holders_refuse_admission() {
 }
 
 # Two spawns racing for the last place: the one holding the project lock
-# publishes, the other cannot publish while it waits and is deferred afterwards.
+# publishes, the other waits its turn and is deferred once the place is taken.
 test_concurrent_spawns_cannot_both_take_the_last_place() {
   local case_dir home out rc=0 hold i wt
   case_dir=$(make_case concurrent task-a task-b)
@@ -413,17 +413,41 @@ test_concurrent_spawns_cannot_both_take_the_last_place() {
     [ "$i" -lt 400 ] || fail "the first spawn never reached its launch: $(cat "$case_dir/a.out")"
     sleep 0.05
   done
-  out=$(spawn_ship "$case_dir" task-b "$case_dir/unused") || rc=$?
-  [ "$rc" -ne 0 ] || fail "a concurrent spawn launched while the last place was being taken: $out"
+  (spawn_ship "$case_dir" task-b "$case_dir/unused" > "$case_dir/b.out" 2>&1; echo "$?" > "$case_dir/b.rc") &
+  sleep 1
   assert_absent "$home/state/task-b.meta" "a concurrent spawn published past the last place"
+  assert_absent "$case_dir/b.rc" "a concurrent spawn finished while the lock holder was still taking the last place"
   : > "$hold.release"
   wait || true
   assert_contains "$(cat "$case_dir/a.out")" "spawned task-a" "the lock-holding spawn did not finish"
+  expect_code "$DEFER_EXIT" "$(cat "$case_dir/b.rc")" "the waiting spawn was not deferred once the place was taken: $(cat "$case_dir/b.out")"
+  assert_absent "$home/state/task-b.meta" "the waiting spawn published past capacity"
   rc=0
   out=$(spawn_ship "$case_dir" task-b "$case_dir/unused") || rc=$?
   expect_code "$DEFER_EXIT" "$rc" "the retried spawn was not deferred once the place was taken: $out"
-  assert_absent "$home/state/task-b.meta" "the retried spawn published past capacity"
   pass "concurrent spawns can never both take the last place"
+}
+
+# Spawns started together in one home queue on the task-set and project locks
+# and each publishes; none is refused for the others' sake. Each spawn gets its
+# own fake terminal so only the real locks in bin/fm-spawn.sh are shared.
+test_parallel_spawns_in_one_home_are_all_launched_instead_of_refused() {
+  local case_dir home out id
+  local -a ids=(task-a task-b task-c)
+  case_dir=$(make_case parallel "${ids[@]}")
+  home="$case_dir/home"
+  for id in "${ids[@]}"; do
+    mkdir -p "$case_dir/fake-$id"
+    fm_test_make_spawn_fakebin "$case_dir/fake-$id" gh gh-axi no-mistakes >/dev/null
+    FM_FAKE_CALL_LOG="$case_dir/calls.log"       fm_test_run_spawn "$home" "$(new_worktree "$case_dir" "$id")" "$case_dir/fake-$id/fakebin"       "$id" "$case_dir/project" --mode no-mistakes --yolo off > "$case_dir/$id.out" 2>&1 &
+  done
+  wait || true
+  for id in "${ids[@]}"; do
+    out=$(cat "$case_dir/$id.out")
+    assert_contains "$out" "spawned $id" "a spawn started alongside others was refused instead of queued: $out"
+    assert_present "$home/state/$id.meta" "a spawn started alongside others published no record for $id"
+  done
+  pass "spawns started together in one home all launch instead of refusing each other"
 }
 
 # A spawn that fails after admission removes nothing it did not create and
@@ -498,6 +522,7 @@ test_restart_does_not_count_its_own_record
 test_occupancy_counts_only_this_projects_workers
 test_unreadable_holders_refuse_admission
 test_concurrent_spawns_cannot_both_take_the_last_place
+test_parallel_spawns_in_one_home_are_all_launched_instead_of_refused
 test_failed_spawn_after_admission_holds_no_place
 test_unreadable_declaration_refuses_every_spawn
 test_batch_reports_a_deferred_pair

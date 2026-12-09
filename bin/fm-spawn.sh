@@ -10,6 +10,7 @@
 #   docs/scripts.md and docs/configuration.md own the flags and config files.
 #   --local overrides a project host route for a fresh local worker.
 # Exits 75 when project capacity or the execution host is full and the task stays queued.
+# Fresh spawns started together in one home queue on the task-set lock and the project's Treehouse lock, up to FM_SPAWN_LOCK_WAIT_SECONDS (default 300) each, and then refuse.
 # On success prints: spawned <id> harness=<name> kind=<ship|scout> [mode=<mode> yolo=<on|off>] window=<target> worktree=<path>
 set -eu
 
@@ -227,6 +228,13 @@ RELAUNCH=0
 # Opt-in only: exact-resume presentation-order lock waits instead of refusing.
 # Absent/unset keeps upstream refuse-on-contention. See header.
 HERDR_RESUME_LOCK_WAIT=0
+SPAWN_LOCK_WAIT_SECONDS=${FM_SPAWN_LOCK_WAIT_SECONDS:-300}
+case "$SPAWN_LOCK_WAIT_SECONDS" in
+'' | *[!0-9]* | 0)
+  echo "error: FM_SPAWN_LOCK_WAIT_SECONDS must be a positive whole number of seconds, got '$SPAWN_LOCK_WAIT_SECONDS'" >&2
+  exit 1
+  ;;
+esac
 POS=()
 want_value=
 for a in "$@"; do
@@ -1388,13 +1396,13 @@ if [ "$RELAUNCH" -eq 0 ]; then
     echo "error: could not resolve the task-set lock for $STATE" >&2
     exit 1
   }
-  if ! fm_lock_try_acquire "$SPAWN_TASK_SET_LOCK"; then
+  if ! fm_lock_acquire_wait_max "$SPAWN_TASK_SET_LOCK" "$SPAWN_LOCK_WAIT_SECONDS"; then
     case "$(fm_lock_role "$SPAWN_TASK_SET_LOCK" 2>/dev/null || true)" in
       task-spawn)
-        echo "error: this home's task set is locked by another spawn; refusing to create task $ID rather than racing it" >&2
+        echo "error: this home's task set is locked by another spawn after waiting $SPAWN_LOCK_WAIT_SECONDS seconds; refusing to create task $ID rather than racing it" >&2
         ;;
       *)
-        echo "error: this home's task set is locked by another operation; refusing to create task $ID rather than racing it" >&2
+        echo "error: this home's task set is locked by another operation after waiting $SPAWN_LOCK_WAIT_SECONDS seconds; refusing to create task $ID rather than racing it" >&2
         ;;
     esac
     exit 1
@@ -2013,8 +2021,8 @@ if [ "$RELAUNCH" -eq 0 ]; then
     echo "error: could not resolve the shared Treehouse project lock for $PROJ_ABS" >&2
     exit 1
   }
-  if ! fm_lock_try_acquire "$SPAWN_TREEHOUSE_PROJECT_LOCK"; then
-    echo "error: another Treehouse slot allocation or return is in progress for $PROJ_ABS; refusing to race it" >&2
+  if ! fm_lock_acquire_wait_max "$SPAWN_TREEHOUSE_PROJECT_LOCK" "$SPAWN_LOCK_WAIT_SECONDS"; then
+    echo "error: another Treehouse slot allocation or return is still in progress for $PROJ_ABS after waiting $SPAWN_LOCK_WAIT_SECONDS seconds; refusing to race it" >&2
     exit 1
   fi
   SPAWN_TREEHOUSE_PROJECT_LOCK_HELD=1

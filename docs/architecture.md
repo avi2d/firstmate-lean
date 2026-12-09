@@ -309,6 +309,7 @@ A copy any live task record names stays that task's while its agent is stopped a
 Before asking Treehouse for a slot, spawn leases every pool slot a local record names, and a spawn that commits leases its own, so a later get skips them until teardown returns them.
 After the get, spawn refuses any copy another task's record still names, and a relaunch refuses a copy two task records name, naming both tasks.
 Allocation and return serialize on one project lock per machine-local Firstmate tree: every home reachable through local parent links shares that lock, and a home seeded from another machine anchors its own, because a lock taken on this filesystem is neither held nor observable across that boundary.
+Fresh spawns started together wait their turn on that lock and on the home's task-set lock, each for up to `FM_SPAWN_LOCK_WAIT_SECONDS` (default 300), and refuse only after that wait, so a batch of parallel spawns launches every task instead of leaving the supervisor to retry the refused ones.
 Before the worktree is returned, teardown concludes the task's own no-mistakes run when it is parked at a gate, including a run whose head the task copy cannot resolve - the shared runs-ledger continuation proof is the only recognition for that case, so cleanup never orphans a parked run the pipeline advanced past the submitted head.
 
 ## Project memory belongs to projects
