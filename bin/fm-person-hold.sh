@@ -504,9 +504,9 @@ closed_answer_replay_mode_compatible() {  # <mode> <task-body>
 # reading as the person's own words. `reconciled` closes a call that went moot
 # and carries verified evidence; every other mode carries what the person said.
 resolution_block() {  # <mode>
-  local label='Person decision:'
+  local label='Captain decision:'
   [ "$1" != reconciled ] || label='Reconciliation evidence:'
-  printf 'Resolution recorded by fm-person-hold.\nDecision digest: %s\nResolution mode: %s\n\n%s\n%s\n' \
+  printf 'Resolution recorded by fm-captain-hold.\nDecision digest: %s\nResolution mode: %s\n\n%s\n%s\n' \
     "$DECISION_DIGEST" "$1" "$label" "$DECISION_TEXT"
 }
 
@@ -972,9 +972,9 @@ restore_hold_body() {  # <task-id> <shown-original-body>
 refuse_self_inventory() {
   local origin=$1 entry=$2 meta="$STATE/$1.meta"
   if list_has_key "$(meta_value "$meta" decision_keys)" "$entry"; then
-    fail "origin $origin cannot be its own person-call inventory entry; historical decision_keys in $meta still contains $entry; hold a separate captain task with --origin $origin, replace only $entry in the final decision_keys= line with that task id while preserving all other entries, then re-run complete $origin <task-id>"
+    fail "origin $origin cannot be its own captain-call inventory entry; historical decision_keys in $meta still contains $entry; hold a separate captain task with --origin $origin, replace only $entry in the final decision_keys= line with that task id while preserving all other entries, then re-run complete $origin <task-id>"
   fi
-  fail "origin $origin cannot be its own person-call inventory entry; hold a separate captain task for the call and list that task"
+  fail "origin $origin cannot be its own captain-call inventory entry; hold a separate captain task for the call and list that task"
 }
 
 # --- Done-archive reads on the markdown backend -----------------------------
@@ -1495,7 +1495,7 @@ command_answer() {
         || fail "captain-held task $id records a different person decision"
       recorded_mode=$(recorded_resolution_mode "$body" || true)
       closed_answer_replay_mode_compatible "$recorded_mode" "$body" \
-        || fail "task $id records this resolution with mode ${recorded_mode:-unknown}; it is not a person-answer replay"
+        || fail "task $id records this resolution with mode ${recorded_mode:-unknown}; it is not a captain-answer replay"
       [ "$release" = 0 ] \
         || fail "task $id records this answer with mode ${recorded_mode:-unknown}; --release cannot reopen a closed task"
       remove_interrupted_answer_stamp "$id"
@@ -1538,7 +1538,7 @@ command_answer() {
       case "$recorded_mode" in
         released) [ "$release" = 1 ] || fail "task $id records this answer as a release; retry with --release" ;;
         answered|routed) [ "$release" = 0 ] || fail "task $id records this answer as a close; retry without --release" ;;
-        *) fail "task $id records this resolution with mode ${recorded_mode:-unknown}; it is not a person-answer replay" ;;
+        *) fail "task $id records this resolution with mode ${recorded_mode:-unknown}; it is not a captain-answer replay" ;;
       esac
       if ! close_answered "$id" "$release"; then
         fail "could not close answered captain-held task $id"

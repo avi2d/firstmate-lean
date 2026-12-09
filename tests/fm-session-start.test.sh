@@ -478,9 +478,9 @@ EOF
   make_fake_ps_claude "$fakebin"
 
   printf '%s\n' '- demo [no-mistakes] - a demo project (added 2026-07-01)' > "$home/data/projects.md"
-  : > "$home/data/captain.md"
+  : > "$home/data/person.md"
   mkdir -p "$root/docs"
-  cp "$ROOT/docs/captain-base.md" "$root/docs/captain-base.md"
+  cp "$ROOT/docs/shared-base.md" "$root/docs/shared-base.md"
   # learnings.md deliberately absent
 
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
@@ -489,9 +489,9 @@ EOF
   assert_contains "$out" "- demo [no-mistakes] - a demo project (added 2026-07-01)" "digest did not print projects.md content"
   assert_contains "$out" "fm-role: user (default)" "digest did not report the home's firstmate-repository role"
 
-  assert_contains "$out" "docs/captain-base.md (shared)" "digest did not label the shared base section"
+  assert_contains "$out" "docs/shared-base.md (shared)" "digest did not label the shared base section"
   assert_contains "$out" "How to work with me" "digest did not print the shared base"
-  assert_contains "$out" "data/captain.md" "digest did not label the captain.md section"
+  assert_contains "$out" "data/person.md" "digest did not label the captain.md section"
   assert_contains "$out" "data/learnings.md" "digest did not label the learnings.md section"
 
   # The present-but-empty captain.md must NOT print ABSENT.
@@ -513,9 +513,9 @@ EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
   mkdir -p "$root/docs"
-  cp "$ROOT/docs/captain-base.md" "$root/docs/captain-base.md"
+  cp "$ROOT/docs/shared-base.md" "$root/docs/shared-base.md"
   printf '%s\n' 'PRINTED_COUNTED_PROJECTS_CANARY' > "$home/data/projects.md"
-  printf '%s\n' 'PRINTED_COUNTED_CAPTAIN_CANARY' > "$home/data/captain.md"
+  printf '%s\n' 'PRINTED_COUNTED_CAPTAIN_CANARY' > "$home/data/person.md"
   printf '%s\n' 'PRINTED_COUNTED_LEARNINGS_CANARY' > "$home/data/learnings.md"
   printf '%s\n' 100000 > "$home/config/startup-memory-budget"
 
@@ -802,7 +802,7 @@ EOF
   rm -f "$fakebin/node"
 
   printf 'window=fm-sess:w1\nkind=ship\n' > "$home/state/task-a.meta"
-  printf 'Captain memory that may be truncated away safely.\n' > "$home/data/captain.md"
+  printf 'Captain memory that may be truncated away safely.\n' > "$home/data/person.md"
 
   out=$(run_session_start "$home" "$root" "$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)")
 

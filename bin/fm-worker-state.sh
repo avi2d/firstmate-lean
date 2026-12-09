@@ -704,11 +704,11 @@ nm_gate_findings_count() {
   printf '%s' "$rest"
 }
 # 0 when the gate's own findings table holds at least one row whose `action`
-# column is exactly `ask-person` - the pipeline's own record that this gate's
+# column is exactly `ask-user` - the pipeline's own record that this gate's
 # answer is owed by a HUMAN, not by the crewmate (the gate's shape -
 # awaiting_approval, fix_review, awaiting_agent - is reported parked in every
 # case and does not by itself say who owes the answer; only a findings row whose
-# `action` column is exactly `ask-person` does).
+# `action` column is exactly `ask-user` does).
 #
 # Read POSITIONALLY, the way nm_gate_step_row above reads its row: locate the
 # `findings[N]{...}` header, take the index of the `action` column from it, walk
@@ -775,7 +775,7 @@ nm_gate_awaits_human_decision() {
     done
     [ -n "$rest" ] || continue
     field=$(strip_quotes "$(trim "${rest%%,*}")")
-    [ "$field" = ask-person ] && return 0
+    [ "$field" = ask-user ] && return 0
   done <<EOF
 $rows
 EOF

@@ -22,7 +22,7 @@ new_world() {
   mkdir -p "$home/state" "$home/data" "$home/config" "$fakebin" "$root/docs"
   git init -q -b main "$root"
   git -C "$root" commit -q --allow-empty -m init
-  cp "$ROOT/docs/captain-base.md" "$root/docs/captain-base.md"
+  cp "$ROOT/docs/shared-base.md" "$root/docs/shared-base.md"
   printf '%s|%s|%s\n' "$root" "$home" "$fakebin"
 }
 
@@ -112,9 +112,9 @@ $rec
 EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
-  : > "$home/data/captain.md"
+  : > "$home/data/person.md"
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-  assert_contains "$out" "docs/captain-base.md (shared)" "digest did not label the shared base section"
+  assert_contains "$out" "docs/shared-base.md (shared)" "digest did not label the shared base section"
   assert_contains "$out" "How to work with me" "digest did not print the shared section heading"
   assert_contains "$out" "Answer in my language" "digest did not print the shared base with an empty captain.md"
   assert_contains "$out" "Only I set p0 or p1" "digest dropped the rule that only the user sets p0 or p1"
@@ -126,16 +126,16 @@ test_task_and_priority_line_is_refused_to_backlog() {
   local home out rc
   home="$TMP_ROOT/check-home"
   mkdir -p "$home/data"
-  printf '%s\n' 'orc-12 is p0' > "$home/data/captain.md"
+  printf '%s\n' 'orc-12 is p0' > "$home/data/person.md"
   set +e
-  out=$("$CHECK" --captain "$home/data/captain.md" 2>&1)
+  out=$("$CHECK" --captain "$home/data/person.md" 2>&1)
   rc=$?
   set -e
   expect_code 1 "$rc" "captain line naming a task and a priority should be refused"
   assert_contains "$out" "Backlog.md" "refusal did not name the Backlog.md destination"
   assert_contains "$out" "orc-12" "refusal lost the offending task id"
-  printf '%s\n' 'Answer in my language.' > "$home/data/captain.md"
-  out=$("$CHECK" --captain "$home/data/captain.md" 2>&1) \
+  printf '%s\n' 'Answer in my language.' > "$home/data/person.md"
+  out=$("$CHECK" --captain "$home/data/person.md" 2>&1) \
     || fail "plain preference line should pass the captain check"
   [ -z "$out" ] || fail "plain preference line printed output: $out"
   pass "captain line orc-12 is p0 is refused to Backlog.md while a plain preference passes"
@@ -149,7 +149,7 @@ $rec
 EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
-  printf '%s\n' 'orc-12 is p0' > "$home/data/captain.md"
+  printf '%s\n' 'orc-12 is p0' > "$home/data/person.md"
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
   assert_contains "$out" "Backlog.md" "digest did not report the refused captain line destination"
   assert_contains "$out" "orc-12" "digest report lost the offending task id"
@@ -179,12 +179,12 @@ test_budget_counts_shared_base() {
   home="$TMP_ROOT/budget-home"
   mkdir -p "$home/config" "$home/data"
   printf '%s\n' '100000' > "$home/config/startup-memory-budget"
-  : > "$home/data/captain.md"
+  : > "$home/data/person.md"
   out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$BUDGET" report) \
     || fail "budget report failed with the shared base present"
-  assert_contains "$out" "file=docs/captain-base.md" "budget report did not count the shared base"
+  assert_contains "$out" "file=docs/shared-base.md" "budget report did not count the shared base"
   assert_contains "$out" "status=present" "budget report did not mark the shared base present"
-  shared_bytes=$(wc -c < "$ROOT/docs/captain-base.md" | tr -d '[:space:]')
+  shared_bytes=$(wc -c < "$ROOT/docs/shared-base.md" | tr -d '[:space:]')
   shared_tokens=$(( (shared_bytes + 2) / 3 ))
   total=$(printf '%s\n' "$out" | sed -n 's/^total_estimated_tokens=//p')
   [ "$total" = "$shared_tokens" ] \
