@@ -66,3 +66,10 @@ out=$(FM_MERGE_POLICY_OWNERS=qutradev FM_MERGE_POLICY_DRAFT_BASE=integration bas
 expect_code 0 "$rc" "guard refuses a fast-forward push to the open draft PR head branch: $out"
 [ -z "$out" ] || fail "guard refuses a fast-forward push to the open draft PR head branch: unexpected output: $out"
 pass 'guard refuses a fast-forward push to the open draft PR head branch'
+
+rc=0
+out=$(FM_MERGE_POLICY_OWNERS=qutradev FM_MERGE_POLICY_DRAFT_BASE=integration bash "$CHECKER" --worker-command \
+  'git push --force origin HEAD:integration' "$CONFIG" "$REPO" "$REPO" integration 2>&1) || rc=$?
+expect_code 2 "$rc" "guard allows a force push to the open draft PR head branch: $out"
+assert_contains "$out" 'push to protected branch integration' 'a force push refusal must name the branch'
+pass 'guard allows a force push to the open draft PR head branch'
