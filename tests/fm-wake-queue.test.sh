@@ -2244,6 +2244,25 @@ test_drain_rotates_orphaned_scratch() {
   pass "drain rotates scratch files an interrupted drain left under the queue lock"
 }
 
+test_refused_disposition_type_is_named_not_silently_exited() {
+  local dir state url generation
+  dir=$(make_case reported-disposition)
+  state="$dir/state"
+  url=https://example.test/owner/repo/pull/13
+  printf 'kind=ship\nbackend=herdr\nwindow=test:landed\n' > "$state/landed.meta"
+  append_wake "$state" check "merged-landed-$url" "check: merge landed: landed $url" || fail "could not queue merge"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2> "$dir/drain.err" || fail "initial drain failed"
+  generation=$(recovery_marker_generation "$state/.watcher-down")
+  if FM_STATE_OVERRIDE="$state" "$DRAIN" --disposition 1 --recovery-generation "$generation" reported "report:The fix landed in $url" > "$dir/out" 2> "$dir/err"; then
+    fail "reported was accepted as a wake-drain disposition"
+  fi
+  grep -Fq "unknown disposition 'reported'" "$dir/err" || fail "refusal did not name the refused type: $(cat "$dir/err")"
+  grep -Fq 'already-handled' "$dir/err" || fail "refusal did not name the accepted types: $(cat "$dir/err")"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" --disposition 1 --recovery-generation "$generation" already-handled "report:The fix landed in $url" >/dev/null 2>&1 \
+    || fail "the documented terminal receipt was refused after the wrong type"
+  pass "a refused disposition type names the accepted types instead of exiting silently"
+}
+
 test_wait_and_wedge_observations_keep_the_ordinary_ack_path() {
   local actor dir state out err
   for actor in main branch; do
@@ -2490,3 +2509,4 @@ test_recovery_ack_failure_is_reported
 test_interruption_before_and_after_raw_commit
 test_wake_queue_prune_task
 test_drain_rotates_orphaned_scratch
+test_refused_disposition_type_is_named_not_silently_exited

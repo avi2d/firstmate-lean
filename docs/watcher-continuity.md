@@ -235,6 +235,8 @@ Each entry names its row and the next check.
 Record a typed disposition with the command and generation printed by the drain.
 Use `endpoint-reconciled` after checking the endpoint and reconciling its state, `already-handled` with proof of prior handling, or `blocker-routed` with proof of the handoff.
 For a terminal row, name what main told the captain with `report:`, or give the sequence of the matching captain outcome with `branch:`.
+The branch-outcome dispositions `reported` and `already-reported` belong to the Pi branch protocol and are not accepted here.
+A refused type exits 2 and names the three accepted types.
 A silent branch report and a done backlog item do not count.
 
 Use `--deliver` to steer while handling a listed wake or heartbeat.
