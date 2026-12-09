@@ -645,11 +645,11 @@ task_json_lines() {
     activity=unknown activity_source=absent
     if [ -n "$remote_host" ]; then
       if [ "$fleet_present" = 1 ]; then
-        activity_source=fleet-cache
+        activity_source='fleet-cache'
         case "$fleet_activity" in busy|idle) activity=$fleet_activity ;; esac
       fi
     elif [ -f "$STATE/$id.busy-state" ]; then
-      activity_source=busy-state
+      activity_source='busy-state'
       busy_state=$(grep -o 'state=[a-z]*' "$STATE/$id.busy-state" 2>/dev/null | tail -1 | cut -d= -f2) || busy_state=
       case "$busy_state" in busy|idle) activity=$busy_state ;; esac
     fi
