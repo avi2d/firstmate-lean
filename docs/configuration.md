@@ -611,8 +611,19 @@ The supervisor reads its list when it checks an operation.
 
 The list blocks Firstmate's PR merges and local landings, even with approval, yolo, or merge override flags.
 The Pi Bash guard also blocks `gh pr merge`, `gh-axi pr merge`, and `gh api` requests to the pull request merge endpoint.
+The guard also blocks `gh pr ready`, `gh-axi pr ready`, and `gh api` requests to the ready for review endpoint, so a denied pull request stays a draft.
 It blocks HTTP PUT to that endpoint from curl, Wget, and HTTPie-compatible clients.
 It blocks Git pushes to `main`, the locally recorded default branch, or a base branch recorded for the task.
+A recorded draft pull request head is the exception.
+A base branch that heads an open draft pull request still receives fast forward pushes.
+Pass the flag only for a pull request that is open and a draft.
+The guard trusts the record, because it cannot check draft state without the network.
+Spawn such a task with `--base-branch <branch>` plus `--base-draft-pr-head`.
+That records `base_draft_pr_head=<branch>` in the task metadata and carries the branch into the worker guard scope.
+The guard allows a push to that branch only when the push fast forwards it and the branch is neither `main` nor the default branch.
+Force pushes, deletions, pushes to `main` and the default branch, pull request merges, merge endpoint calls, and marking the pull request ready stay refused for that branch.
+Remote launches forward the attestation to the execution home, and a relaunch reuses the recorded one.
+A spawn without `--base-branch` refuses `--base-draft-pr-head`.
 Pushes to task branches and actions for other owners keep their normal rules.
 
 The Bash guard checks command text and local Git metadata.
