@@ -1810,6 +1810,31 @@ EOF
   pass "the digest lists other homes with their projects and leaves their projects out of ready work"
 }
 
+test_backlog_board_projects_follow_the_ownership_record_at_session_start() {
+  local rec root home fakebin out other
+  rec=$(new_world board-projects)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  other="${home%/home}/other-home"
+  mkdir -p "$other" "$home/data/backlog"
+  printf 'project_name: "Firstmate"\nprojects: ["drifted"]\ntask_prefix: "task"\n' > "$home/data/backlog/config.yml"
+  printf 'shared-site %s\nown-tool %s\n' "$other" "$home" > "${home%/home}/owners"
+
+  out=$(FM_PROJECT_OWNERS_FILE="${home%/home}/owners" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "Backlog.md board projects" "the digest did not report the board projects sync"
+  assert_contains "$out" "own-tool" "the digest did not name the synced projects"
+  assert_equals 'project_name: "Firstmate"
+projects: ["own-tool"]
+task_prefix: "task"' "$(cat "$home/data/backlog/config.yml")" "session start left the board projects drifted from the ownership record"
+
+  out=$(FM_PROJECT_OWNERS_FILE="${home%/home}/owners" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_not_contains "$out" "Backlog.md board projects" "the digest reported a sync that changed nothing"
+  pass "session start sets the Backlog.md board projects from the ownership record and stays quiet once they match"
+}
+
 test_backlog_compact_manual_backend_skips_indented_bodies() {
   local rec root home fakebin out
   rec=$(new_world backlog-compact-manual)
@@ -2903,6 +2928,7 @@ test_backlog_queued_bound_discloses_its_remainder
 test_backlog_blocked_bound_discloses_its_remainder_and_never_bounds_held
 test_backlog_ready_queued_orders_by_project_tier
 test_digest_names_other_homes_and_keeps_their_projects_out_of_ready
+test_backlog_board_projects_follow_the_ownership_record_at_session_start
 test_backlog_compact_manual_backend_skips_indented_bodies
 test_backlog_compact_tasks_axi_unavailable_uses_manual_fallback
 test_fleet_digest_empty_fleet

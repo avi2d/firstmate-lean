@@ -1100,6 +1100,13 @@ if [ "$REMOTE_ROUTES_READABLE" -eq 1 ]; then
   done < "$DATA/remote-homes.md"
 fi
 print_other_homes
+if [ "$READ_ONLY" -eq 0 ] && [ "$REEMIT" -eq 0 ]; then
+  BOARD_SYNC_OUT=$(FM_HOME="$FM_HOME" FM_DATA_OVERRIDE="$DATA" "$SCRIPT_DIR/fm-backlog-projects-sync.sh" 2>&1) || true
+  if [ -n "$BOARD_SYNC_OUT" ]; then
+    subsection "Backlog.md board projects"
+    printf '%s\n' "$BOARD_SYNC_OUT"
+  fi
+fi
 print_backlog_compact "$DATA/backlog.md" "data/backlog.md"
 
 subsection "Work under way (state/*.meta; one line per task with its latest status line, an event rather than current state)"
@@ -1193,6 +1200,15 @@ else
   if [ "$CAPTAIN_CHECK_RC" -eq 1 ]; then
     subsection "Captain check"
     printf '%s\n' "$CAPTAIN_CHECK_OUT"
+  fi
+fi
+if LEARNINGS_CHECK_OUT=$("$SCRIPT_DIR/fm-learnings-check.sh" --learnings "$DATA/learnings.md" 2>&1); then
+  :
+else
+  LEARNINGS_CHECK_RC=$?
+  if [ "$LEARNINGS_CHECK_RC" -eq 1 ]; then
+    subsection "Learnings check"
+    printf '%s\n' "$LEARNINGS_CHECK_OUT"
   fi
 fi
 
