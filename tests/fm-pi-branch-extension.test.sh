@@ -1860,6 +1860,59 @@ EOF
   pass "terminal receipts accept a quote of the visible report with or without its markdown markers"
 }
 
+test_terminal_receipt_quoting_headings_lists_and_links_beside_the_call_is_not_refused_as_misplaced() {
+  local repo home out status
+  repo="$TMP_ROOT/terminal-receipt-blocks-root"
+  home="$TMP_ROOT/terminal-receipt-blocks-home"
+  mkdir -p "$home/state" "$home/config"
+  install_pi_branch_extension_fixture "$repo"
+  PLUGIN="$repo/.pi/extensions/fm-branch-supervision.ts" FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
+    DRIVER_PRELUDE="$DRIVER_PRELUDE" node --input-type=module > "$TMP_ROOT/node-output" 2>&1 <<'EOF'
+const prelude = process.env.DRIVER_PRELUDE;
+await eval(`(async () => { ${prelude}; globalThis.__t = { fire, mainEntries, mainTools, outcomeScript, defaultSessionCtx }; })()`);
+const { fire, mainEntries, mainTools, outcomeScript, defaultSessionCtx } = globalThis.__t;
+const ctx = { ...defaultSessionCtx, sessionManager: { ...defaultSessionCtx.sessionManager, getBranch: () => mainEntries } };
+const url = "https://example.test/project/pull/42";
+const summary = `Rendering complete. Review ${url}`;
+const seqs = [1, 2, 3, 4].map(() => Number(outcomeScript(["append", "--task", "graph", "--verdict", "captain", "--summary", summary, "--terminal"])));
+await fire("session_start", {}, ctx);
+const tool = mainTools.find((entry) => entry.name === "fm_branch_processed");
+const report = [
+  "## Result",
+  "",
+  "The *graph* now renders every measured point.",
+  "",
+  "- Fixed the axis scale",
+  "- Added [the chart test](" + url + ")",
+  "",
+  "> Review: " + url,
+].join("\n");
+const call = { type: "toolCall", id: "report", name: "codemode", arguments: { code: "await tools.fm_branch_processed({})" } };
+mainEntries.push({ type: "message", message: { role: "assistant", content: [{ type: "text", text: report }, call] } });
+// What the captain reads once CommonMark renders the report above.
+const shown = [
+  "The graph now renders every measured point. Fixed the axis scale Added the chart test Review: " + url,
+  "Result The graph now renders every measured point. Fixed the axis scale Added the chart test " + url,
+  "Added the chart test " + url + " Review: " + url,
+];
+for (const [index, proof] of shown.entries()) {
+  const seq = seqs[index];
+  const result = await tool.execute(`report/${index + 1}`, { through: seq, handoffs: [{ seq, disposition: "reported", proof }] }, undefined, undefined, ctx);
+  if (result.isError || result.structuredContent?.through !== seq) throw new Error(`rendered quote ${index} was refused: ${JSON.stringify(result)}`);
+}
+const wrong = seqs[3];
+const refused = await tool.execute("report/4", { through: wrong, handoffs: [{ seq: wrong, disposition: "reported", proof: "The graph renders nothing at all. Review: " + url }] }, undefined, undefined, ctx);
+if (!refused.isError || refused.content[0].text.includes("write the visible report before the tool call") || !refused.content[0].text.includes("does not match")) {
+  throw new Error(`a quote absent from a visible report was not refused as a mismatch: ${JSON.stringify(refused)}`);
+}
+process.exit(0);
+EOF
+  status=$?
+  out=$(cat "$TMP_ROOT/node-output")
+  expect_code 0 "$status" "a quote of a report with headings, lists, quotes and links must match the visible text beside the call: $out"
+  pass "terminal receipts accept a rendered quote of headings, lists and links beside the call, and refuse a misquote as a mismatch"
+}
+
 test_terminal_receipt_without_reply_text_is_refused_as_unsent_not_as_misquoted() {
   local repo home out status
   repo="$TMP_ROOT/terminal-receipt-thinking-root"
@@ -5849,6 +5902,7 @@ test_captain_outcome_processing_turn_is_sequence_keyed_and_re_presented
 test_abbreviated_processing_request_points_to_full_outcome
 test_terminal_receipts_reject_tool_arguments_and_accept_visible_reports
 test_terminal_receipt_quoting_rendered_markdown_is_not_refused_for_missing_markers
+test_terminal_receipt_quoting_headings_lists_and_links_beside_the_call_is_not_refused_as_misplaced
 test_terminal_receipt_without_reply_text_is_refused_as_unsent_not_as_misquoted
 test_large_unprocessed_backlog_replays_in_batches
 test_undated_unprocessed_outcome_surfaces_and_stays_unprocessed
