@@ -1610,7 +1610,7 @@ For a project another home owns, this home refuses three things and names the ow
 
 A malformed line, a project named twice, or an unreadable file refuses every spawn, backlog add, and ready listing until it is fixed, rather than guessing which home owns a project.
 The session-start digest lists the other homes and the projects each owns, and reports an unreadable record.
-In a home whose backlog is a [Backlog.md board](#backlogmd-lab-backend), session start also runs `bin/fm-backlog-projects-sync.sh`, which sets the board's `projects` list to the projects this home owns, so the board cannot offer another home's project.
+In a home whose backlog is a [Backlog.md board](#backlogmd-backend), session start also runs `bin/fm-backlog-projects-sync.sh`, which sets the board's `projects` list to the projects this home owns, so the board cannot offer another home's project.
 Without the record, it leaves the list unchanged.
 
 To hand work to the owning home, run `bin/fm-handoff.sh <project> "<title>" --body-file <file>`.
