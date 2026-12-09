@@ -177,4 +177,50 @@ leftover=$(find "$ORD_TMP" -maxdepth 1 -name 'fm-spawn-ordered-stderr.*' -print)
 [ ! -e "$HOME_DIR/state/bad-first.meta" ] && [ ! -L "$HOME_DIR/state/bad-first.meta" ] || fail "a non-transient refusal published a task record"
 pass "ordered_nontransient_not_silent_exit_1: a non-transient refusal prints its captured error, exits non-zero, and leaves no capture file"
 
+for proj in order-skip order-none order-own-rented order-good order-own-good; do
+  mkdir -p "$HOME_DIR/projects/$proj"
+  git -C "$HOME_DIR/projects/$proj" init -q
+  git -C "$HOME_DIR/projects/$proj" config user.email "test@example.com"
+  git -C "$HOME_DIR/projects/$proj" config user.name "test"
+  git -C "$HOME_DIR/projects/$proj" commit -q --allow-empty -m init
+done
+cat >> "$HOME_DIR/data/projects.md" <<'EOF'
+- order-skip [direct-PR host=route-two,local] - skips the first route (added 2026-01-01)
+- order-none [direct-PR] - names no machine (added 2026-01-01)
+- order-own-rented [direct-PR +own host=route-one,route-two,local] - own machines only, but lists a rented route (added 2026-01-01)
+- order-good [direct-PR host=route-one,route-two,local] - the full order (added 2026-01-01)
+- order-own-good [direct-PR +own host=route-two,local] - the order without rented routes (added 2026-01-01)
+EOF
+printf '%s\n' '# route order' 'route-one rented' 'route-absent rented' 'route-two own' 'local own' > "$HOME_DIR/config/host-order"
+
+expect_order_refusal() {  # <task> <project> <text the refusal names>
+  local rc=0 out
+  new_scout "$1" "$2"
+  : > "$HOME_DIR/contact.log"
+  out=$(run_spawn "$1" "$2") || rc=$?
+  [ "$rc" -ne 0 ] || fail "$2 broke the machine order but was dispatched: $out"
+  assert_contains "$out" "error: spawn of $1 refused: $2 in " "the refusal did not name the project $2"
+  assert_contains "$out" "$3" "the refusal for $2 did not name the expected list and the fix"
+  [ ! -s "$HOME_DIR/contact.log" ] || fail "$2 contacted a route before its machine order was checked: $(cat "$HOME_DIR/contact.log")"
+  [ ! -e "$HOME_DIR/state/$1.meta" ] && [ ! -L "$HOME_DIR/state/$1.meta" ] || fail "$2 published a task record despite the refusal"
+  FM_HOME="$HOME_DIR" "$ROOT/bin/fm-tasks-axi.sh" list --state queued | grep -F "$1" >/dev/null || fail "$2 moved its item out of Queued despite the refusal"
+}
+
+expect_order_refusal skip-task order-skip "has host=route-two,local; set host=route-one,route-two,local"
+pass "host_order_skipped_route_not_dispatched: a host= list that skips a declared route is refused before any route is contacted"
+
+expect_order_refusal none-task order-none "has no host=; set host=route-one,route-two,local"
+pass "host_order_missing_host_not_silently_local: a project with no host= is refused instead of running on the local machine"
+
+expect_order_refusal own-rented-task order-own-rented "names rented route route-one; set host=route-two,local"
+pass "host_order_own_project_not_sent_to_rented_route: a +own project listing a rented route is refused"
+
+new_scout good-task order-good
+out=$(run_spawn good-task order-good) || fail "a line holding the full order was refused: $out"
+assert_grep 'remote_route=route-one' "$HOME_DIR/state/good-task.meta" "a line holding the full order did not start on its first route"
+new_scout own-good-task order-own-good
+out=$(run_spawn own-good-task order-own-good) || fail "a +own line holding the own order was refused: $out"
+assert_grep 'remote_route=route-two' "$HOME_DIR/state/own-good-task.meta" "a +own line did not start on its own route"
+pass "host_order_correct_lines_not_refused: the full order and the +own order dispatch, skipping a declared route this home lacks"
+
 echo "# fm-spawn-ordered-host-fallback.test.sh: all assertions passed"

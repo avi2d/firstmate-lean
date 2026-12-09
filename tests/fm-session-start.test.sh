@@ -1872,6 +1872,40 @@ task_prefix: "task"' "$(cat "$home/data/backlog/config.yml")" "session start lef
   pass "session start sets the Backlog.md board projects from the ownership record and stays quiet once they match"
 }
 
+test_digest_prints_every_machine_order_refusal() {
+  local rec root home fakebin out section
+  rec=$(new_world host-order)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  printf '#!/bin/sh\nexit 1\n' > "$fakebin/ssh"
+  chmod +x "$fakebin/ssh"
+  printf '%s\n' \
+    "- rented-one - rented (host: host-one; root: $ROOT; home: /tmp/exec-one; session: fm-remote; scope: workers; projects: alpha; added 2026-01-01)" \
+    "- own-two - own (host: host-two; root: $ROOT; home: /tmp/exec-two; session: fm-remote; scope: workers; projects: alpha; added 2026-01-01)" \
+    > "$home/data/remote-homes.md"
+  cat > "$home/data/projects.md" <<'EOF'
+- skipper [direct-PR host=own-two,local] - skips a route (added 2026-01-01)
+- nohost [direct-PR] - names no machine (added 2026-01-01)
+- ownrented [direct-PR +own host=rented-one,own-two,local] - own machines only (added 2026-01-01)
+- fine [direct-PR host=rented-one,own-two,local] - the full order (added 2026-01-01)
+EOF
+
+  out=$(FM_SSH_BIN="$fakebin/ssh" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_not_contains "$out" "Machine order refusals" "a home without config/host-order printed a machine order section"
+
+  printf '%s\n' 'rented-one rented' 'own-two own' > "$home/config/host-order"
+  out=$(FM_SSH_BIN="$fakebin/ssh" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  section=$(printf '%s\n' "$out" | awk '/^Machine order refusals/ { on = 1; next } on && /^refused: / { print; next } on && !/^-+$/ { exit }')
+  assert_contains "$section" "refused: skipper in $home/data/projects.md has host=own-two,local; set host=rented-one,own-two,local" "the digest did not refuse a line that skips a route"
+  assert_contains "$section" "refused: nohost in $home/data/projects.md has no host=; set host=rented-one,own-two,local" "the digest did not refuse a line with no host="
+  assert_contains "$section" "refused: ownrented in $home/data/projects.md is +own but has host=rented-one,own-two,local, which names rented route rented-one; set host=own-two,local" "the digest did not refuse a rented route on a +own line"
+  assert_not_contains "$section" "fine in" "the digest refused a line holding the full order"
+  pass "the digest prints one machine order refusal per offending projects line, and nothing without config/host-order"
+}
+
 test_backlog_compact_manual_backend_skips_indented_bodies() {
   local rec root home fakebin out
   rec=$(new_world backlog-compact-manual)
@@ -2967,6 +3001,7 @@ test_backlog_blocked_bound_discloses_its_remainder_and_never_bounds_held
 test_backlog_ready_queued_orders_by_project_tier
 test_digest_names_other_homes_and_keeps_their_projects_out_of_ready
 test_backlog_board_projects_follow_the_ownership_record_at_session_start
+test_digest_prints_every_machine_order_refusal
 test_backlog_compact_manual_backend_skips_indented_bodies
 test_backlog_compact_tasks_axi_unavailable_uses_manual_fallback
 test_fleet_digest_empty_fleet

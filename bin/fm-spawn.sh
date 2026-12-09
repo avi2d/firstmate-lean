@@ -1334,6 +1334,11 @@ if [ "$RELAUNCH" -eq 0 ] && [ "${#POS[@]}" -ge 2 ]; then
   # shellcheck source=bin/fm-project-owner-lib.sh
   . "$SCRIPT_DIR/fm-project-owner-lib.sh"
   fm_project_owner_check "spawn of $ID" "$SPAWN_PROJECT_NAME" "$FM_HOME" || exit 1
+  if [ "$LOCAL_OVERRIDE" -eq 0 ] && ! host_order_refusal=$(FM_HOME="$FM_HOME" FM_DATA_OVERRIDE="$DATA" FM_CONFIG_OVERRIDE="$CONFIG" \
+    "$SCRIPT_DIR/fm-host-order.sh" check "$SPAWN_PROJECT_NAME" 2>&1); then
+    printf 'error: spawn of %s %s\n' "$ID" "$host_order_refusal" >&2
+    exit 1
+  fi
 fi
 if [ "$RELAUNCH" -eq 1 ]; then
   SPAWN_CONTROL_LOCK="$STATE/.control-$ID.lock"
