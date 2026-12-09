@@ -615,6 +615,7 @@ A pull request merges only when every one of these holds, each read by the progr
   The expected checks are the names carried by each of the base's last five merged pull requests that carried any check, so a head whose workflow runs GitHub has not created yet waits instead of reading as green.
 - The task is not held for the user and has no open `needs-decision` or `blocked` key.
 - The pull request carries no merge hold for the user, recorded with `bin/fm-merge-hold.sh` against the pull request itself so it survives a task hold answer or release.
+  A task carries no merge hold either: `bin/fm-merge-hold.sh hold --task <task-id>` holds the task's merge before its pull request exists, so a pull request it opens later waits until `release --task <task-id>`.
 - The pull request is the newest one the task's `done:` or `ready:` reports name.
   When the record still holds an earlier pull request that has already landed, the newest report wins.
   A recorded pull request that has not landed keeps its claim.
@@ -631,7 +632,7 @@ A pull request merges only when every one of these holds, each read by the progr
   It is settled when the last check finished at least `FM_MERGE_ON_GREEN_SETTLE_SECS` ago, or when the same head read green on two sweeps that far apart.
   The default is 10 seconds.
 
-Every merge goes through `bin/fm-pr-merge.sh`, which re-verifies the live head, the user hold, the per-pull-request merge hold, and every check before the forge call.
+Every merge goes through `bin/fm-pr-merge.sh`, which re-verifies the live head, the user hold, the per-pull-request and per-task merge holds, and every check before the forge call.
 It is given the head that read green, so a head pushed since then is refused instead of merged on the earlier head's checks.
 A behind head can merge without an update only if GitHub reports a clean merge state and the head and base changed no shared paths since their merge base.
 The comparison counts both paths in a rename and does not treat a truncated file list as proof.

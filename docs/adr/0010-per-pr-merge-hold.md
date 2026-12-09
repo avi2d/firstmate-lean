@@ -21,3 +21,4 @@ Leave the hold in place across task hold answers and releases until the supervis
 A held pull request stays on the supervised path and keeps its merge on green source armed, so release merges it on a later sweep with no rearming.
 A hold blocks base updates as well as merges, because an update changes the head under review.
 Teardown leaves holds alone, so a hold outlives its task and needs an explicit release.
+A hold keyed by task id (`fm-merge-hold.sh hold --task <task-id>`) covers the time before the pull request has a URL, and both merge paths read it beside the pull request hold.

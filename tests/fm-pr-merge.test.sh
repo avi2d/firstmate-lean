@@ -3816,6 +3816,38 @@ test_held_pr_refuses_the_merge() {
   pass "fm-pr-merge refuses a held pull request and merges it once released"
 }
 
+test_task_merge_hold_refuses_the_attended_merge() {
+  local case_dir rc
+  case_dir=$(make_case task-hold-refuses)
+  mkdir -p "$case_dir/wt"
+  add_gh_mocks "$case_dir" 6868686868686868686868686868686868686868
+  : > "$case_dir/gh-axi.log"
+  FM_STATE_OVERRIDE="$case_dir/state" \
+    "$ROOT/bin/fm-merge-hold.sh" hold --task task-x1 --reason "captain review pending" >/dev/null \
+    || fail "task-hold-refuses: could not record the fixture hold"
+
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/68 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+
+  expect_code 1 "$rc" "task-hold-refuses: a task with a merge hold must refuse"
+  assert_grep 'has a merge hold for the captain' "$case_dir/stderr" \
+    "task-hold-refuses: the refusal did not name the hold"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "task-hold-refuses: the forge merge ran despite the hold"
+
+  FM_STATE_OVERRIDE="$case_dir/state" \
+    "$ROOT/bin/fm-merge-hold.sh" release --task task-x1 >/dev/null \
+    || fail "task-hold-refuses: could not release the fixture hold"
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/68 \
+    > "$case_dir/stdout2" 2> "$case_dir/stderr2" \
+    || fail "task-hold-refuses: the released task did not merge"
+  assert_logged_gh_merge "$case_dir" 68 example/repo --squash
+  pass "fm-pr-merge refuses a task with a merge hold and merges it once released"
+}
+
 test_unreadable_backend_config_refuses_the_merge() {
   local case_dir rc
   case_dir=$(make_case unreadable-backend-config-refuses)
@@ -5553,6 +5585,7 @@ test_uncommitted_marker_retry_is_never_silent
 test_absent_backlog_still_merges
 test_unreadable_backlog_refuses_the_merge
 test_held_pr_refuses_the_merge
+test_task_merge_hold_refuses_the_attended_merge
 test_unreadable_backend_config_refuses_the_merge
 test_unreadable_user_backend_config_refuses_the_merge
 test_untraversable_user_backend_config_directory_refuses_the_merge

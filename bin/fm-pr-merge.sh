@@ -1665,9 +1665,24 @@ require_released_merge_hold() {
       echo "error: $URL is held for the captain; release the merge hold before merging" >&2
       return 1
       ;;
-    1) return 0 ;;
+    1) ;;
     *)
       echo "error: could not determine whether $URL is held for the captain; refusing to merge" >&2
+      return 1
+      ;;
+  esac
+  [ "$RELEASE_PR" != true ] || return 0
+  hold_status=0
+  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
+    "$SCRIPT_DIR/fm-merge-hold.sh" open --task "$ID" >/dev/null 2>&1 || hold_status=$?
+  case "$hold_status" in
+    0)
+      echo "error: task $ID has a merge hold for the captain; release it with fm-merge-hold.sh release --task $ID before merging" >&2
+      return 1
+      ;;
+    1) return 0 ;;
+    *)
+      echo "error: could not determine whether task $ID has a merge hold for the captain; refusing to merge" >&2
       return 1
       ;;
   esac

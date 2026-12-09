@@ -16,11 +16,15 @@ VERSION=fm-merge-hold-v1
 
 usage() {
   cat <<'EOF'
-Usage: fm-merge-hold.sh hold <pr-url> --reason <text>
-       fm-merge-hold.sh release <pr-url>
-       fm-merge-hold.sh open <pr-url>
+Usage: fm-merge-hold.sh hold (<pr-url> | --task <task-id>) --reason <text>
+       fm-merge-hold.sh release (<pr-url> | --task <task-id>)
+       fm-merge-hold.sh open (<pr-url> | --task <task-id>)
 
-hold writes state/merge-holds/<provider>/<host>/<path>/<number>.hold with
+--task <task-id> holds the task's merge before its pull request exists or is
+named, so a pull request the task opens later never merges until the hold is
+released. It is recorded at state/merge-holds/task/<task-id>.hold, outlives
+the task hold and teardown, and blocks the same merge paths as a pull request
+hold. hold writes state/merge-holds/<provider>/<host>/<path>/<number>.hold with
 the format version, the parsed pull request identity, the UTC epoch, and the
 cleaned reason, and repeating it keeps the existing record. release deletes
 the record and succeeds when none exists. open exits 0 when a readable hold
@@ -39,6 +43,10 @@ state_device() {
 record_path() {
   local dir seg
   local -a segs
+  if [ "$FM_PR_PROVIDER" = task ]; then
+    printf '%s/merge-holds/task/%s.hold' "$STATE" "$FM_PR_PATH"
+    return 0
+  fi
   case "$FM_PR_PROVIDER" in github|gitlab|gerrit|forgejo) ;; *) return 1 ;; esac
   case "$FM_PR_HOST" in ''|*/*|.*|*.|*..*) return 1 ;; esac
   case "$FM_PR_NUMBER" in ''|*[!0-9]*) return 1 ;; esac
@@ -78,6 +86,13 @@ record_matches() {
 }
 
 parse_url() {
+  case "$1" in
+    task:*)
+      fm_pr_task_id_valid "${1#task:}" || { echo "error: not a valid task id: ${1#task:}" >&2; return 1; }
+      FM_PR_PROVIDER=task FM_PR_HOST=- FM_PR_PATH=${1#task:} FM_PR_NUMBER=0 FM_PR_URL="task ${1#task:}"
+      return 0
+      ;;
+  esac
   fm_pr_url_parse "$1" 2>/dev/null || {
     echo "error: not a canonical pull request URL: $1" >&2
     return 1
@@ -147,6 +162,10 @@ cmd_release() {
 [ "$#" -ge 1 ] || usage
 cmd=$1
 shift
+if [ "${1:-}" = --task ]; then
+  [ "$#" -ge 2 ] || usage
+  set -- "task:$2" "${@:3}"
+fi
 case "$cmd" in
   open) cmd_open "$@" ;;
   hold)
