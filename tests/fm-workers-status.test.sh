@@ -261,6 +261,27 @@ test_footer_counts_live_buckets() {
   pass "footer counts each live state once"
 }
 
+test_narrow_terminal_keeps_one_line_rows() {
+  local home fakebin out bad line
+  home=$(make_home narrow-term)
+  cat > "$home/data/backlog.md" <<'EOF'
+## In flight
+- [ ] narrow-task - A deliberately overlong backlog title that must shrink on narrow terminals (repo: alpha) (kind: ship) (since 2026-12-09)
+EOF
+  fm_write_herdr_meta "$home/state/narrow-task.meta" "firstmate:w1:p-narrow" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=openai/gpt-5.2" "effort=default" \
+    "spawn_gen=s1796812764.1.1"
+  printf 'working: a deliberately overlong status note that must shrink on narrow terminals instead of wrapping\n' > "$home/state/narrow-task.status"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac COLUMNS=100 "$STATUS")
+  bad=$(printf '%s\n' "$out" | LC_ALL=C awk '{ if (length($0) > 100) print }' | wc -l)
+  [ "$bad" = 0 ] || fail "row wraps past the terminal width: $out"
+  line=$(printf '%s\n' "$out" | grep '^narrow-task' || true)
+  [ -n "$line" ] || fail "narrowing dropped the worker row: $out"
+  pass "narrow terminals shrink title and status, never the row"
+}
+
 test_empty_fleet() {
   local home out
   home=$(make_home empty)
