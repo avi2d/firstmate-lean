@@ -1613,6 +1613,7 @@ Firstmate resolves the rule's profile object or array under `AGENTS.md` section 
 - A profile without `claude_account` also matches a launch that passes `--claude-account`, and is checked against that account's [quota reading](#quota-snapshot).
 - A launch that matches no profile prints a warning naming the launch and records `quota_gate=skipped:no matching dispatch profile` instead of refusing, because a stated user override may choose a profile outside the rules.
   Firstmate reports that warning to the user.
+- A spawn routed to an execution host applies the same proof check before it contacts the host, whenever the recorded selection is not a clear one or the launch passes `--dispatch-override`.
 - Relaunches reuse the recorded task and its original proof.
 - Batch spawns satisfy the harness requirement with a shared `--harness`, and each pair needs its own proof under its own task data directory.
 
