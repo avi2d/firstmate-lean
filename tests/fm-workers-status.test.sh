@@ -210,6 +210,26 @@ EOF
   pass "status keeps the verb and shortens urls like PR does"
 }
 
+test_model_drops_provider_and_role_suffix() {
+  local home fakebin out line
+  home=$(make_home short-model)
+  cat > "$home/data/backlog.md" <<'EOF'
+## In flight
+- [ ] model-task - Model work (repo: alpha) (kind: ship) (since 2026-12-09)
+EOF
+  fm_write_herdr_meta "$home/state/model-task.meta" "firstmate:w1:p-model" \
+    "worktree=$home/projects/alpha-wt" "harness=pi" "kind=ship" "mode=ship" \
+    "project=alpha" "yolo=off" "model=opencode/muse-spark-1.3-contributor" "effort=high" \
+    "spawn_gen=s1796812764.1.1"
+  printf 'working: building\n' > "$home/state/model-task.status"
+  fakebin=$(make_fakebin "$home")
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW_EPOCH=1796816364 FM_WORKERS_STATUS_LOCAL_RUNNER=Mac "$STATUS")
+  line=$(printf '%s\n' "$out" | grep '^model-task' || true)
+  assert_contains "$line" "muse-spark-1.3/high" "model fits without provider or role suffix"
+  assert_not_contains "$line" "contributor" "model keeps the contributor suffix"
+  pass "model drops the provider and the contributor suffix"
+}
+
 test_empty_fleet() {
   local home out
   home=$(make_home empty)
