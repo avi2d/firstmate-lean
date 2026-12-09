@@ -24,7 +24,11 @@ case "$*" in
   *' capabilities') printf 'fm-remote-worker-control.v2\n' ;;
   *' route test-task')
     printf 'schema=fm-remote-worker-control.v1\nbackend=herdr\ntarget=fm-lab-test:w1:pane1\nherdr_session=fm-lab-test\nworktree=/remote/worktree\nproject=/remote/home/projects/alpha\n' ;;
+  *' update-brief test-task')
+    cat > "$FM_HOME/updated-brief"
+    printf 'brief=updated\n' ;;
   *' spawn-relaunch test-task'*)
+    [ ! -f "$FM_HOME/updated-brief" ] || : > "$FM_HOME/brief-before-relaunch"
     printf '%s\n' "$*" > "$FM_HOME/relaunch-args"
     printf 'schema=fm-remote-worker-control.v1\nbackend=herdr\ntarget=fm-lab-test:w2:pane2\nherdr_session=fm-lab-test\nworktree=/remote/worktree\nproject=/remote/home/projects/alpha\n' ;;
   *' claude-account-check '*)
@@ -298,5 +302,8 @@ if [ "$relaunch_rc" -ne 0 ] || [ ! -f "$HOME_DIR/relaunch-args" ] ||
   failed=1
 else
   pass "remote relaunch uses the recorded host and worktree instead of treating remote as a backend"
+  [ -f "$HOME_DIR/brief-before-relaunch" ] || fail "remote_relaunch_sends_the_current_brief_to_the_host_before_relaunching_instead_of_reusing_the_stale_host_brief"
+  grep -Fx 'Research.' "$HOME_DIR/updated-brief" >/dev/null || fail "the brief sent before relaunch lost the task text"
+  pass "remote_relaunch_sends_the_current_brief_to_the_host_before_relaunching_instead_of_reusing_the_stale_host_brief"
 fi
 [ "$failed" -eq 0 ] || exit 1

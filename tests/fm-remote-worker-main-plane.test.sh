@@ -49,6 +49,8 @@ case "$verb" in
       refused) printf 'refused: host checks red\n' ;;
       down) exit 1 ;;
     esac ;;
+  update-brief) cat > "$FM_TEST_BRIEF_CAPTURE"; printf 'brief=updated\n' ;;
+  stage-inputs) cat > "$FM_TEST_INPUTS_CAPTURE"; printf 'inputs=staged\n' ;;
   send-stdin) cat > "$FM_TEST_STDIN_CAPTURE"; printf 'published %s\n' "$task" ;;
   key) printf 'key sent to %s\n' "$task" ;;
   fleet) printf 'w1\tworking\tbusy\thash1\n' ;;
@@ -62,6 +64,14 @@ out=$(FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-control.sh" w1 interrupt 2>&1) || f
 printf '%s\n' "$out" | grep -F 'interrupt delivered to w1' >/dev/null || fail "remote interrupt hid the host receipt: $out"
 assert_grep 'remote_target=lab:w1:p1' "$HOME_DIR/state/w1.meta" "remote interrupt did not record the host endpoint"
 pass "remote interrupt hops to the execution home and records its endpoint"
+mkdir -p "$HOME_DIR/data/w1/inputs"
+printf 'evidence\n' > "$HOME_DIR/data/w1/inputs/ref.txt"
+printf "# Task\n## Captain's intent\nRead %s/data/w1/inputs/ref.txt\n\n## Firstmate spec\nReport.\n" "$HOME_DIR" > "$HOME_DIR/data/w1/brief.md"
+export FM_TEST_BRIEF_CAPTURE="$TMP_ROOT/captured-brief" FM_TEST_INPUTS_CAPTURE="$TMP_ROOT/captured-inputs"
+out=$(FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-control.sh" w1 relaunch 2>&1) || fail "remote relaunch refused: $out"
+assert_grep 'Read /remote/home/data/w1/inputs/ref.txt' "$TMP_ROOT/captured-brief" "remote relaunch sent a brief that names this machine's path"
+tar -tf "$TMP_ROOT/captured-inputs" | grep -Fx 'inputs/ref.txt' >/dev/null || fail "remote relaunch did not send the task's input files"
+pass "remote_relaunch_through_fm_control_sends_inputs_and_a_host_path_brief_instead_of_relaunching_from_the_stale_host_copy"
 out=$(FM_TEST_HOP_MODE=old FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-control.sh" w1 interrupt 2>&1) && fail "remote interrupt trusted an older remote code root"
 printf '%s\n' "$out" | grep -F 'older than this home' >/dev/null || fail "remote interrupt did not identify the older root: $out"
 pass "remote lifecycle refuses an older remote code root by name"

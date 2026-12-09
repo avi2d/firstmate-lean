@@ -97,6 +97,7 @@ Firstmate leaves a shared runner owned by a different root alone.
 | --- | --- | --- |
 | Launch | `fm-spawn.sh` for a placed project | The host admits the task, creates its worktree, and opens one pane in the execution home's Herdr session |
 | Status | Automatic | One feed per execution home mirrors every task's status lines into this home's `state/<task>.status`, and copies the reports and review-question files those lines name into this home's `data/<task>/` |
+| Inputs and brief | `fm-spawn.sh` before launch and relaunch, or `fm-remote-sync.sh <task>` | This home's `data/<task>/inputs/` and the brief's intent and spec are copied to the host's `data/<task>/`, as [Inputs and brief updates](#inputs-and-brief-updates) describes |
 | Steer | `fm-send.sh <task> ...`, with `--resolve-key` when it answers a decision | The steer lands in the task's durable inbox on the host and rings the pane. An answered key closes in the host's status stream as well as this home's |
 | Lifecycle | `fm-control.sh <task> interrupt\|exit\|relaunch` | The host acts on its own pane and reports the endpoint back |
 | Current state | `fm-crew-state.sh <task>` | The host classifies its own pane |
@@ -130,6 +131,23 @@ The execution host rebuilds the scaffold with its own home, code root, and proje
 It carries over the captain's intent and Firstmate spec as written, so paths in either section must already refer to the execution host.
 
 A host at capacity answers a launch with exit 75.
+The host can read only its own files.
+Put files the worker needs in `data/<task>/inputs/` and name them in the brief by their path under `data/<task>/`.
+
+## Inputs and brief updates
+
+`fm-spawn.sh` copies `data/<task>/inputs/` to the same directory on the host before it launches, and again before a relaunch.
+It also rewrites each path under this home's `data/<task>/` in the brief to the host's `data/<task>/`.
+The copy travels as one archive of at most 1 MiB, holding only regular files and directories.
+A larger or unsafe archive refuses the launch before anything is published, so place a large file on the host and name its host path in the brief.
+
+When the brief's intent or spec names a path under this machine's home that is not under `data/<task>/`, the host cannot read it.
+`fm-spawn.sh` and `fm-remote-sync.sh` warn and name the path.
+Copy the file into `data/<task>/inputs/` and name it from there.
+
+After you edit `data/<task>/brief.md` or its inputs, run `bin/fm-remote-sync.sh <task>` to copy them to the host.
+The host brief's intent and spec become this home's text, and the delivery mode cannot change.
+A running worker rereads its brief only when steered, so follow the sync with `fm-send.sh <task> ...`.
 The item then stays queued and is dispatched again at the next queue review.
 A route error does not start a local worker.
 An ordered list falls through to its next entry instead.

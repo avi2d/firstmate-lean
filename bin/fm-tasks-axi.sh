@@ -28,6 +28,9 @@ Usage: fm-tasks-axi.sh [<command> [args...]]
 Use --repo instead of --prefix to name the project when minting.
 An explicit new ID must match the next free <project>-<number> ID.
 create is an alias for add. Use fm-spawn.sh to dispatch queued work.
+done (alias close) refuses a task whose state/<id>.meta still exists: the task
+is in flight and its PR may be open. bin/fm-teardown.sh closes the row once
+the work has landed.
 
 This command addresses the current home's backlog and refuses --file.
 Relative --to and --*-file values are resolved against the caller's
@@ -56,6 +59,7 @@ case "${1:-}" in
     ;;
 esac
 
+STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 CALLER_DIR=$(pwd)
 
 absolute_from_caller() {  # <path-value>
@@ -139,6 +143,16 @@ case "${1:-}" in
         --note|--note=*) note_update ${ARGS[@]+"${ARGS[@]}"} ;;
       esac
     done
+    ;;
+  done|close)
+    case "${2:-}" in
+      ''|-*) ;;
+      *)
+        if [ -e "$STATE/$2.meta" ]; then
+          fail "$2 still has a task record in $STATE, so it is in flight and its PR may be open; bin/fm-teardown.sh closes the row once the work has landed"
+        fi
+        ;;
+    esac
     ;;
 esac
 
