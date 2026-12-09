@@ -1999,6 +1999,112 @@ EOF
   return 1
 }
 
+teardown_path_under_roots() {  # <path> <root>...
+  local path=$1 root
+  shift
+  for root in "$@"; do
+    [ -n "$root" ] || continue
+    case "$path" in
+      /) return 0 ;;
+      "$root"|"$root"/*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+teardown_local_apps_pid() {  # <line>
+  local line=$1 token pid
+  pid=
+  token=$(printf '%s\n' "$line" | grep -oE '"pid"[ ]*:[ ]*[0-9]+|pid[ ]*[=:][ ]*[0-9]+|--pid[ =]+[0-9]+' | head -1)
+  if [ -n "$token" ]; then
+    pid=$(printf '%s\n' "$token" | grep -oE '[0-9]+' | head -1)
+  fi
+  if [ -z "$pid" ]; then
+    pid=$(printf '%s\n' "$line" | awk '$3 ~ /^[0-9]+$/ { print $3 }')
+  fi
+  [ -n "$pid" ] || return 0
+  printf '%s\n' "$pid"
+}
+
+teardown_guard_live_dependents() {
+  local -a roots dependents
+  local root out id sources src line pid reap_pids
+  roots=()
+  dependents=()
+  [ "$FORCE" != --force ] || return 0
+  if teardown_owns_worktree && [ -d "$WT" ]; then
+    if root=$(canonical_existing_dir "$WT"); then
+      roots+=("$root")
+    fi
+  fi
+  if [ -n "$TASK_TMP" ] && [ -d "$TASK_TMP" ]; then
+    if root=$(canonical_existing_dir "$TASK_TMP"); then
+      roots+=("$root")
+    fi
+  fi
+  [ "${#roots[@]}" -gt 0 ] || return 0
+  if command -v docker >/dev/null 2>&1; then
+    if ! out=$(docker ps -q 2>/dev/null); then
+      echo "REFUSED: task $ID may still serve a live stand: running containers cannot be listed, so no mount can be proven clear of the worktree/tasktmp; deleting nothing." >&2
+      echo "Retry once docker responds, or re-run with --force after explicit discard approval." >&2
+      return 1
+    fi
+    while IFS= read -r id; do
+      [ -n "$id" ] || continue
+      if ! sources=$(docker inspect --format '{{range .Mounts}}{{.Source}}\n{{end}}' "$id" 2>/dev/null); then
+        echo "REFUSED: task $ID may still serve a live stand: container $id cannot be inspected, so its mounts cannot be proven clear of the worktree/tasktmp; deleting nothing." >&2
+        echo "Retry once docker responds, or re-run with --force after explicit discard approval." >&2
+        return 1
+      fi
+      while IFS= read -r src; do
+        [ -n "$src" ] || continue
+        case "$src" in
+          /) : ;;
+          */) src=${src%/} ;;
+        esac
+        if teardown_path_under_roots "$src" "${roots[@]}"; then
+          dependents+=("container $id mounts $src")
+        fi
+      done <<< "$sources"
+    done <<< "$out"
+  fi
+  if command -v local-apps >/dev/null 2>&1; then
+    if ! out=$(local-apps list 2>/dev/null); then
+      echo "REFUSED: task $ID may still serve a live stand: local-apps registrations cannot be listed, so no owner pid can be proven clear of the processes this teardown would reap; deleting nothing." >&2
+      echo "Retry once local-apps responds, or re-run with --force after explicit discard approval." >&2
+      return 1
+    fi
+    if [ -n "$out" ]; then
+      if ! command -v lsof >/dev/null 2>&1; then
+        echo "warning: lsof is unavailable; local-apps registrations cannot be matched against processes this teardown would reap, so that half of the live-dependents guard is skipped" >&2
+      else
+        if ! task_pids_under_roots "${roots[@]}"; then
+          echo "REFUSED: cannot determine processes this teardown would reap under ${TASK_PIDS_FAILED_DIR:-<missing>} for $ID (lsof failed); preserving the worktree/tasktmp for manual inspection or retry." >&2
+          return 1
+        fi
+        reap_pids=$TASK_PIDS
+        if [ -n "$reap_pids" ]; then
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            pid=$(teardown_local_apps_pid "$line")
+            [ -n "$pid" ] || continue
+            if task_pid_list_contains "$reap_pids" "$pid" && kill -0 "$pid" 2>/dev/null; then
+              dependents+=("local-apps registration names live pid $pid this teardown would reap: $line")
+            fi
+          done <<< "$out"
+        fi
+      fi
+    fi
+  fi
+  if [ "${#dependents[@]}" -gt 0 ]; then
+    echo "REFUSED: task $ID still has live dependents on its worktree/tasktmp; deleting nothing." >&2
+    printf '  %s\n' "${dependents[@]}" >&2
+    echo "Stop the stand (or unregister it) so no running container mounts the worktree or tasktmp and no local-apps registration names a process this teardown would reap, then re-run; or re-run with --force after explicit discard approval." >&2
+    return 1
+  fi
+  return 0
+}
+
 # The task's own live slot, canonicalized, or empty when this record has no slot
 # to release (a record with no worktree= or a path that is
 # already gone). Every slot-ownership check below is scoped to that value, so a
@@ -2399,6 +2505,8 @@ if [ "$BACKEND" = herdr ]; then
     fm_backend_herdr_home_header_retire "$STATE" "$TEARDOWN_HERDR_SESSION" "$ID"
   fi
 fi
+
+teardown_guard_live_dependents || exit 1
 
 if teardown_owns_worktree; then
   reap_task_worktree_processes worktree "$WT" "$TASK_TMP"
