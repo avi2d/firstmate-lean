@@ -104,18 +104,6 @@ MERGE_HEAD=$(fm_dod_local_done_head "$META") || {
 PROJ=$(grep '^project=' "$META" | cut -d= -f2-)
 MODE=$(grep '^mode=' "$META" | cut -d= -f2- || true)
 [ "$MODE" = local-only ] || { echo "error: task $ID is mode=$MODE, not local-only; merge PR tasks with bin/fm-pr-merge.sh <id> <PR url> after approval" >&2; exit 1; }
-# shellcheck source=bin/fm-merge-denied-owners-lib.sh
-. "$SCRIPT_DIR/fm-merge-denied-owners-lib.sh"
-# shellcheck source=bin/fm-role-lib.sh
-. "$SCRIPT_DIR/fm-role-lib.sh"
-origin=$(git -C "$PROJ" remote get-url origin 2>/dev/null || true)
-origin_path=$(fm_role_remote_identity "$origin" "$PROJ")
-case "$origin_path" in
-  path:* | '') owner='' ;;
-  *) owner=${origin_path#*/}; owner=${owner%%/*} ;;
-esac
-fm_merge_owner_allowed "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" "$owner" || exit 1
-
 default_branch() {
   local ref branch
   ref=$(git -C "$PROJ" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)

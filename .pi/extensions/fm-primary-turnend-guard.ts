@@ -9,7 +9,6 @@ import {
   encodeFirstmateOperationalInput,
   firstmateShellInvocation,
 } from "./lib/fm-operational-input.ts";
-import { installMergeGuard } from "./lib/fm-merge-guard.ts";
 
 let guardFollowupActive = false;
 
@@ -570,7 +569,6 @@ function runShareGuardCheck(command: string): Promise<{ code: number; stderr: st
 }
 
 export default function (pi: ExtensionAPI) {
-  installMergeGuard(pi, root, process.env.FM_CONFIG_OVERRIDE || `${fmHome}/config`, { kind: "home", state });
   let sessionstartGeneration: SessionstartGeneration | null = null;
   let sessionstartExitListenerRegistered = false;
   const cleanupSessionstartOnProcessExit = (): void => {

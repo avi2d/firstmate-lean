@@ -38,7 +38,7 @@ cp "$ROOT/.pi/extensions/lib/fm-calm-pending-operational-layout.ts" "$TMP_ROOT/l
 cp "$ROOT/.pi/extensions/lib/fm-calm-visibility.ts" "$TMP_ROOT/lib/fm-calm-visibility.ts"
 cp "$ROOT/.pi/extensions/lib/fm-calm-working-ship.ts" "$TMP_ROOT/lib/fm-calm-working-ship.ts"
 cp "$ROOT/.pi/extensions/lib/fm-calm-working-ship-sprite.ts" "$TMP_ROOT/lib/fm-calm-working-ship-sprite.ts"
-cp "$ROOT/.pi/extensions/lib/"{fm-operational-input.ts,fm-merge-guard.ts} "$TMP_ROOT/lib/"
+cp "$ROOT/.pi/extensions/lib/"fm-operational-input.ts "$TMP_ROOT/lib/"
 node - "$TMP_ROOT" "$version" <<'JS'
 const { writeFileSync } = require("node:fs");
 // Each SDK's packages must stay on its own version. Their public ^ ranges

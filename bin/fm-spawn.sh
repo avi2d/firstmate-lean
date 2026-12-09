@@ -3301,12 +3301,6 @@ esac
         echo "warning: $HARNESS model-stream observation unavailable for version ${pi_stream_version:-unknown}; verified version: 1.2.0; existing busy bound remains active" >&2
       fi
     fi
-    # shellcheck source=bin/fm-merge-denied-owners-lib.sh
-    . "$SCRIPT_DIR/fm-merge-denied-owners-lib.sh"
-    merge_policy_owners=$(fm_merge_denied_owners "$CONFIG") || exit 1
-    merge_guard_import=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$FM_ROOT/.pi/extensions/lib/fm-merge-guard.ts")
-    merge_guard_setup=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print join ", ", map { encode_json(decode_utf8($_)) } @ARGV' -- "$FM_ROOT" "$CONFIG")
-    merge_guard_scope=$(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json({ kind => "worker", project => decode_utf8($ARGV[0]), base => decode_utf8($ARGV[1]), owners => $ARGV[2] })' -- "$WT" "$BASE_BRANCH" "$merge_policy_owners")
     remote_only_import=
     remote_only_install=
     if [ -n "$REMOTE_ONLY_SCOPE" ] && [ "$RAW_LAUNCH" = 0 ]; then
@@ -3329,7 +3323,6 @@ esac
 // "session_shutdown" marks the session dead: a handler resumed after it records nothing.
 import { execFile } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { installMergeGuard } from $merge_guard_import;
 $remote_only_import
 const notifyTurnEnd = $busy_notify_turnend;
 const streamMonitoring = $pi_stream_monitoring;
@@ -3376,7 +3369,6 @@ const providerLimitReset = async (entries: any[], provider: string): Promise<num
   return null;
 };
 export default async function (pi: any) {
-  installMergeGuard(pi, $merge_guard_setup, $merge_guard_scope);
   $remote_only_install
   let checkedExclusions = false;
   let shutDown = false;
