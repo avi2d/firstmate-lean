@@ -447,6 +447,46 @@ test_followups_do_not_reprobe_tasks_axi_or_reread_their_parent_per_line() {
   pass "four follow-ups on two parents probe tasks-axi once and read and log each parent once per drain"
 }
 
+# The lookup is timed against subshells on the same host, because an absolute
+# bound would pass or fail with the host's fork speed.
+test_cursor_lookup_spends_no_subshell_per_manifest_row() {
+  local dir state status manifest rows=3000 calibration=300 expected verdict
+  dir=$(make_case cursor-lookup-cost)
+  state="$dir/state"
+  status="$state/task-last.status"
+  manifest="$state/.status-presentation-cursor"
+  prime_cursor "$state" "$status"
+  expected=$(awk -F '\t' '$1 == "task-last" { print $3 }' "$manifest")
+  [ -n "$expected" ] || fail "priming drain recorded no cursor row for task-last"
+  {
+    awk -v rows="$rows" 'BEGIN { for (i = 1; i <= rows; i++) printf "task-other-%d\tweak:1:%d\t0\t0\n", i, i }'
+    cat "$manifest"
+  } > "$manifest.grown"
+  mv "$manifest.grown" "$manifest"
+
+  verdict=$(
+    # shellcheck source=bin/fm-classify-lib.sh
+    . "$ROOT/bin/fm-classify-lib.sh"
+    now() { perl -MTime::HiRes=time -e 'printf "%.6f\n", time'; }
+    start=$(now)
+    for _ in $(seq "$calibration"); do probe=$(:); done
+    forks=$(now)
+    offset=$(status_presentation_cursor_offset "$status") || { printf 'lookup failed\n'; exit 0; }
+    backstop=$(status_outcome_backstop_cursor_offset "$status") || { printf 'backstop lookup failed\n'; exit 0; }
+    done_at=$(now)
+    printf '%s %s %s\n' "$offset" "$backstop" \
+      "$(perl -e 'printf "%.0f", 100 * ($ARGV[2] - $ARGV[1]) / ($ARGV[1] - $ARGV[0])' "$start" "$forks" "$done_at")"
+  )
+  case "$verdict" in
+    "$expected 0 "*) ;;
+    *) fail "the lookup behind $rows other rows did not return task-last's own cursor (want $expected 0, got: $verdict)" ;;
+  esac
+  # A fork per row costs 20 times the calibration; the bound sits at five.
+  [ "${verdict##* }" -lt 500 ] \
+    || fail "two cursor lookups over $rows manifest rows cost ${verdict##* }% of $calibration subshells, so they spend a process per row"
+  pass "a cursor lookup behind $rows manifest rows costs less than a process per row and returns its own row"
+}
+
 test_incident_note_answer_buried_under_routine_note_surfaces_both
 test_already_presented_notes_are_not_replayed
 test_brand_new_note_after_presentation_is_surfaced
@@ -460,3 +500,4 @@ test_open_decisions_fold_is_unchanged
 test_empty_queue_does_not_swallow_later_signal_annotation
 test_routine_working_and_covered_done_stay_silent_on_the_empty_queue
 test_followups_do_not_reprobe_tasks_axi_or_reread_their_parent_per_line
+test_cursor_lookup_spends_no_subshell_per_manifest_row
