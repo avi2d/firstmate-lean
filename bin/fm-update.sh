@@ -10,11 +10,13 @@ FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 
 usage() {
   cat >&2 <<'EOF'
-usage: fm-update.sh [--automatic | --reconcile-redundant-root] | --remote <route-id> | --help
+usage: fm-update.sh [--automatic | --reconcile-redundant-root | --migrate-only] | --remote <route-id> | --help
   --automatic                  local fast-forward only; a refusal exits 1
   --remote <route-id>          fast-forward the route's code root from origin,
                               then fast-forward the seeded execution home
                               from that root; leave this checkout alone
+  --migrate-only               copy renamed instance state (data/user.md,
+                              config/worker-*) from old captain/crew names once
   --reconcile-redundant-root  move this firstmate repo off a diverged line with
                               reset --keep when a content merge into origin's
                               default branch is clean and equals its tree, as on
@@ -23,6 +25,21 @@ EOF
 }
 
 die() { printf '%s\n' "$1" >&2; exit 1; }
+
+# One-time rename migration: user-facing names moved away from the
+# captain/crew theme (user, worker). Copies old instance state to the new
+# name when the new name is absent; never overwrites the new name and never
+# deletes the old one. Old names are read only here and in new-first
+# fallbacks at each reader; nothing else keeps them.
+fm_rename_migrate() {
+  local home=${1:-$FM_HOME} data config
+  data="${FM_DATA_OVERRIDE:-$home/data}"
+  config="${FM_CONFIG_OVERRIDE:-$home/config}"
+  [ -f "$data/user.md" ] || [ ! -f "$data/captain.md" ] || cp "$data/captain.md" "$data/user.md" 2>/dev/null || true
+  [ -f "$config/worker-dispatch.json" ] || [ ! -f "$config/crew-dispatch.json" ] || cp "$config/crew-dispatch.json" "$config/worker-dispatch.json" 2>/dev/null || true
+  [ -f "$config/worker-harness" ] || [ ! -f "$config/crew-harness" ] || cp "$config/crew-harness" "$config/worker-harness" 2>/dev/null || true
+  [ -f "$config/worker-exclude-tools" ] || [ ! -f "$config/crew-exclude-tools" ] || cp "$config/crew-exclude-tools" "$config/worker-exclude-tools" 2>/dev/null || true
+}
 
 remote_update_call() {
   local route=$1 rc=0
@@ -108,10 +125,13 @@ case "${1:-}" in
     update_execution_home "$2"
     exit 0
     ;;
+  --migrate-only) fm_rename_migrate "$FM_HOME"; exit 0 ;;
   --automatic) automatic=yes; shift ;;
   --reconcile-redundant-root) reconcile_redundant_root=yes; shift ;;
 esac
 [ $# -eq 0 ] || { usage; exit 1; }
+
+fm_rename_migrate "$FM_HOME"
 
 if [ "${FM_REMOTE_JOB_ACTIVE:-}" = 1 ]; then
   check_remote_root
