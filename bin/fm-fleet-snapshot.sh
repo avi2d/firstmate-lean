@@ -117,8 +117,28 @@ last_nonempty_line() {  # <file>
   grep -v '^[[:space:]]*$' "$1" 2>/dev/null | tail -1
 }
 
+# Portable file mtime as epoch seconds; empty when unreadable.
+file_mtime_epoch() {  # <file>
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null
+}
+
+# Spawn epoch parsed from a spawn generation token (s<epoch>....); empty when
+# the token is absent or legacy. bin/fm-spawn.sh owns the token format.
+spawn_epoch_of() {  # <first_spawn_gen> <spawn_gen>
+  local gen=${1:-$2} epoch
+  case "$gen" in
+    s[0-9]*) ;;
+    *) return 1 ;;
+  esac
+  epoch=${gen#s}
+  epoch=${epoch%%.*}
+  case "$epoch" in ''|*[!0-9]*) return 1 ;; esac
+  printf '%s' "$epoch"
+}
+
 # A local crew-state read is bounded so one slow child cannot extend this
-# snapshot without limit. Remote endpoint liveness is never read here.
+# snapshot without limit. Remote endpoints are never contacted here: remote
+# rows reuse the watcher's local fleet cache beside live task records.
 # A local read that hits the bound folds to state unknown.
 crew_state_json() {  # <id> [<captured-meta>] [<captured-status>]
   local id=$1 captured_meta=${2:-} captured_status=${3:-} raw rest state source detail sep
@@ -557,7 +577,9 @@ prefetch_task_current_states() {
 
 task_json_lines() {
   local meta original_meta id kind harness mode yolo project worktree home spawn_gen first_spawn_gen backend target status_log report_path
-  local remote_host remote_root current_file endpoint_file observation_line index=0
+  local remote_host remote_root remote_route model effort runner spawned_at_epoch spawned_epoch
+  local fleet_safe fleet_file fleet_mtime fleet_line fleet_present fleet_age fleet_agent fleet_activity fleet_inbox fleet_ci
+  local activity activity_source busy_state current_file endpoint_file observation_line index=0
   local pr pr_source event_json current_json endpoint_exists agent_alive meta_json status_json report_json worktree_json home_json
   local last_event_raw current_state current_source pending_decision blocked_event report_present=0 pr_from_status
   local open_decisions_tsv open_decisions_json status_ident
@@ -580,6 +602,57 @@ task_json_lines() {
     branch=$(meta_value "$meta" branch)
     remote_host=$(meta_value "$meta" remote_host)
     remote_root=$(meta_value "$meta" remote_root)
+    remote_route=$(meta_value "$meta" remote_route)
+    model=$(meta_value "$meta" model)
+    effort=$(meta_value "$meta" effort)
+    runner=local
+    [ -z "$remote_host" ] || runner=$remote_host
+    spawned_at_epoch=null
+    if spawned_epoch=$(spawn_epoch_of "$first_spawn_gen" "$spawn_gen"); then
+      spawned_at_epoch=$spawned_epoch
+    fi
+    # Remote liveness without a per-worker ssh round trip: the watcher keeps
+    # state/.fleet-<route> current (bin/fm-remote-worker-poll-lib.sh owns the
+    # cache), so this read stays local and degrades to present:false.
+    fleet_present=0 fleet_age=null fleet_agent='' fleet_activity='' fleet_inbox='' fleet_ci=''
+    if [ -n "$remote_host" ] && [ -n "$remote_route" ]; then
+      fleet_safe=$(printf '%s' "$remote_route" | tr -c 'A-Za-z0-9_.-' '_')
+      fleet_file="$STATE/.fleet-$fleet_safe"
+      if [ -f "$fleet_file" ]; then
+        if fleet_mtime=$(file_mtime_epoch "$fleet_file"); then
+          case "$fleet_mtime" in ''|*[!0-9]*) ;; *)
+            fleet_age=$((SNAPSHOT_EPOCH - fleet_mtime))
+            [ "$fleet_age" -ge 0 ] || fleet_age=0
+            ;;
+          esac
+        fi
+        fleet_line=$(awk -F'\t' -v id="$id" '$1 == id { print; exit }' "$fleet_file" 2>/dev/null) || fleet_line=
+        if [ -n "$fleet_line" ]; then
+          fleet_present=1
+          fleet_agent=$(printf '%s' "$fleet_line" | cut -f2 -s) || fleet_agent=
+          fleet_activity=$(printf '%s' "$fleet_line" | cut -f3 -s) || fleet_activity=
+          fleet_inbox=$(printf '%s' "$fleet_line" | cut -f5 -s) || fleet_inbox=
+          fleet_ci=$(printf '%s' "$fleet_line" | cut -f6 -s) || fleet_ci=
+          case "$fleet_agent" in alive|dead|missing|ambiguous|unreadable|unverified|unknown) ;; *) fleet_agent=unknown ;; esac
+          case "$fleet_activity" in busy|idle|unknown) ;; *) fleet_activity=unknown ;; esac
+          case "$fleet_inbox" in -|'') fleet_inbox= ;; esac
+          case "$fleet_ci" in -|'') fleet_ci= ;; esac
+        fi
+      fi
+    fi
+    # Local idle comes from this home's own busy-state record
+    # (bin/fm-busy-event.sh owns the format); remote idle from the fleet cache.
+    activity=unknown activity_source=absent
+    if [ -n "$remote_host" ]; then
+      if [ "$fleet_present" = 1 ]; then
+        activity_source=fleet-cache
+        case "$fleet_activity" in busy|idle) activity=$fleet_activity ;; esac
+      fi
+    elif [ -f "$STATE/$id.busy-state" ]; then
+      activity_source=busy-state
+      busy_state=$(grep -o 'state=[a-z]*' "$STATE/$id.busy-state" 2>/dev/null | tail -1 | cut -d= -f2) || busy_state=
+      case "$busy_state" in busy|idle) activity=$busy_state ;; esac
+    fi
     if [ -n "$remote_host" ]; then
       backend=$(meta_value "$meta" remote_backend)
       [ -n "$backend" ] || backend=unknown
@@ -681,6 +754,19 @@ task_json_lines() {
       --arg target "$target" \
       --arg remote_host "$remote_host" \
       --arg remote_root "$remote_root" \
+      --arg remote_route "$remote_route" \
+      --arg model "$model" \
+      --arg effort "$effort" \
+      --arg runner "$runner" \
+      --argjson spawned_at_epoch "$spawned_at_epoch" \
+      --arg activity "$activity" \
+      --arg activity_source "$activity_source" \
+      --argjson fleet_present "$(bool_json "$fleet_present")" \
+      --argjson fleet_age "$fleet_age" \
+      --arg fleet_agent "$fleet_agent" \
+      --arg fleet_activity "$fleet_activity" \
+      --arg fleet_inbox "$fleet_inbox" \
+      --arg fleet_ci "$fleet_ci" \
       --arg pr "$pr" \
       --arg pr_source "$pr_source" \
       --arg pr_head "$(meta_value "$meta" pr_head)" \
@@ -709,7 +795,23 @@ task_json_lines() {
         spawn_gen:($spawn_gen | if . == "" then null else . end),
         first_spawn_gen:($first_spawn_gen | if . == "" then null else . end),
         backend:$backend,
-        remote:(if $remote_host == "" then null else {host:$remote_host,root:$remote_root} end),
+        remote:(if $remote_host == "" then null else {host:$remote_host,root:$remote_root,route:($remote_route | if . == "" then null else . end)} end),
+        worker:{
+          model:($model | if . == "" then null else . end),
+          effort:($effort | if . == "" then null else . end),
+          spawned_at_epoch:$spawned_at_epoch,
+          runner:$runner,
+          activity:$activity,
+          activity_source:$activity_source
+        },
+        remote_fleet:{
+          present:$fleet_present,
+          age_seconds:$fleet_age,
+          agent:($fleet_agent | if . == "" then null else . end),
+          activity:($fleet_activity | if . == "" then null else . end),
+          inbox:($fleet_inbox | if . == "" then null else . end),
+          ci_inbox:($fleet_ci | if . == "" then null else . end)
+        },
         paths:{
           meta:$meta_path,
           status_log:$status_log,
