@@ -13,7 +13,7 @@ usage() {
 usage: fm-update.sh [--automatic | --reconcile-redundant-root | --migrate-only] | --remote <route-id> | --help
   --automatic                  local fast-forward only; a refusal exits 1
   --remote <route-id>          fast-forward the route's code root from origin,
-                              then fast-forward the seeded execution home
+                              then fast-forward the seeded machine
                               from that root; leave this checkout alone
   --migrate-only               copy renamed instance state (data/person.md,
                               config/worker-*) from old captain/crew names once
@@ -82,7 +82,7 @@ update_remote_route() {
   # Older remote roots only understand the no-argument updater.
   remote_update_call "$route" || return "$?"
   if ! grep -Eq '^firstmate: (already current$|updated )' <<< "$REMOTE_OUT"; then
-    die "$route: execution home not updated because its code root did not reach origin"
+    die "$route: machine not updated because its code root did not reach origin"
   fi
   remote_update_call "$route" --execution-home "$route"
 }
@@ -95,16 +95,16 @@ check_remote_root() {
 
 update_execution_home() {
   local route=$1 marker="$FM_HOME/.fm-exec-home" branch root_tip home_ref
-  [ "${FM_REMOTE_JOB_ACTIVE:-}" = 1 ] || die "execution home update requires a routed job"
+  [ "${FM_REMOTE_JOB_ACTIVE:-}" = 1 ] || die "machine update requires a routed job"
   check_remote_root
   [ -f "$marker" ] && [ ! -L "$marker" ] && [ "$(cat "$marker")" = "$route" ] \
-    || die "execution home: seeded marker does not match the route"
+    || die "machine: seeded marker does not match the route"
   [ "$(git -C "$FM_HOME" rev-parse --show-toplevel 2>/dev/null)" = "$FM_HOME" ] \
-    || die "execution home: not a checkout root"
+    || die "machine: not a checkout root"
   [ "$(git -C "$FM_HOME" remote get-url --all origin 2>/dev/null)" = "$FM_ROOT" ] \
-    || die "execution home: origin does not match the route's code root"
+    || die "machine: origin does not match the route's code root"
   branch=$(default_branch "$FM_ROOT") || die "code root: cannot determine default branch"
-  [ "$(default_branch "$FM_HOME")" = "$branch" ] || die "execution home: default branch does not match the code root"
+  [ "$(default_branch "$FM_HOME")" = "$branch" ] || die "machine: default branch does not match the code root"
   [ "$(git -C "$FM_ROOT" symbolic-ref --quiet HEAD)" = "refs/heads/$branch" ] \
     || die "code root: not on its default branch"
   root_tip=$(git -C "$FM_ROOT" rev-parse --verify "refs/remotes/origin/$branch^{commit}") \
@@ -114,10 +114,10 @@ update_execution_home() {
 
   home_ref="refs/remotes/origin/$branch"
   git -C "$FM_HOME" fetch --quiet --no-tags origin "+refs/heads/$branch:$home_ref" \
-    || die "execution home: fetch of the code root failed"
+    || die "machine: fetch of the code root failed"
   [ "$(git -C "$FM_HOME" rev-parse --verify "$home_ref")" = "$root_tip" ] \
     || die "code root changed during the update; rerun the same command"
-  ff_target "$FM_HOME" "execution home" "$root_tip"
+  ff_target "$FM_HOME" "machine" "$root_tip"
   [ "$FF_STATUS" != skipped ] || return 1
   python3 "$SCRIPT_DIR/fm-exec-home-dirs.py" "$FM_HOME" || return 1
   if ff_target_updated; then
