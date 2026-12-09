@@ -59,3 +59,10 @@ out=$(FM_MERGE_POLICY_OWNERS=qutradev bash "$CHECKER" --worker-command \
 expect_code 2 "$rc" "worker task base was not protected: $out"
 assert_contains "$out" 'push to protected branch integration' 'worker refusal must name the task base'
 pass 'the worker cannot push to its task base without access to home state'
+
+rc=0
+out=$(FM_MERGE_POLICY_OWNERS=qutradev FM_MERGE_POLICY_DRAFT_BASE=integration bash "$CHECKER" --worker-command \
+  'git push origin HEAD:integration' "$CONFIG" "$REPO" "$REPO" integration 2>&1) || rc=$?
+expect_code 0 "$rc" "guard refuses a fast-forward push to the open draft PR head branch: $out"
+[ -z "$out" ] || fail "guard refuses a fast-forward push to the open draft PR head branch: unexpected output: $out"
+pass 'guard refuses a fast-forward push to the open draft PR head branch'
