@@ -498,7 +498,7 @@ EOF
   absent_count=$(printf '%s\n' "$out" | grep -c '^ABSENT$')
   [ "$absent_count" -eq 2 ] || fail "expected 2 ABSENT markers (learnings.md, backlog.md), got $absent_count: $out"
 
-  cap_section=$(printf '%s\n' "$out" | awk '/^data\/captain\.md$/{flag=1;next}/^data\//{flag=0}flag')
+  cap_section=$(printf '%s\n' "$out" | awk '/^data\/person\.md$/{flag=1;next}/^data\//{flag=0}flag')
   assert_contains "$cap_section" "(present, empty)" "empty-but-present captain.md was not distinguished from ABSENT"
 
   pass "context digest distinguishes ABSENT, empty-but-present, and populated files"
