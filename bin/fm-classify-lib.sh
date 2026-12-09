@@ -1545,7 +1545,7 @@ wait_ci_run_id() {
   local line=$1
   if [[ $line =~ ci_run=([0-9]+) ]]; then
     printf '%s' "${BASH_REMATCH[1]}"
-  elif [[ $line =~ [Cc][Ii][[:space:]]+run[[:space:]]+([0-9]+) ]]; then
+  elif [[ $line =~ [Cc][Ii][[:space:]]+run[[:space:]]*[:#=]?[[:space:]]*#?([0-9]+) ]]; then
     printf '%s' "${BASH_REMATCH[1]}"
   elif [[ $line =~ https://github\.com/[^/[:space:]]+/[^/[:space:]]+/actions/runs/([0-9]+) ]]; then
     printf '%s' "${BASH_REMATCH[1]}"
@@ -1581,8 +1581,15 @@ wait_ci_task_repository() {
   printf '%s' "$repo"
 }
 
+wait_ci_answered() {  # <state> <key> <declaration-sum>
+  local recorded
+  [ -e "$1/.wait-ci-$2" ] || return 1
+  recorded=$(cat "$1/.wait-ci-$2" 2>/dev/null)
+  [ -z "$recorded" ] || [ "$recorded" = "$3" ]
+}
+
 scan_wait_ci_completions() {
-  local state=$1 f task line run repo key response conclusion
+  local state=$1 f task line run repo key sum response conclusion attempt
   command -v gh-axi >/dev/null 2>&1 || return 0
   for f in "$state"/*.status; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
@@ -1593,14 +1600,18 @@ scan_wait_ci_completions() {
     [ -n "$run" ] || continue
     repo=$(wait_ci_task_repository "$state" "$task" 2>/dev/null) || continue
     key=$(printf '%s' "$repo/$run" | cksum); key=${key%% *}
-    [ ! -e "$state/.wait-ci-$key" ] || continue
+    sum=$(printf '%s' "$line" | cksum); sum=${sum%% *}
+    wait_ci_answered "$state" "$key" "$sum" && continue
     response=$(fm_run_timed 5 gh-axi api "repos/$repo/actions/runs/$run" --jq .status 2>/dev/null) || continue
     printf '%s\n' "$response" | grep -Eq '^[[:space:]]*body: "?completed"?[[:space:]]*$' || continue
     response=$(fm_run_timed 5 gh-axi api "repos/$repo/actions/runs/$run" --jq .conclusion 2>/dev/null) || continue
     conclusion=$(printf '%s\n' "$response" | sed -n 's/^[[:space:]]*body: "\{0,1\}\([a-z_]*\)"\{0,1\}[[:space:]]*$/\1/p')
     case "$conclusion" in success|failure|cancelled|timed_out|action_required|neutral|skipped|stale|startup_failure) ;; *) continue ;; esac
+    response=$(fm_run_timed 5 gh-axi api "repos/$repo/actions/runs/$run" --jq .run_attempt 2>/dev/null) || continue
+    attempt=$(printf '%s\n' "$response" | sed -n 's/^[[:space:]]*\(body: \)\{0,1\}"\{0,1\}\([0-9]\{1,\}\)"\{0,1\}[[:space:]]*$/\2/p')
+    [ -n "$attempt" ] || continue
     [ "$(status_declared_wait_line "$f")" = "$line" ] || continue
-    printf '%s\t%s\t%s\t%s\t%s\n' "$task" "$repo" "$run" "$key" "$conclusion"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$task" "$repo" "$run" "$key" "$conclusion" "$sum" "$attempt"
   done
 }
 

@@ -162,6 +162,7 @@ test_ci_run_completion_does_not_wake_for_in_progress() {
 #!/usr/bin/env bash
 case "$*" in
   *'.conclusion'*) printf 'api_response:\n  body: success\n' ;;
+  *'.run_attempt'*) printf '1\n' ;;
   *) printf 'api_response:\n  body: %s\n' "$CI_STATUS" ;;
 esac
 SCRIPT
@@ -200,6 +201,7 @@ SCRIPT
 #!/usr/bin/env bash
 case "$*" in
   *'.conclusion'*) printf 'api_response:\n  body: failure\n' ;;
+  *'.run_attempt'*) printf '1\n' ;;
   *) printf 'api_response:\n  body: completed\n' ;;
 esac
 SCRIPT
@@ -224,6 +226,79 @@ SCRIPT
   items=$(PATH="$dir/fakebin:$PATH" scan_wait_ci_completions "$state")
   [ -z "$items" ] || fail "the same run was sent twice"
   pass "a failed CI run reaches the worker once and preserves the supervisor wake"
+}
+
+make_ci_worker_case() {  # <name> -> case dir; a worker t on a fake pane, a gh-axi reading $dir/attempt
+  local dir
+  dir=$(make_case "$1")
+  mkdir -p "$dir/config"
+  : > "$dir/config/wait-no-turns"
+  printf '1\n' > "$dir/attempt"
+  git -C "$dir" init -q
+  git -C "$dir" remote add origin https://github.com/example/repo.git
+  fm_write_herdr_meta "$dir/state/t.meta" "sess:w1:p1" "kind=ship" "harness=pi" "project=$dir"
+  cat > "$dir/fakebin/herdr" <<'SCRIPT'
+#!/usr/bin/env bash
+case "${1:-} ${2:-}" in
+  'status --json') printf '%s\n' '{"client":{"version":"0.9.5","protocol":22},"server":{"running":true}}' ;;
+  'pane get') printf '{"result":{"pane":{"pane_id":"%s"}}}\n' "$3" ;;
+  'pane read') printf '%s\n' '╭────╮' '│    │' '╰────╯' ;;
+  'pane send-text') printf '%s' "$4" >> "$FM_SEND_LOG" ;;
+  'pane send-keys') : ;;
+  *) exit 1 ;;
+esac
+SCRIPT
+  cat > "$dir/fakebin/gh-axi" <<'SCRIPT'
+#!/usr/bin/env bash
+case "$*" in
+  *'.conclusion'*) printf 'api_response:\n  body: success\n' ;;
+  *'.run_attempt'*) printf '%s\n' "$(cat "$CI_CASE/attempt")" ;;
+  *) printf 'api_response:\n  body: completed\n' ;;
+esac
+SCRIPT
+  chmod +x "$dir/fakebin/herdr" "$dir/fakebin/gh-axi"
+  printf '%s\n' "$dir"
+}
+
+watch_ci_worker_once() {  # <case dir>
+  local dir=$1 out="$1/watch.out" pid
+  FM_HOME="$dir" FM_STATE_OVERRIDE="$dir/state" FM_CONFIG_OVERRIDE="$dir/config" PATH="$dir/fakebin:$PATH" \
+    "$ROOT/bin/fm-wake-drain.sh" > /dev/null 2>&1 < /dev/null || true
+  rm -f "$dir/state/.last-check"
+  CI_CASE="$dir" PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$dir/state" FM_CONFIG_OVERRIDE="$dir/config" \
+    FM_SEND_LOG="$dir/send.log" FM_SEND_SETTLE=0 FM_POLL=1 FM_SIGNAL_GRACE=1 \
+    FM_CHECK_INTERVAL=1 FM_HEARTBEAT=999999 "$WATCH" > "$out" 2>&1 &
+  pid=$!
+  wait_for_exit "$pid" 100 || { kill "$pid" 2>/dev/null || true; fail "watcher did not finish: $(cat "$out")"; }
+}
+
+test_rerun_of_a_completed_ci_run_does_not_leave_the_worker_waiting() {
+  local dir state body
+  dir=$(make_ci_worker_case wait-ci-rerun); state="$dir/state"
+  printf 'paused [at=1793000000]: CI run 123 | owner=CI | recheck=2030-01-02T00:00Z\n' > "$state/t.status"
+  prime_status_seen "$state" "$state/t.status" || fail "priming status failed"
+  watch_ci_worker_once "$dir"
+  [ -f "$state/t.inbox/001.msg" ] || fail "the first completion did not reach the worker: $(cat "$dir/watch.out")"
+  printf 'working [at=1793000100]: re-running the failed jobs\npaused [at=1793000200]: CI run 123 | owner=CI | recheck=2030-01-02T00:00Z\n' >> "$state/t.status"
+  printf '2\n' > "$dir/attempt"
+  prime_status_seen "$state" "$state/t.status" || fail "priming status failed"
+  watch_ci_worker_once "$dir"
+  assert_contains "$(cat "$dir/watch.out")" "check: wait-ci: t CI run 123 completed" "the re-run's completion did not wake the supervisor"
+  [ -f "$state/t.inbox/002.msg" ] || fail "the re-run's completion did not reach the worker"
+  body=$(bash -c '. "$1"; fm_task_inbox_body "$2"' _ "$ROOT/bin/fm-task-inbox-lib.sh" "$state/t.inbox/002.msg")
+  assert_contains "$body" "CI run 123 in example/repo completed with conclusion success (attempt 2)." "the worker could not tell the re-run's result from the first"
+  pass "a re-run of an already answered CI run wakes the worker again"
+}
+
+test_ci_run_reference_with_a_hash_or_colon_is_not_ignored() {
+  local dir state items form
+  dir=$(make_ci_worker_case wait-ci-forms); state="$dir/state"
+  for form in 'CI run #123' 'CI run: 123' 'CI run = 123'; do
+    printf 'paused: %s | owner=CI | recheck=2030-01-02T00:00Z\n' "$form" > "$state/t.status"
+    items=$(CI_CASE="$dir" PATH="$dir/fakebin:$PATH" scan_wait_ci_completions "$state")
+    assert_contains "$items" "$(printf 't\texample/repo\t123\t')" "a wait written as '$form' was not matched to run 123"
+  done
+  pass "a CI run id written after a hash or colon is matched"
 }
 
 make_remote_ci_case() {
@@ -285,6 +360,7 @@ SCRIPT
 case "$4" in
   .status) printf 'api_response:\n  body: completed\n' ;;
   .conclusion) printf 'api_response:\n  body: failure\n' ;;
+  .run_attempt) printf '1\n' ;;
   *) exit 1 ;;
 esac
 SCRIPT
@@ -673,6 +749,8 @@ test_overdue_reminder_does_not_stop_after_first_wake
 test_ci_owner_without_run_id_is_flagged
 test_ci_run_completion_does_not_wake_for_in_progress
 test_completed_ci_failure_reaches_worker_once
+test_rerun_of_a_completed_ci_run_does_not_leave_the_worker_waiting
+test_ci_run_reference_with_a_hash_or_colon_is_not_ignored
 test_remote_ci_does_not_drop_a_failed_doorbell
 test_remote_ci_does_not_retry_forever
 test_remote_ci_retry_does_not_ring_an_acknowledged_record

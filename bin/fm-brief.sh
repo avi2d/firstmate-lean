@@ -407,6 +407,7 @@ Never hold a wait on CI in a long command, and never poll it: no `gh pr checks -
 Instead, name what you wait on in a `paused:` line and end your turn; the watcher starts your next turn with a terminal message when it changes.
 To wait on CI, find the run still in progress, for example with `gh run list --branch <branch> --limit 5`, and append `paused:` naming it as `CI run <id>` with `owner=CI`.
 When that run finishes, the watcher sends `CI run <id> in <owner>/<repo> completed with conclusion <conclusion>`; if `gh pr checks <pr>` then shows another run still in progress, declare that one the same way.
+A re-run keeps its run id: declare it again with a new `paused:` line, and the message for the second attempt ends `(attempt <n>)`.
 To wait on your own no-mistakes run, drive it with `no-mistakes axi run` or `respond` and `--wait 90s`.
 Keep driving the run with bounded waits until it reaches a gate needing firstmate, opens its PR, or ends.
 Answer only auto-fix or settled gates: gates whose findings are all auto-fix, or which the brief or an earlier firstmate answer already settled.
