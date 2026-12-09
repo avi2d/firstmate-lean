@@ -15,7 +15,7 @@ For both:
   --remote                Mark this as a host-local scaffold for a remote worker.
   --report-type <type>     The task produces a board or report page following the mandatory section set for this type; the brief carries its template from bin/board-sections/presets.json.
 
-For PR workers:
+For ships:
   --branch-prefix <prefix>  Override fm/ (use an empty prefix for a bare name).
   --forge <none|gerrit|forgejo|external>
   --shape squash            Gerrit only.
@@ -24,7 +24,7 @@ For PR workers:
   --upstream-consent <host>/<owner>/<repo>
                             Record explicit consent for one upstream contribution.
 
-PR workers deliver through their selected mode; research workers deliver a report.
+Ships deliver through their selected mode; scouts deliver a report.
 Fill both Task subsections before spawning the worker.
 A heading line written inside a subsection is task text and does not end it.
 Refuses to overwrite an existing brief.
@@ -182,14 +182,14 @@ if [ "$KIND" = ship ]; then
     *) echo "error: --mode must be one of no-mistakes, direct-PR, local-only (got '$MODE')" >&2; exit 1 ;;
   esac
 elif [ "$MODE_SET" -eq 1 ]; then
-  echo "error: --mode applies only to worker briefs; a research worker delivers a report" >&2
+  echo "error: --mode applies only to worker briefs; a scout delivers a report" >&2
   exit 1
 fi
 
 # A ship branch's prefix is optional per-project cosmetics, not a delivery
 # decision, but it still only makes sense where a branch is actually created.
 if [ "$KIND" != ship ] && [ "$BRANCH_PREFIX_SET" -eq 1 ]; then
-  echo "error: --branch-prefix applies only to worker briefs; a research worker makes no branch" >&2
+  echo "error: --branch-prefix applies only to worker briefs; a scout makes no branch" >&2
   exit 1
 fi
 case "$BRANCH_PREFIX" in
@@ -225,7 +225,7 @@ if [ "$KIND" = ship ]; then
     FORGE_RULE_LINE="Use gh-axi for GitHub operations and chrome-devtools-axi for browser operations."
   fi
 elif [ "$FORGE_SET" -eq 1 ] || [ "$SHAPE_SET" -eq 1 ] || [ "$PR_TEXT_SET" -eq 1 ]; then
-  echo "error: --forge, --shape, and --pr apply only to worker briefs; a research worker delivers a report" >&2
+  echo "error: --forge, --shape, and --pr apply only to worker briefs; a scout delivers a report" >&2
   exit 1
 fi
 if [ "$BASE_BRANCH_SET" -eq 1 ]; then
@@ -237,7 +237,7 @@ if [ "$BASE_BRANCH_SET" -eq 1 ]; then
 fi
 if [ "$KIND" != ship ]; then
   [ "$UPSTREAM_CONSENT_SET" -eq 0 ] || {
-    echo "error: --upstream-consent applies only to worker briefs; a research worker publishes nothing" >&2
+    echo "error: --upstream-consent applies only to worker briefs; a scout publishes nothing" >&2
     exit 1
   }
   [ "$PROJECT_DIR_SET" -eq 0 ] || {

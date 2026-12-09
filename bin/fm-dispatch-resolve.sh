@@ -460,7 +460,7 @@ brief_kind() {
 }
 task_sections() {
   local heading
-  for heading in "## Person's intent" "## Captain's intent" "## Orchestrator spec" "## Firstmate spec"; do
+  for heading in "## Person's intent" "## Captain's intent" "## Orchestrator spec" "## Orchestrator spec"; do
     fm_brief_task_heading_present "$BRIEF" "$heading" || continue
     printf '%s\n%s\n\n' "$heading" "$(fm_brief_task_heading_body "$BRIEF" "$heading")"
   done

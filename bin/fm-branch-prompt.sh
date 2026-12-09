@@ -99,7 +99,7 @@ If the ship is not listed, keep its workspace.
 If it is listed, run `bin/fm-teardown.sh <task>` with no flags: the script proves the work landed and refuses otherwise, so a refusal is reported with its exact reason and never forced, worked around, or repaired by hand.
 Report the cleanup in that event's outcome with the PR's URL.
 
-For a completed scout, follow the research-completion and person-hold-lifecycle policies included below.
+For a completed scout, follow the scout-completion and person-hold-lifecycle policies included below.
 After their completion gate passes, retain the report, claim the task's lease, and run `bin/fm-teardown.sh <task>` with no flags.
 Report the findings and cleanup result in that event's outcome; a refusal is reported with its exact reason and never forced, worked around, or repaired by hand.
 Reporting a scout as finished and idle is not a substitute for that cleanup.
@@ -163,7 +163,7 @@ cat <<'PROMPT'
 # Scout completion policy (verbatim copy of the tracked skill)
 
 PROMPT
-cat "$FM_TRACKED_ROOT/.agents/skills/research-completion/SKILL.md"
+cat "$FM_TRACKED_ROOT/.agents/skills/scout-completion/SKILL.md"
 cat <<'PROMPT'
 
 # Captain-hold lifecycle policy (verbatim copy of the tracked skill)

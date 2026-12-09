@@ -64,7 +64,7 @@ kind_of() {
 [ "$(kind_of k-ship-cond)" = "full review fix" ] || fail "ship mode=no-mistakes-prod-only reports full review fix"
 [ "$(kind_of k-ship-quick)" = "quick fix" ] || fail "ship mode=direct-PR reports quick fix"
 [ "$(kind_of k-ship-local)" = "local only" ] || fail "ship mode=local-only reports local only"
-[ "$(kind_of k-scout)" = "research" ] || fail "scout reports research"
+[ "$(kind_of k-scout)" = "scout" ] || fail "scout reports scout"
 [ "$(kind_of k-ship-bare)" = "ship" ] || fail "ship without a recorded mode keeps its raw kind"
 
 pass "tasks report names each task kind in the orc-dash stage vocabulary"

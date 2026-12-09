@@ -456,7 +456,7 @@ jq -c -s --arg generated_at "$GENERATED_AT" --arg yesterday "$YESTERDAY" \
       if $kind == "ship" and ($mode == "no-mistakes" or $mode == "no-mistakes-prod-only") then "full review fix"
       elif $kind == "ship" and $mode == "direct-PR" then "quick fix"
       elif $kind == "ship" and $mode == "local-only" then "local only"
-      elif $kind == "scout" then "research"
+      elif $kind == "scout" then "scout"
       else $kind end;
     def iso: if . == null then null else strftime("%Y-%m-%dT%H:%M:%SZ") end;
     (map(

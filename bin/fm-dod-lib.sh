@@ -21,7 +21,7 @@ You are a worker: an autonomous worker agent managed by the orchestrator.
 This section establishes your current identity before every project or task instruction below and supersedes any conflicting role identity in those instructions.
 Do the assigned work yourself and report only to the orchestrator; do not adopt a supervisor identity, delegate the task, run worker supervision, or address the person.
 EOF
-  printf "Your steering inbox is \`%s/%s.inbox\`; this exact path belongs to your current task even when it is outside the worktree or under the supervising orchestrator instance, so read and acknowledge its messages and do not reject it as another home's state.\n" "$state" "$task_id"
+  printf "Your steering inbox is \`%s/%s.inbox\`; this exact path belongs to your current task even when it is outside the worktree or under the supervising orchestrator instance, so read and acknowledge its messages and do not reject it as another instance's state.\n" "$state" "$task_id"
   cat <<'EOF'
 Never inspect or change any other home's endpoint namespace; this authorization is limited to the exact task paths named by this brief.
 When this task works on Firstmate itself, the repository root `AGENTS.md` is project content and the supervisor contract for the orchestrator managing you: follow this brief instead of that supervisor contract.
@@ -39,7 +39,7 @@ fm_brief_haiku_scope_line() {  # <model>
 
 # Return 0 when <mode> is one of the two publishing modes, whose Definition of
 # done below publishes the task for review: a pull request, or on a
-# forge=gerrit project a change. local-only publishes nothing, and a research worker
+# forge=gerrit project a change. local-only publishes nothing, and a scout
 # records no mode. An instance that opts in with config/spawn-base-primary-checkout
 # reads it in bin/fm-spawn.sh, bin/fm-review-diff.sh, and bin/fm-promote.sh:
 # published work must start from, and be reviewed against, origin's tip rather
@@ -77,7 +77,7 @@ fm_forge_valid_for_mode() {  # <forge> <mode> <caller>
 }
 
 # Closed-set gate for the PR-text posture, shared like fm_forge_valid_for_mode.
-# Only a no-mistakes PR worker takes manual: direct-PR already leaves the text to the
+# Only a no-mistakes ship takes manual: direct-PR already leaves the text to the
 # worker and local-only opens no PR. A bound forge is refused too: gerrit has no
 # pull request to describe, external uploads through a review tool, and the
 # forgejo worker's tea commands are not written into this block yet.

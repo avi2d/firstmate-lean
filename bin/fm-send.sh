@@ -510,7 +510,7 @@ fm_send_quoted_message() {  # <text...>
 # command line alone: a one-shot "FM_HOME=<home> bin/fm-send.sh ..." leaves
 # nothing exported for the next command, and a relative invocation cannot be
 # re-run from any other directory. A printed command missing either resolves
-# somewhere else - another home's state dir, or no script at all - so the
+# somewhere else - another instance's state dir, or no script at all - so the
 # operator's preserved message is still never delivered.
 # These two are the ONE statement of that context; both printed resend paths
 # (the unconfirmed remote retry and the refused --resolve-key) call them rather

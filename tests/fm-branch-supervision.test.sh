@@ -119,7 +119,7 @@ test_branch_prompt_routes_completed_scouts_through_guarded_cleanup() {
   # The emitted system prompt is the contract, not the generator's source or
   # proof that a model will obey it. No live agent or endpoint is involved.
   case "$prompt" in
-    *"For a completed scout, follow the research-completion and person-hold-lifecycle policies included below."*"After their completion gate passes, retain the report, claim the task's lease, and run \`bin/fm-teardown.sh <task>\` with no flags."*"Report the findings and cleanup result in that event's outcome; a refusal is reported with its exact reason and never forced, worked around, or repaired by hand."*) ;;
+    *"For a completed scout, follow the scout-completion and person-hold-lifecycle policies included below."*"After their completion gate passes, retain the report, claim the task's lease, and run \`bin/fm-teardown.sh <task>\` with no flags."*"Report the findings and cleanup result in that event's outcome; a refusal is reported with its exact reason and never forced, worked around, or repaired by hand."*) ;;
     *) fail "branch prompt omits the completed-scout cleanup sequence or refusal reporting" ;;
   esac
   assert_contains "$prompt" \
@@ -142,7 +142,7 @@ test_branch_prompt_routes_completed_scouts_through_guarded_cleanup() {
 
   # Verbatim policy inclusion is an owned output contract. These owners must
   # reach hosts that disable automatic skill loading, without a policy copy.
-  for skill in research-completion person-hold-lifecycle; do
+  for skill in scout-completion person-hold-lifecycle; do
     assert_contains "$prompt" "$(cat "$ROOT/.agents/skills/$skill/SKILL.md")" \
       "branch prompt does not include the complete $skill policy"
   done
