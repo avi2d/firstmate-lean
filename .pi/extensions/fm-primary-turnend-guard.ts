@@ -608,7 +608,7 @@ function runPretoolCheck(command: string): Promise<{ code: number; stderr: strin
   return runChecker("fm-arm-pretool-check.sh", command);
 }
 
-function runCdCheck(command: string): Promise<{ code: number; stderr: string }> {
+function runCdCheck(command: string): Promise<{ code: number; stderr: string; stdout: string }> {
   return runChecker("fm-cd-pretool-check.sh", command);
 }
 
