@@ -377,7 +377,7 @@ family_for_basename() {
     fm-control.test.sh|fm-control-relaunch.test.sh|\
     fm-herdr-session-cleanup.test.sh|fm-send-resolve-key.test.sh|fm-send-strict.test.sh|\
     fm-send-inbox.test.sh|fm-spawn-batch.test.sh|\
-    fm-spawn-dispatch-profile.test.sh|\
+    fm-spawn-dispatch-profile.test.sh|fm-spawn-preflight.test.sh|\
     fm-worker-account.test.sh|\
     fm-git-strip-ai-trailers.test.sh|fm-home-write-diff.test.sh|\
     fm-trace-context-spawn.test.sh|\
@@ -794,6 +794,7 @@ tests/fm-shell-history.test.sh 2753
 tests/fm-sim-boot.test.sh 3063
 tests/fm-spawn-compact-adviser-disable.test.sh 37156
 tests/fm-spawn-dispatch-profile.test.sh 554099
+tests/fm-spawn-preflight.test.sh 60000
 tests/fm-spawn-dispatch-proof.test.sh 15223
 tests/fm-spawn-external-review.test.sh 6318
 tests/fm-spawn-heavy-queue.test.sh 24536
