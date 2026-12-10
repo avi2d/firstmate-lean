@@ -34,10 +34,10 @@ Usage: fm-cd-pretool-check.sh --command <cmd>
 
 Fires only in the real primary firstmate checkout; it is a silent no-op in a
 worker task worktree or any non-firstmate repo.
-Exits 0 to allow and 2 to deny a persistent top-level cwd change.
+Exits 0 to allow, 2 to deny, and 3 to rewrite a leading cd into a subshell.
 A cd whose single literal absolute target resolves to this checkout itself is
 allowed, because it cannot move the shell out of the home.
-The deny reason is written to stderr.
+The deny reason is written to stderr, and the rewrite object to stdout.
 An unavailable classifier runtime fails open.
 EOF
 }
@@ -127,6 +127,30 @@ fi
 
 TAB=$(printf '\t')
 DECISION=${POLICY_OUTPUT%%"$TAB"*}
+
+json_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n' ' '
+}
+
+if [ "$DECISION" = "rewrite" ]; then
+  REST=${POLICY_OUTPUT#*"$TAB"}
+  [ "$REST" != "$POLICY_OUTPUT" ] || exit 0
+  CODE=${REST%%"$TAB"*}
+  NOTICE=${REST#*"$TAB"}
+  [ -n "$CODE" ] && [ -n "$NOTICE" ] && [ "$NOTICE" != "$REST" ] || exit 0
+  [ "$CODE" = "persistent-cd" ] || exit 0
+  REWRITTEN="(${CMD}
+)"
+  ESCAPED_REWRITE=${REWRITTEN//\\/\\\\}
+  ESCAPED_REWRITE=${ESCAPED_REWRITE//\"/\\\"}
+  ESCAPED_REWRITE=${ESCAPED_REWRITE//$'\n'/\\n}
+  ESCAPED_REWRITE=${ESCAPED_REWRITE//$'\r'/}
+  ESCAPED_NOTICE=$(json_escape "[$CODE] $NOTICE Rewritten by the cd-guard PreToolUse seatbelt.")
+  [ -n "$ESCAPED_REWRITE" ] && [ -n "$ESCAPED_NOTICE" ] || exit 0
+  printf '{"rewrite":"%s","notice":"%s"}\n' "$ESCAPED_REWRITE" "$ESCAPED_NOTICE"
+  exit 3
+fi
+
 [ "$DECISION" = "deny" ] || exit 0
 REST=${POLICY_OUTPUT#*"$TAB"}
 [ "$REST" != "$POLICY_OUTPUT" ] || exit 0
@@ -134,9 +158,6 @@ CODE=${REST%%"$TAB"*}
 REASON=${REST#*"$TAB"}
 [ -n "$CODE" ] && [ -n "$REASON" ] && [ "$REASON" != "$REST" ] || exit 0
 
-json_escape() {
-  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n' ' '
-}
 
 DETAIL="[$CODE] $REASON"
 ESCAPED=$(json_escape "$DETAIL")

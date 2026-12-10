@@ -12,6 +12,8 @@ import {
 
 let guardFollowupActive = false;
 
+const CD_REWRITE_EXIT = 3;
+
 type LockOwnership = "owned" | "missing" | "other";
 
 const extensionFile = fileURLToPath(import.meta.url);
@@ -531,7 +533,9 @@ function runGuard(): Promise<{ code: number; stderr: string }> {
 // pi.on("tool_call", ...) can block (verified 2026-07-09 against pi 0.80.5:
 // returning {block: true} prevents the bash command from running). Each owner
 // script owns its own decision and is inert outside the real primary checkout.
-function runChecker(script: string, command: string): Promise<{ code: number; stderr: string }> {
+// The cd checker may instead answer 3 with a subshell rewrite on stdout, which
+// the handler applies to the live command and notes on the tool result.
+function runChecker(script: string, command: string): Promise<{ code: number; stderr: string; stdout: string }> {
   return new Promise((resolveResult) => {
     const invocation = firstmateShellInvocation(
       `${root}/bin/${script}`,
@@ -540,18 +544,22 @@ function runChecker(script: string, command: string): Promise<{ code: number; st
     let child: ChildProcess;
     try {
       child = spawn(invocation.command, invocation.args, {
-        stdio: ["ignore", "ignore", "pipe"],
+        stdio: ["ignore", "pipe", "pipe"],
       });
     } catch {
-      resolveResult({ code: 0, stderr: "" });
+      resolveResult({ code: 0, stderr: "", stdout: "" });
       return;
     }
     let stderr = "";
+    let stdout = "";
     child.stderr?.on("data", (chunk) => {
       stderr += chunk.toString();
     });
-    child.on("error", () => resolveResult({ code: 0, stderr: "" }));
-    child.on("close", (code) => resolveResult({ code: code ?? 0, stderr }));
+    child.stdout?.on("data", (chunk) => {
+      stdout += chunk.toString();
+    });
+    child.on("error", () => resolveResult({ code: 0, stderr: "", stdout: "" }));
+    child.on("close", (code) => resolveResult({ code: code ?? 0, stderr, stdout }));
   });
 }
 
@@ -600,7 +608,7 @@ function runPretoolCheck(command: string): Promise<{ code: number; stderr: strin
   return runChecker("fm-arm-pretool-check.sh", command);
 }
 
-function runCdCheck(command: string): Promise<{ code: number; stderr: string }> {
+function runCdCheck(command: string): Promise<{ code: number; stderr: string; stdout: string }> {
   return runChecker("fm-cd-pretool-check.sh", command);
 }
 
@@ -610,6 +618,8 @@ function runShareGuardCheck(command: string): Promise<{ code: number; stderr: st
 
 export default function (pi: ExtensionAPI) {
   let sessionstartGeneration: SessionstartGeneration | null = null;
+  const cdRewriteOwn = new Map<string, string>();
+  const cdRewriteNestedByTopCall = new Map<string, string[]>();
   let sessionstartExitListenerRegistered = false;
   const cleanupSessionstartOnProcessExit = (): void => {
     const generation = sessionstartGeneration;
@@ -721,16 +731,52 @@ export default function (pi: ExtensionAPI) {
     const command = String((event.input as { command?: unknown })?.command ?? "");
     if (!command) return {};
     const cdResult = await runCdCheck(command);
-    if (cdResult.code === 2) {
+    if (cdResult.code === CD_REWRITE_EXIT) {
+      let rewrite = "";
+      let notice = "";
+      try {
+        const payload = JSON.parse(cdResult.stdout) as { rewrite?: unknown; notice?: unknown };
+        if (typeof payload.rewrite === "string") rewrite = payload.rewrite;
+        if (typeof payload.notice === "string") notice = payload.notice;
+      } catch {
+        rewrite = "";
+      }
+      if (!rewrite) {
+        return { block: true, reason: cdResult.stderr.trim() || "denied by the cd-guard PreToolUse seatbelt" };
+      }
+      (event.input as { command?: unknown }).command = rewrite;
+      if (notice) {
+        if (event.parentToolCallId) {
+          const top = event.parentToolCallId.split("/")[0];
+          cdRewriteNestedByTopCall.set(top, [...(cdRewriteNestedByTopCall.get(top) ?? []), notice]);
+        } else {
+          cdRewriteOwn.set(event.toolCallId, notice);
+        }
+      }
+    } else if (cdResult.code === 2) {
       return { block: true, reason: cdResult.stderr.trim() || "denied by the cd-guard PreToolUse seatbelt" };
     }
-    const result = await runPretoolCheck(command);
+    const rewritten = String((event.input as { command?: unknown })?.command ?? "");
+    const result = await runPretoolCheck(rewritten);
     if (result.code === 2) {
       return { block: true, reason: result.stderr.trim() || "denied by the watcher-arm PreToolUse seatbelt" };
     }
     const shareResult = await runShareGuardCheck(command);
     if (shareResult.code !== 2) return {};
     return { block: true, reason: shareResult.stderr.trim() || "denied by the share-guard PreToolUse seatbelt" };
+  });
+
+  pi.on("tool_result", (event) => {
+    if (event.parentToolCallId) return;
+    const mine = cdRewriteOwn.get(event.toolCallId);
+    const nested = cdRewriteNestedByTopCall.get(event.toolCallId) ?? [];
+    cdRewriteOwn.delete(event.toolCallId);
+    cdRewriteNestedByTopCall.delete(event.toolCallId);
+    const notes = [...(mine ? [mine] : []), ...nested];
+    if (notes.length === 0) return;
+    return {
+      content: [...event.content, ...[...new Set(notes)].map((text) => ({ type: "text" as const, text }))],
+    };
   });
 
   pi.on("agent_settled", async (event) => {
