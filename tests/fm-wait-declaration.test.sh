@@ -792,7 +792,7 @@ test_conflicting_pr_does_not_leave_ci_wait_silent() {
     WAIT_CI_RUNS_JSON="$ROOT/tests/fixtures/wait-ci-pr/runs-empty.json" \
     PATH="$dir/fakebin:$PATH" scan_wait_ci_pr_blocked "$state") || fail "the blocked-PR scan failed"
   assert_contains "$items" "$(printf 't\texample/repo\t160\tconflict')" "the conflicting PR ends the CI wait"
-  assert_no_grep 'no-runs' "$items" "a conflicting PR is not reported as missing runs"
+  assert_not_contains "$items" 'no-runs' "a conflicting PR is not reported as missing runs"
   msg=$(wait_ci_blocked_message conflict example/repo 160 aaaabbbbccccddddeeeeffff0000111122223333 main) || fail "the conflict message failed"
   assert_contains "$msg" "CONFLICTING with base main" "the message names the conflict with the base"
   assert_contains "$msg" "Rebase onto origin/main and push" "the message names the rebase next step"
@@ -821,7 +821,7 @@ test_missing_ci_run_after_grace_does_not_leave_ci_wait_silent() {
     WAIT_CI_RUNS_JSON="$ROOT/tests/fixtures/wait-ci-pr/runs-empty.json" \
     PATH="$dir/fakebin:$PATH" scan_wait_ci_pr_blocked "$state") || fail "the blocked-PR scan failed"
   assert_contains "$items" "$(printf 't\texample/repo\t161\tno-runs')" "the runless head ends the CI wait after the grace period"
-  assert_no_grep 't2' "$items" "a young wait stays silent inside the grace period"
+  assert_not_contains "$items" 't2' "a young wait stays silent inside the grace period"
   msg=$(wait_ci_blocked_message no-runs example/repo 161 1111222233334444555566667777888899990000 main) || fail "the no-runs message failed"
   assert_contains "$msg" "No CI runs exist" "the message names the missing runs"
   assert_contains "$msg" "Rebase onto origin/main and push" "the message names the rebase next step"
@@ -851,7 +851,7 @@ test_stacked_pr_reports_lower_conflict_not_upper_missing_ci() {
     PATH="$dir/fakebin:$PATH" scan_wait_ci_pr_blocked "$state") || fail "the blocked-PR scan failed"
   assert_contains "$items" "$(printf 'low\texample/repo\t160\tconflict')" "the lower conflict ends its own wait"
   assert_contains "$items" "$(printf 'high\texample/repo\t161\tstack')" "the upper wait reports the stack conflict"
-  assert_no_grep 'no-runs' "$items" "the upper wait is not reported as missing CI"
+  assert_not_contains "$items" 'no-runs' "the upper wait is not reported as missing CI"
   hline=$(printf '%s\n' "$items" | grep '^high')
   printf '%s\n' "$hline" | grep -q "$(printf '\t160$')" || fail "the upper wait names the lower PR: $hline"
   msg=$(wait_ci_blocked_message stack example/repo 161 1111222233334444555566667777888899990000 main 160) || fail "the stack message failed"

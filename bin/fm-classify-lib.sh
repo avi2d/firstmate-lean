@@ -1657,8 +1657,8 @@ wait_ci_pr_host() {  # <pr url> -> https host
   printf '%s' "$1" | sed -n 's#^https://\([^/]*\)/.*#\1#p'
 }
 
-wait_ci_blocked_message() {  # <kind> <repo> <pr> <head> <base> <lower> -> worker steer text
-  local kind=$1 repo=$2 pr=$3 head=$4 base=$5 lower=$6
+wait_ci_blocked_message() {  # <kind> <repo> <pr> <head> <base> [lower] -> worker steer text
+  local kind=$1 repo=$2 pr=$3 head=$4 base=$5 lower=${6:-}
   case "$kind" in
     conflict)
       printf 'PR #%s in %s is CONFLICTING with base %s, so GitHub creates no pull_request runs for head %s. Rebase onto origin/%s and push, then wait on the new CI run.' "$pr" "$repo" "$base" "$head" "$base"
@@ -1673,8 +1673,8 @@ wait_ci_blocked_message() {  # <kind> <repo> <pr> <head> <base> <lower> -> worke
   esac
 }
 
-wait_ci_blocked_reason() {  # <kind> <task> <repo> <pr> <head> <base> <lower> -> wake text
-  local kind=$1 task=$2 repo=$3 pr=$4 head=$5 base=$6 lower=$7
+wait_ci_blocked_reason() {  # <kind> <task> <repo> <pr> <head> <base> [lower] -> wake text
+  local kind=$1 task=$2 repo=$3 pr=$4 head=$5 base=$6 lower=${7:-}
   case "$kind" in
     conflict)
       printf 'check: wait-ci: %s PR #%s in %s is CONFLICTING with %s; rebase onto origin/%s and push' "$task" "$pr" "$repo" "$base" "$base"
