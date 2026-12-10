@@ -70,6 +70,15 @@ Use `fm-send.sh` for text and these verbs for lifecycle commands.
              the prior durable record in place and reports the concrete
              state; it never leaves a half-transitioned task claiming to be
              running.
+             Before relaunching, read the branch outcomes with
+             bin/fm-branch-outcome.sh list --recent 20: the other supervision
+             actor reports its handling there, and an already recorded
+             relaunch of this task is reason not to start another.
+             A relaunch waits for the other actor's live lease with a bounded
+             backoff, then refuses with exit 7 when the task's spawn
+             generation changed after this caller began. That change proves
+             the other actor already relaunched, so a second replacement
+             would duplicate it.
 
 Teardown and discard are NOT verbs here and never will be. `exit` stops an
 agent and preserves everything else; removing a worktree, killing an
@@ -101,6 +110,8 @@ Environment knobs (all bounded waits, seconds):
   FM_CONTROL_EXIT_WAIT         alive->dead wait after the exit command (30)
   FM_CONTROL_LAUNCH_WAIT       dead->alive wait after a relaunch (90)
   FM_CONTROL_EXIT_RETRIES      Enter retries for the exit command (3)
+  FM_CONTROL_LEASE_WAIT        total bounded wait for the other actor's live lease before a relaunch (60)
+  FM_CONTROL_LEASE_POLL        base poll interval for that wait, doubling to a 5s cap (0.5)
 EOF
 }
 
@@ -148,6 +159,11 @@ POLL=${FM_CONTROL_POLL:-0.5}
 EXIT_WAIT=${FM_CONTROL_EXIT_WAIT:-30}
 LAUNCH_WAIT=${FM_CONTROL_LAUNCH_WAIT:-90}
 EXIT_RETRIES=${FM_CONTROL_EXIT_RETRIES:-3}
+LEASE_WAIT=${FM_CONTROL_LEASE_WAIT:-60}
+LEASE_POLL=${FM_CONTROL_LEASE_POLL:-0.5}
+# A duplicate relaunch is worse than a loud refusal. Exit 7 names it apart
+# from usage (2), gate (3), and lease-held (6) refusals.
+FM_CONTROL_STALE_SPAWN_GEN_EXIT=7
 
 die() {  # <message>
   echo "error: $1" >&2
@@ -284,7 +300,74 @@ ID=$RAW_ID
 # live lease (contract: bin/fm-lease-lib.sh; no-op in homes without leases).
 # shellcheck source=bin/fm-lease-lib.sh
 . "$SCRIPT_DIR/fm-lease-lib.sh"
-fm_lease_guard "$ID" "lifecycle control (fm-control)"
+
+# --- relaunch duplicate suppression ------------------------------------------
+# A second caller must wait for the other's lease with a bounded backoff,
+# then refuse when the task's spawn generation changed after this caller
+# began: that change proves the other actor already relaunched, so a second
+# replacement would duplicate it. Callers also read the branch outcomes
+# before relaunching, so a concurrent relaunch outcome is visible before
+# acting.
+
+# The last spawn_gen= value in a task record, or empty when the file or key
+# is absent. Reads the file directly so the relaunch entry path can capture
+# its starting generation before the backend libraries are sourced.
+relaunch_meta_spawn_gen() {  # <meta-file>
+  local meta=$1 line value=''
+  [ -f "$meta" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      spawn_gen=*) value=${line#spawn_gen=} ;;
+    esac
+  done < "$meta" 2>/dev/null || true
+  printf '%s' "$value"
+}
+
+# Wait while the OTHER actor holds a live lease on <id>, with exponential
+# backoff doubling from LEASE_POLL to a 5s cap inside LEASE_WAIT total.
+# Returns promptly when no live lease exists or the lease is ours; when the
+# wait runs out, the caller falls through to fm_lease_guard, which refuses
+# with its own lease-held diagnostic. Never fails: a bad actor or an
+# unreadable lease leaves the verdict to the guard.
+fm_control_relaunch_wait_lease() {  # <id>
+  local id=$1 actor start now delay
+  case "$LEASE_WAIT" in ''|*[!0-9]*) die "FM_CONTROL_LEASE_WAIT must be a non-negative integer number of seconds: '${LEASE_WAIT:-}'" ;; esac
+  awk -v p="$LEASE_POLL" 'BEGIN{exit !(p > 0)}' \
+    || die "FM_CONTROL_LEASE_POLL must be a positive number of seconds: '${LEASE_POLL:-}'"
+  actor=$(fm_lease_actor 2>/dev/null) || return 0
+  start=$(date +%s)
+  delay=$LEASE_POLL
+  while fm_lease_live "$id" 2>/dev/null; do
+    [ "$FM_LEASE_ACTOR" != "$actor" ] || return 0
+    now=$(date +%s)
+    [ $((now - start)) -lt "$LEASE_WAIT" ] || return 0
+    sleep "$delay" 2>/dev/null || sleep 1
+    delay=$(awk -v d="$delay" 'BEGIN{nd = d * 2; if (nd > 5) nd = 5; printf "%.3f", nd}' 2>/dev/null || printf '5')
+  done
+  return 0
+}
+
+# Refuse with the stale-generation exit when the record's spawn generation
+# differs from <start-gen>: another supervision actor relaunched after this
+# caller began, so this duplicate must not launch a second replacement.
+fm_control_relaunch_refuse_when_stale() {  # <id> <start-gen>
+  local id=$1 start=$2 current
+  [ -n "$start" ] || return 0
+  current=$(relaunch_meta_spawn_gen "$STATE/$id.meta")
+  [ "$current" = "$start" ] || {
+    echo "error: task '$id' already relaunched. Another supervision actor relaunched it after this relaunch began and its spawn generation changed from '$start' to '${current:-none}'. This call refuses a duplicate relaunch. Read the branch outcomes with bin/fm-branch-outcome.sh list --recent 20 and the task state with bin/fm-crew-state.sh $id before retrying" >&2
+    exit "$FM_CONTROL_STALE_SPAWN_GEN_EXIT"
+  }
+}
+
+if [ "$VERB" = relaunch ]; then
+  RELAUNCH_START_SPAWN_GEN=$(relaunch_meta_spawn_gen "$STATE/$ID.meta")
+  fm_control_relaunch_wait_lease "$ID"
+  fm_lease_guard "$ID" "lifecycle control (fm-control)"
+  fm_control_relaunch_refuse_when_stale "$ID" "$RELAUNCH_START_SPAWN_GEN"
+else
+  fm_lease_guard "$ID" "lifecycle control (fm-control)"
+fi
 CONTROL_LOCK="$STATE/.control-$ID.lock"
 trap control_cleanup EXIT
 fm_lock_try_acquire "$CONTROL_LOCK" \
@@ -977,6 +1060,17 @@ do_relaunch() {
 
   # The launch owner (fm-spawn --relaunch) clears the previous incarnation's
   # per-task harness wiring before arming the new one, so nothing to do here.
+  # Consult the durable outcome store before replacing the agent, so a
+  # concurrent relaunch the other actor already reported is observed rather
+  # than overwritten by a second launch. Best effort: an unreadable store
+  # never blocks the relaunch itself.
+  if [ -x "$SCRIPT_DIR/fm-branch-outcome.sh" ]; then
+    FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-branch-outcome.sh" list --recent 20 >/dev/null 2>&1 || true
+  fi
+  # The old agent is stopped by now, but the replacement is not launched.
+  # Refusing here still runs the transaction rollback, which keeps the
+  # honest stopped-agent state instead of launching a duplicate.
+  fm_control_relaunch_refuse_when_stale "$ID" "$RELAUNCH_START_SPAWN_GEN"
   RELAUNCH_TX="${BASHPID:-$$}.$(date -u +%Y%m%dT%H%M%SZ).$RANDOM"
   journal_write launching "${CHECKPOINT_LINES[@]}" "$note_line" "relaunch_tx=$RELAUNCH_TX"
   spawn_args=("$ID" --relaunch --harness "$TARGET_HARNESS")
