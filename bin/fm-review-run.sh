@@ -73,6 +73,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/fm-review-run.XXXXXX")"
 COPY="$WORK/copy"
 TMP_OUT="$WORK/review-result.json"
 TMP_ERR="$WORK/review-stderr.txt"
+# shellcheck disable=SC2329 # Registered by the EXIT trap below.
 cleanup() {
   rm -rf "$WORK"
 }
