@@ -410,7 +410,7 @@ Keep both source copies if an import stops partway through, and retry in a fresh
 
 ### User holds on Beads
 
-Person-hold row creation is owned by [`bin/fm-person-hold.sh`](../bin/fm-captain-hold.sh) `hold`: when no work item exists, it creates an ordinary backlog row (`--kind person` metadata; Beads native type `task`) and then applies the person hold.
+Person-hold row creation is owned by [`bin/fm-person-hold.sh`](../bin/fm-person-hold.sh) `hold`: when no work item exists, it creates an ordinary backlog row (`--kind person` metadata; Beads native type `task`) and then applies the person hold.
 User rows have no Beads due semantics, so that create path waives a Beads `due.required` setting rather than passing a synthetic `--due`; `--until` remains the optional hold deferral.
 
 Do not register a Beads `types.custom` `person` type for this: person is a hold kind, and the workers Beads `due.required` policy for ordinary work stays in the federated beads config.

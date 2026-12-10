@@ -1253,7 +1253,7 @@ for STARTUP_MEMORY_FILE in "${FM_STARTUP_MEMORY_FILES[@]}"; do
   print_file_or_absent \
     "$(fm_startup_memory_file_path "$STARTUP_MEMORY_FILE" "$FM_ROOT" "$DATA")" "$STARTUP_MEMORY_LABEL"
 done
-if CAPTAIN_CHECK_OUT=$("$SCRIPT_DIR/fm-captain-check.sh" --captain "$DATA/captain.md" 2>&1); then
+if CAPTAIN_CHECK_OUT=$("$SCRIPT_DIR/fm-captain-check.sh" --captain "$DATA/person.md" 2>&1); then
   :
 else
   CAPTAIN_CHECK_RC=$?

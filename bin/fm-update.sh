@@ -10,11 +10,13 @@ FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 
 usage() {
   cat >&2 <<'EOF'
-usage: fm-update.sh [--automatic | --reconcile-redundant-root] | --remote <route-id> | --help
+usage: fm-update.sh [--automatic | --reconcile-redundant-root | --migrate-only] | --remote <route-id> | --help
   --automatic                  local fast-forward only; a refusal exits 1
   --remote <route-id>          fast-forward the route's code root from origin,
                               then fast-forward the seeded execution home
                               from that root; leave this checkout alone
+  --migrate-only               copy renamed instance state (data/person.md,
+                              config/worker-*) from old captain/crew names once
   --reconcile-redundant-root  move this firstmate repo off a diverged line with
                               reset --keep when a content merge into origin's
                               default branch is clean and equals its tree, as on
@@ -23,6 +25,35 @@ EOF
 }
 
 die() { printf '%s\n' "$1" >&2; exit 1; }
+
+# One-time rename migration: person-facing names moved away from the
+# captain/crew theme (person, worker). Copies old instance state to the new
+# name when the new name is absent and never overwrites the new name. A copy
+# that leaves both names byte identical removes the old name. Two names that
+# differ are both kept, with one warning naming the pair. Old names are read
+# only here and in new-first fallbacks at each reader; nothing else keeps them.
+fm_rename_migrate_pair() {  # <old> <new>
+  local old=$1 new=$2
+  if [ ! -f "$new" ] && [ -f "$old" ]; then
+    cp "$old" "$new" 2>/dev/null || return 0
+  fi
+  [ -f "$old" ] && [ -f "$new" ] || return 0
+  if cmp -s "$old" "$new"; then
+    rm -f "$old"
+  else
+    printf 'warning: rename left two different files, keeping both %s and %s\n' "$old" "$new" >&2
+  fi
+}
+
+fm_rename_migrate() {
+  local home=${1:-$FM_HOME} data config
+  data="${FM_DATA_OVERRIDE:-$home/data}"
+  config="${FM_CONFIG_OVERRIDE:-$home/config}"
+  fm_rename_migrate_pair "$data/captain.md" "$data/person.md"
+  fm_rename_migrate_pair "$config/crew-dispatch.json" "$config/worker-dispatch.json"
+  fm_rename_migrate_pair "$config/crew-harness" "$config/worker-harness"
+  fm_rename_migrate_pair "$config/crew-exclude-tools" "$config/worker-exclude-tools"
+}
 
 remote_update_call() {
   local route=$1 rc=0
@@ -108,6 +139,7 @@ case "${1:-}" in
     update_execution_home "$2"
     exit 0
     ;;
+  --migrate-only) fm_rename_migrate "$FM_HOME"; exit 0 ;;
   --automatic) automatic=yes; shift ;;
   --reconcile-redundant-root) reconcile_redundant_root=yes; shift ;;
 esac
@@ -119,6 +151,8 @@ if [ "${FM_REMOTE_JOB_ACTIVE:-}" = 1 ]; then
   [ "$FF_STATUS" != skipped ]
   exit 0
 fi
+
+fm_rename_migrate "$FM_HOME"
 
 before=
 if [ "$automatic" = yes ]; then
