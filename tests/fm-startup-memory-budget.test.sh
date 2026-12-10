@@ -146,7 +146,7 @@ test_budget_accounting_sums_every_printed_file_and_ignores_other_memory_files() 
   mkdir -p "$home/config" "$home/data"
   printf '100000\n' > "$home/config/startup-memory-budget"
   printf 'abc\n' > "$home/data/person.md"
-  printf 'abcdefghijk\n' > "$home/data/projects.md"
+  printf '%s\n' '{"demo":{"mode":"no-mistakes","yolo":false,"repo":"https://example.com/demo.git"}}' > "$home/data/projects.json"
   printf 'abcdef\n' > "$home/data/person-shared.md"
   shared_bytes=$(wc -c < "$ROOT/docs/shared-base.md" | tr -d '[:space:]')
   shared_tokens=$(((shared_bytes + 2) / 3))
@@ -156,7 +156,7 @@ test_budget_accounting_sums_every_printed_file_and_ignores_other_memory_files() 
     "report did not name the stable estimator"
   assert_contains "$out" 'file=docs/shared-base.md' \
     "report did not count the shared base"
-  assert_contains "$out" 'file=data/projects.md bytes=12 estimated_tokens=4 status=present' \
+  assert_contains "$out" 'file=data/projects.json bytes=71 estimated_tokens=24 status=present' \
     "report did not account for the projects registry"
   assert_contains "$out" 'file=data/person.md bytes=4 estimated_tokens=2 status=present' \
     "report did not account for captain memory"
@@ -164,13 +164,13 @@ test_budget_accounting_sums_every_printed_file_and_ignores_other_memory_files() 
     "report counted a memory file outside the startup set"
   assert_contains "$out" 'file=data/learnings.md bytes=0 estimated_tokens=0 status=absent' \
     "report did not account for absent learnings"
-  expected=$((shared_tokens + 4 + 2))
+  expected=$((shared_tokens + 24 + 2))
   assert_contains "$out" "total_estimated_tokens=$expected" "report total was not the sum of the startup files"
   assert_contains "$out" 'budget_status=within-budget' "report did not classify the initial total"
 
   printf 'abcdefabcdefabcdefabcdef\n' > "$home/data/learnings.md"
   out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$BUDGET" report)
-  expected=$((shared_tokens + 4 + 2 + 9))
+  expected=$((shared_tokens + 24 + 2 + 9))
   assert_contains "$out" "total_estimated_tokens=$expected" "report total missed the added learnings"
   assert_contains "$out" 'budget_status=within-budget' "report misclassified a total inside the large test budget"
   printf '1\n' > "$home/config/startup-memory-budget"

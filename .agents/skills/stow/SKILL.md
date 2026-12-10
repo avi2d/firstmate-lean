@@ -91,7 +91,7 @@ Every `/stow` invocation performs this complete pass, even when the session cont
    Treat an absent local file as absent, not as an invitation to manufacture content.
    Note any `Memory layering` declaration in them (schema: `docs/configuration.md`) and which declared tiers this session can reach; every later step consults it.
    In a primary instance, every listed file is a curation input under its existing ownership rules.
-   `data/projects.md` is the project registry that the `project-management` skill owns, so treat it as a read-only shared file here: never tier, archive, or offload its rows, and route any reduction its size needs to that owner.
+   `data/projects.json` is the project registry that the `project-management` skill owns, so treat it as a read-only shared file here: never tier, archive, or offload its rows, and route any reduction its size needs to that owner.
    Every mutation in the rest of this pass, including reinforcement, retiering, decay archival, legacy migration, consolidation, budget archival, and offload, applies only to an editable memory file.
    When a read-only shared entry appears to require one of those changes, leave it untouched, report the required change as an ownership exception, and route it to the primary owner.
 3. Build one whole-file retention plan before editing, ordered by likelihood of informing a future session.

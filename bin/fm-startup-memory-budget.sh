@@ -20,7 +20,8 @@ Usage:
 
 `read` prints the one validated effective budget from
 config/startup-memory-budget.  `report` prints the stable local estimate for
-each file session start prints in full, and their total.
+each startup-memory file, and their total. The registry counts the JSON file
+the digest renders as one line per project.
 Bootstrap owns default materialization; this command never creates or repairs
 configuration, so an absent, malformed, symlinked, hardlinked, or otherwise
 unsafe value is a concrete error rather than an inferred default.

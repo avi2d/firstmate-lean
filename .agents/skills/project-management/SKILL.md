@@ -16,8 +16,8 @@ This skill is the single owner of Firstmate's project-management procedure.
 
 ## Preconditions and registry
 
-Projects live flat under `projects/`, and `data/projects.md` is the private worker registry.
-Use the registry format and parser contract owned by the header of `bin/fm-project-mode.sh`.
+Projects live flat under `projects/`, and `data/projects.json` is the private worker registry.
+Use the registry format and parser contract owned by `bin/fm-projects-lib.sh`.
 Keep each registry description useful for identifying the project, but keep delivery posture, person-private state, and detailed project knowledge in their existing designated instances.
 Do not turn the registry into project documentation.
 

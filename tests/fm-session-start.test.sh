@@ -477,7 +477,7 @@ EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
 
-  printf '%s\n' '- demo [no-mistakes] - a demo project (added 2026-07-01)' > "$home/data/projects.md"
+  printf '%s\n' '{"demo": {"mode": "no-mistakes", "yolo": false, "repo": "https://example.com/demo.git"}}' > "$home/data/projects.json"
   : > "$home/data/person.md"
   mkdir -p "$root/docs"
   cp "$ROOT/docs/shared-base.md" "$root/docs/shared-base.md"
@@ -485,8 +485,8 @@ EOF
 
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
 
-  assert_contains "$out" "data/projects.md" "digest did not label the projects.md section"
-  assert_contains "$out" "- demo [no-mistakes] - a demo project (added 2026-07-01)" "digest did not print projects.md content"
+  assert_contains "$out" "data/projects.json" "digest did not label the projects.json section"
+  assert_contains "$out" "- demo [no-mistakes] - https://example.com/demo.git" "digest did not render the registry record as one line"
   assert_contains "$out" "fm-role: user (default)" "digest did not report the home's firstmate-repository role"
 
   assert_contains "$out" "docs/shared-base.md (shared)" "digest did not label the shared base section"
@@ -504,6 +504,32 @@ EOF
   pass "context digest distinguishes ABSENT, empty-but-present, and populated files"
 }
 
+test_context_digest_shows_json_registry_compact() {
+  local rec root home fakebin out section
+  rec=$(new_world json-registry)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+
+  printf '%s\n' '{"demo": {"mode": "no-mistakes", "yolo": false, "repo": "https://example.com/demo.git"}, "express": {"mode": "direct-PR", "yolo": true, "repo": "https://example.com/express.git", "forge": "gerrit", "branch": "ship/"}}' > "$home/data/projects.json"
+  printf 'captain\n' > "$home/data/person.md"
+  printf 'learnings\n' > "$home/data/learnings.md"
+  mkdir -p "$root/docs"
+  cp "$ROOT/docs/shared-base.md" "$root/docs/shared-base.md"
+
+  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+
+  assert_contains "$out" "data/projects.json" "digest did not label the registry section"
+  assert_contains "$out" "- demo [no-mistakes] - https://example.com/demo.git" "digest did not render the plain registry record as one line"
+  assert_contains "$out" "- express [direct-PR +yolo branch=ship/ forge=gerrit] - https://example.com/express.git" "digest did not render the annotated registry record as one line"
+  section=$(printf '%s\n' "$out" | awk '/^data\/projects\.json$/{flag=1;next}/^data\//{flag=0}flag')
+  assert_not_contains "$section" "ABSENT" "a present registry printed ABSENT instead of its projects"
+
+  pass "context digest renders the JSON registry as one line per project with no ABSENT marker"
+}
+
 test_budget_counts_every_file_the_digest_prints_not_a_hand_kept_subset() {
   local rec root home fakebin out report printed counted file contract
   rec=$(new_world printed-counted)
@@ -514,7 +540,7 @@ EOF
   make_fake_ps_claude "$fakebin"
   mkdir -p "$root/docs"
   cp "$ROOT/docs/shared-base.md" "$root/docs/shared-base.md"
-  printf '%s\n' 'PRINTED_COUNTED_PROJECTS_CANARY' > "$home/data/projects.md"
+  printf '%s\n' '{"PRINTED_COUNTED_PROJECTS_CANARY": {"mode": "no-mistakes", "yolo": false, "repo": "https://example.com/counted.git"}}' > "$home/data/projects.json"
   printf '%s\n' 'PRINTED_COUNTED_CAPTAIN_CANARY' > "$home/data/person.md"
   printf '%s\n' 'PRINTED_COUNTED_LEARNINGS_CANARY' > "$home/data/learnings.md"
   printf '%s\n' 100000 > "$home/config/startup-memory-budget"
@@ -524,21 +550,21 @@ EOF
     prev == rule && $0 == "CONTEXT" { inside = 1 }
     prev == rule && $0 == "NEXT STEP" { inside = 0 }
     inside && $0 == sub_rule { print label }
-    { label = prev = $0 }' | sed -n 's/ (shared)$//; /\.md$/p' | sort)
+    { label = prev = $0 }' | sed -n 's/ (shared)$//; /\.\(md\|json\)$/p' | sort)
   report=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$root" "$ROOT/bin/fm-startup-memory-budget.sh" report) \
     || fail "budget report failed: $report"
   counted=$(printf '%s\n' "$report" | sed -n 's/^file=\([^ ]*\) .*/\1/p' | sort)
 
-  assert_contains "$printed" "data/projects.md" "the digest memory labels were not found, so the comparison is vacuous: $out"
+  assert_contains "$printed" "data/projects.json" "the digest memory labels were not found, so the comparison is vacuous: $out"
   assert_equals "$printed" "$counted" "the budget counts a different set than the digest prints in full"
   for file in PROJECTS CAPTAIN LEARNINGS; do
-    assert_contains "$out" "PRINTED_COUNTED_${file}_CANARY" "the digest did not print a counted file in full"
+    assert_contains "$out" "PRINTED_COUNTED_${file}_CANARY" "the digest did not print a counted file"
   done
   contract=$(printf '%s\n' "$out" | sed -n '/^Below is a summary/,/ in full\.$/p')
   for file in $printed; do
     assert_contains "$contract" "$file" "the read-once contract does not name a file the digest prints"
   done
-  pass "the budget counts every file the digest prints in full"
+  pass "the budget counts every file the digest prints"
 }
 
 # --- lock refusal: read-only path --------------------------------------------
@@ -3065,6 +3091,7 @@ test_hung_remote_probes_share_one_deadline_instead_of_truncating_the_digest
 test_startup_reports_configured_heavy_limit_instead_of_stale_value
 test_startup_shows_live_workers_against_eight_not_only_machine_limits
 test_context_digest_absent_empty_present
+test_context_digest_shows_json_registry_compact
 test_budget_counts_every_file_the_digest_prints_not_a_hand_kept_subset
 test_lock_refusal_read_only_path
 test_lock_write_failure_read_only_path
