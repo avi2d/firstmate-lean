@@ -456,7 +456,7 @@ worker_states() {
       printf 'id=%s\nstate=missing\n\n' "$id"
       continue
     fi
-    scan=$( ( endpoint "$id" 2>/dev/null ) && printf 'backend=%s\ntarget=%s\n' "$FM_BACKEND_VALIDATED_BACKEND" "$FM_BACKEND_VALIDATED_TARGET" ) || scan=
+    scan=$( endpoint "$id" 2>/dev/null && printf 'backend=%s\ntarget=%s\n' "$FM_BACKEND_VALIDATED_BACKEND" "$FM_BACKEND_VALIDATED_TARGET" ) || scan=
     backend=$(printf '%s\n' "$scan" | sed -n 's/^backend=//p')
     target=$(printf '%s\n' "$scan" | sed -n 's/^target=//p')
     if [ -z "$backend" ] || [ -z "$target" ]; then
