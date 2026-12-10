@@ -10,7 +10,7 @@
 
 # Scaffolded Task text can contain headings, so its boundary is the scaffold's next section.
 FM_BRIEF_TASK_END_HEADINGS=$'# Herdr isolation - HARD SAFETY CONTRACT\n# Herdr lifecycle declaration - NOT ENABLED\n# Setup'
-FM_BRIEF_TASK_SUBSECTIONS=$'## Captain\'s intent\n## Firstmate spec'
+FM_BRIEF_TASK_SUBSECTIONS=$'## Person\'s intent\n## Captain\'s intent\n## Orchestrator spec\n## Firstmate spec'
 
 # Parse an exact ATX heading outside fenced blocks. Body mode prints through
 # the next unfenced heading at the same or a higher level; present mode reports
@@ -142,7 +142,7 @@ fm_brief_omit_lines() {
 fm_brief_has_task_boundary() {
   local boundary task
   task=$(fm_brief_heading_parse "$1" '# Task' body)
-  fm_brief_heading_parse - "## Captain's intent" present >/dev/null <<< "$task" || return 1
+  { fm_brief_heading_parse - "## Person's intent" present >/dev/null <<< "$task" || fm_brief_heading_parse - "## Captain's intent" present >/dev/null <<< "$task"; } || return 1
   while IFS= read -r boundary; do
     fm_brief_heading_parse "$1" "$boundary" present >/dev/null && return 0
   done <<< "$FM_BRIEF_TASK_END_HEADINGS"
@@ -159,6 +159,28 @@ fm_brief_heading_body() {  # <file> <heading>
 
 fm_brief_heading_present() {  # <file> <heading>
   fm_brief_heading_parse "$1" "$2" present >/dev/null
+}
+
+fm_brief_task_intent_body() {  # <file>; the Person's intent body, else the legacy Captain's intent body
+  local body
+  body=$(fm_brief_task_heading_body "$1" "## Person's intent")
+  [ -n "$body" ] || body=$(fm_brief_task_heading_body "$1" "## Captain's intent")
+  printf '%s\n' "$body"
+}
+
+fm_brief_task_spec_body() {  # <file>; the Orchestrator spec body, else the legacy Firstmate spec body
+  local body
+  body=$(fm_brief_task_heading_body "$1" "## Orchestrator spec")
+  [ -n "$body" ] || body=$(fm_brief_task_heading_body "$1" "## Firstmate spec")
+  printf '%s\n' "$body"
+}
+
+fm_brief_task_intent_present() {  # <file>
+  fm_brief_task_heading_present "$1" "## Person's intent" || fm_brief_task_heading_present "$1" "## Captain's intent"
+}
+
+fm_brief_task_spec_present() {  # <file>
+  fm_brief_task_heading_present "$1" "## Orchestrator spec" || fm_brief_heading_present "$1" "## Firstmate spec"
 }
 
 fm_brief_task_heading_body() {  # <file> <heading>

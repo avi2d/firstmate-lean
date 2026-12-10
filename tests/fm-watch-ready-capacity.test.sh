@@ -76,7 +76,7 @@ home_add_holder() {  # <home>; one worker place on the declared project
 
 watch_home_bg() {  # <home> <out>; a quiet-fleet watcher in the background
   local home=$1 out=$2
-  PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_CREW_STATE_BIN="$home/fakebin/fm-crew-state.sh" FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 FM_MAC_LOAD_MOCK_5MIN=1 "$WATCH" > "$out" &
+  PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_CREW_STATE_BIN="$home/fakebin/fm-worker-state.sh" FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 FM_MAC_LOAD_MOCK_5MIN=1 "$WATCH" > "$out" &
 }
 
 ack_queue() {  # <home>; acknowledge the queued wake the way a handling supervisor does
@@ -307,7 +307,7 @@ test_watcher_foreign_home_absorbs() {
   out="$homeB/watch.out"
   touch "$homeB/state/.last-heartbeat"
   set_mtime $(( $(date +%s) - 7200 )) "$homeB/state/.last-heartbeat"
-  PATH="$homeA/fakebin:$PATH" FM_HOME="$homeA" FM_STATE_OVERRIDE="$homeB/state" FM_CREW_STATE_BIN="$homeA/fakebin/fm-crew-state.sh" FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 FM_MAC_LOAD_MOCK_5MIN=1 "$WATCH" > "$out" &
+  PATH="$homeA/fakebin:$PATH" FM_HOME="$homeA" FM_STATE_OVERRIDE="$homeB/state" FM_CREW_STATE_BIN="$homeA/fakebin/fm-worker-state.sh" FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 FM_MAC_LOAD_MOCK_5MIN=1 "$WATCH" > "$out" &
   pid=$!
   if ! wait_poll_cycle "$homeB/state" "$pid"; then
     reap "$pid"; fail "foreign home exited instead of absorbing: $(cat "$out")"

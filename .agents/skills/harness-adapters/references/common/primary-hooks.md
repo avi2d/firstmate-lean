@@ -10,7 +10,7 @@ The tool reference establishes either that identity's empirical path or its unsu
 Never substitute another harness's wait shape.
 `../../../bin/fm-busy-lib.sh` remains the semantic busy owner; a tool reference names only its source and evidence.
 
-Validate any turn-end change against the real harness in a scratch project or throwaway home.
+Validate any turn-end change against the real harness in a scratch project or throwaway instance.
 Update its executable or hook owner, concise tool fact, and `../../../docs/verification/supervision.md` under "Turn-end guard".
 
 ## Pre-tool protection

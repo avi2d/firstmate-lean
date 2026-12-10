@@ -394,9 +394,9 @@ test_yolo_must_be_on_in_the_registry_and_the_task() {
 test_captain_hold_and_open_decisions_stay_open() {
   local c
   c=$(make_case held)
-  run_in "$c" "$ROOT/bin/fm-captain-hold.sh" hold task-x1 --title fixture --reason "fixture hold" >/dev/null \
+  run_in "$c" "$ROOT/bin/fm-person-hold.sh" hold task-x1 --title fixture --reason "fixture hold" >/dev/null \
     || fail "held: could not record the fixture hold"
-  expect_stays_open "$c" skip "held for the captain" held
+  expect_stays_open "$c" skip "held for the person" held
   c=$(make_case decision)
   printf 'needs-decision [key=scope]: which scope\n' >> "$c/state/task-x1.status"
   expect_stays_open "$c" skip "open decision or blocker scope" decision
@@ -408,7 +408,7 @@ test_merge_hold_keeps_a_green_pull_request_open() {
   c=$(make_case merge-held)
   run_in "$c" "$ROOT/bin/fm-merge-hold.sh" hold "$URL" --reason "captain review pending" >/dev/null \
     || fail "merge-held: could not record the fixture hold"
-  expect_stays_open "$c" skip "held for the captain" merge-held
+  expect_stays_open "$c" skip "held for the person" merge-held
   run_in "$c" "$ROOT/bin/fm-merge-hold.sh" release "$URL" >/dev/null \
     || fail "merge-held: could not release the fixture hold"
   sweep "$c"
@@ -421,12 +421,12 @@ test_task_merge_hold_placed_before_the_pull_request_exists_survives_to_green() {
   c=$(make_case task-merge-held)
   run_in "$c" "$ROOT/bin/fm-merge-hold.sh" hold --task task-x1 --reason "captain wants a look first" >/dev/null \
     || fail "task-merge-held: could not record the hold before the pull request exists"
-  run_in "$c" "$ROOT/bin/fm-captain-hold.sh" hold task-x1 --title fixture --reason "fixture hold" >/dev/null \
+  run_in "$c" "$ROOT/bin/fm-person-hold.sh" hold task-x1 --title fixture --reason "fixture hold" >/dev/null \
     || fail "task-merge-held: could not record the task hold"
   printf 'looked at an unrelated question\n' > "$c/decision.txt"
-  run_in "$c" "$ROOT/bin/fm-captain-hold.sh" answer task-x1 --decision-file "$c/decision.txt" --release >/dev/null \
+  run_in "$c" "$ROOT/bin/fm-person-hold.sh" answer task-x1 --decision-file "$c/decision.txt" --release >/dev/null \
     || fail "task-merge-held: could not answer and release the task hold"
-  expect_stays_open "$c" skip "task's merge is held for the captain" task-merge-held
+  expect_stays_open "$c" skip "task's merge is held for the person" task-merge-held
   run_in "$c" "$ROOT/bin/fm-merge-hold.sh" release --task task-x1 >/dev/null \
     || fail "task-merge-held: could not release the hold"
   sweep "$c"
@@ -494,17 +494,17 @@ test_security_refusal_holds_once_and_never_retries() {
   if grep -q -- "--match-head-commit $HEAD_A" "$c/gh.log"; then
     fail "security-refused: a refused head reached the forge merge"
   fi
-  run_in "$c" "$ROOT/bin/fm-captain-hold.sh" open task-x1 --distinguish-absent >/dev/null \
+  run_in "$c" "$ROOT/bin/fm-person-hold.sh" open task-x1 --distinguish-absent >/dev/null \
     || fail "security-refused: the first refusal held nothing for the captain"
   grep -qxF "refused_head=$HEAD_A" "$c/state/task-x1.merge-on-green" \
     || fail "security-refused: the refused head was not recorded"
-  expect_verdict "$c" skip "held for the captain" security-refused-held
+  expect_verdict "$c" skip "held for the person" security-refused-held
   FM_MERGE_ON_GREEN_SKIP_RECHECK_SECS=0 sweep "$c"
   FM_MERGE_ON_GREEN_SKIP_RECHECK_SECS=0 sweep "$c"
   [ "$(grep -c ' merge-refused ' "$c/state/merge-on-green.log")" -eq 1 ] \
     || fail "security-refused: a held pull request was attempted again"
   printf 'merge it by hand\n' > "$c/decision.txt"
-  run_in "$c" "$ROOT/bin/fm-captain-hold.sh" answer task-x1 --decision-file "$c/decision.txt" --release >/dev/null \
+  run_in "$c" "$ROOT/bin/fm-person-hold.sh" answer task-x1 --decision-file "$c/decision.txt" --release >/dev/null \
     || fail "security-refused: the captain could not release the hold"
   FM_MERGE_ON_GREEN_SKIP_RECHECK_SECS=0 sweep "$c"
   [ "$(grep -c ' merge-refused ' "$c/state/merge-on-green.log")" -eq 1 ] \
@@ -707,7 +707,7 @@ test_records_waiting_on_a_merge_word_are_not_reresolved_from_the_forge_every_swe
   [ "$(grep -c -- '--json url,headRefName' "$c/gh.log")" -eq 1 ] \
     || fail "long-history: the newest report took more than one bare-number lookup: $(grep -c -- '--json url,headRefName' "$c/gh.log")"
   [ "$(merge_calls "$c")" -eq 1 ] || fail "long-history: the newest bare-number report did not merge: $(cat "$c/gh.log")"
-  pass "a record waiting on the captain costs no forge read per sweep, and a long report history costs one lookup"
+  pass "a record waiting on the person costs no forge read per sweep, and a long report history costs one lookup"
 }
 
 test_renamed_checkout_keeps_its_registered_yolo

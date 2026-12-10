@@ -20,8 +20,8 @@ make_world() {
   printf '#!/usr/bin/env bash\nexit 0\n' > "$root/bin/fm-bootstrap.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$root/bin/fm-supervision-instructions.sh"
   printf '7500\n' > "$home/config/startup-memory-budget"
-  printf 'projects\n' > "$home/data/projects.md"
-  printf 'captain\n' > "$home/data/captain.md"
+  printf '%s\n' '{"demo":{"mode":"no-mistakes","yolo":false,"repo":"https://example.com/demo.git"}}' > "$home/data/projects.json"
+  printf 'captain\n' > "$home/data/person.md"
   printf 'learnings\n' > "$home/data/learnings.md"
   printf '%s|%s\n' "$root" "$home"
 }
@@ -56,7 +56,7 @@ test_initial_baseline_is_silent_and_records_metadata() {
   assert_grep $'last_eval\t1000' "$home/state/.startup-growth-check" "baseline did not record the evaluation time"
   assert_grep $'AGENTS.md\ttracked\tpresent' "$home/state/.startup-growth-check" "baseline did not record tracked startup metadata"
   assert_grep $'data/learnings.md\tmemory\tpresent' "$home/state/.startup-growth-check" "baseline did not record memory metadata"
-  assert_grep $'data/projects.md\tmemory\tpresent' "$home/state/.startup-growth-check" "baseline did not record projects memory metadata"
+  assert_grep $'data/projects.json\tmemory\tpresent' "$home/state/.startup-growth-check" "baseline did not record projects memory metadata"
 }
 
 test_same_day_poll_does_not_touch_surfaces() {
@@ -129,11 +129,11 @@ test_projects_growth_is_reported_and_raises_the_budget_total() {
   home=${rec#*|}
   run_check "$root" "$home" 1000 >/dev/null
   before=$(budget_total "$home")
-  add_bytes "$home/data/projects.md" 900
+  add_bytes "$home/data/projects.json" 900
   result=$(run_check "$root" "$home" 87401)
   [ "$(status_part "$result")" = 0 ] || fail "projects memory check failed: $(output_part "$result")"
   out=$(output_part "$result")
-  assert_contains "$out" 'startup-growth: memory growth data/projects.md +300 estimated_tokens (+900 bytes' "projects memory growth was not reported"
+  assert_contains "$out" 'startup-growth: memory growth data/projects.json +300 estimated_tokens (+900 bytes' "projects memory growth was not reported"
   after=$(budget_total "$home")
   assert_equals "$((before + 300))" "$after" "projects memory growth was left out of the budget total"
 }
@@ -143,23 +143,23 @@ test_first_content_of_an_optional_file_is_baselined_silently() {
   rec=$(make_world first-content)
   root=${rec%%|*}
   home=${rec#*|}
-  rm -f "$home/data/projects.md"
+  rm -f "$home/data/projects.json"
   result=$(run_check "$root" "$home" 1000)
   [ "$(status_part "$result")" = 0 ] || fail "absent-surface baseline failed: $(output_part "$result")"
   out=$(output_part "$result")
   [ -z "$out" ] || fail "an absent optional surface should stay silent: $out"
 
-  add_bytes "$home/data/projects.md" 1000
+  add_bytes "$home/data/projects.json" 1000
   result=$(run_check "$root" "$home" 87401)
   [ "$(status_part "$result")" = 0 ] || fail "first-content check failed: $(output_part "$result")"
   out=$(output_part "$result")
   [ -z "$out" ] || fail "first content of an optional file was reported as growth: $out"
 
-  add_bytes "$home/data/projects.md" 900
+  add_bytes "$home/data/projects.json" 900
   result=$(run_check "$root" "$home" 173802)
   [ "$(status_part "$result")" = 0 ] || fail "post-baseline growth check failed: $(output_part "$result")"
   out=$(output_part "$result")
-  assert_contains "$out" 'memory growth data/projects.md +300 estimated_tokens (+900 bytes' "growth above the silently established baseline was not reported"
+  assert_contains "$out" 'memory growth data/projects.json +300 estimated_tokens (+900 bytes' "growth above the silently established baseline was not reported"
 }
 
 test_established_baseline_survives_disappearance_and_restoration() {
@@ -167,27 +167,27 @@ test_established_baseline_survives_disappearance_and_restoration() {
   rec=$(make_world restored)
   root=${rec%%|*}
   home=${rec#*|}
-  add_bytes "$home/data/projects.md" 3000
+  add_bytes "$home/data/projects.json" 3000
   run_check "$root" "$home" 1000 >/dev/null
 
-  rm -f "$home/data/projects.md"
+  rm -f "$home/data/projects.json"
   result=$(run_check "$root" "$home" 87401)
   [ "$(status_part "$result")" = 0 ] || fail "disappearance check failed: $(output_part "$result")"
   out=$(output_part "$result")
   [ -z "$out" ] || fail "an absent optional surface should stay silent: $out"
 
-  printf 'projects\n' > "$home/data/projects.md"
-  add_bytes "$home/data/projects.md" 3000
+  printf '%s\n' '{"demo":{"mode":"no-mistakes","yolo":false,"repo":"https://example.com/demo.git"}}' > "$home/data/projects.json"
+  add_bytes "$home/data/projects.json" 3000
   result=$(run_check "$root" "$home" 173802)
   [ "$(status_part "$result")" = 0 ] || fail "restoration check failed: $(output_part "$result")"
   out=$(output_part "$result")
   [ -z "$out" ] || fail "restoring a file at its established size was reported as growth: $out"
 
-  add_bytes "$home/data/projects.md" 900
+  add_bytes "$home/data/projects.json" 900
   result=$(run_check "$root" "$home" 260203)
   [ "$(status_part "$result")" = 0 ] || fail "post-restoration growth check failed: $(output_part "$result")"
   out=$(output_part "$result")
-  assert_contains "$out" 'memory growth data/projects.md +300 estimated_tokens (+900 bytes' "growth above the preserved baseline was not reported after restoration"
+  assert_contains "$out" 'memory growth data/projects.json +300 estimated_tokens (+900 bytes' "growth above the preserved baseline was not reported after restoration"
 }
 
 test_budget_overrun_reports_and_separates_prompt_cost() {
@@ -196,7 +196,7 @@ test_budget_overrun_reports_and_separates_prompt_cost() {
   root=${rec%%|*}
   home=${rec#*|}
   printf '10\n' > "$home/config/startup-memory-budget"
-  add_bytes "$home/data/captain.md" 90
+  add_bytes "$home/data/person.md" 90
   add_bytes "$root/bin/fm-bootstrap.sh" 3000
   result=$(run_check "$root" "$home" 1000)
   [ "$(status_part "$result")" = 0 ] || fail "overrun check failed: $(output_part "$result")"
@@ -250,13 +250,13 @@ test_due_unsafe_inputs_are_reported_but_absent_optional_memory_is_not() {
   root=${rec%%|*}
   home=${rec#*|}
   run_check "$root" "$home" 1000 >/dev/null
-  rm -f "$home/data/projects.md" "$home/data/learnings.md"
-  ln -s "$home/data/captain.md" "$home/data/learnings.md"
+  rm -f "$home/data/projects.json" "$home/data/learnings.md"
+  ln -s "$home/data/person.md" "$home/data/learnings.md"
   result=$(run_check "$root" "$home" 87401)
   [ "$(status_part "$result")" = 0 ] || fail "unsafe check failed: $(output_part "$result")"
   out=$(output_part "$result")
   assert_contains "$out" 'unsafe memory data/learnings.md' "unsafe symlinked memory was not reported"
-  assert_not_contains "$out" 'missing memory data/projects.md' "absent optional projects memory should not be reported"
+  assert_not_contains "$out" 'missing memory data/projects.json' "absent optional projects memory should not be reported"
   result=$(run_check "$root" "$home" 173802)
   [ "$(status_part "$result")" = 0 ] || fail "repeated unsafe check failed: $(output_part "$result")"
   out=$(output_part "$result")
@@ -281,7 +281,7 @@ test_over_long_finding_set_is_capped_with_the_shared_marker() {
     deep="$deep/$seg"
   done
   mkdir -p "$deep"
-  ln -s "$home/data/captain.md" "$deep/learnings.md"
+  ln -s "$home/data/person.md" "$deep/learnings.md"
   out=$(FM_ROOT_OVERRIDE="$root" FM_HOME="$home" FM_DATA_OVERRIDE="$deep" FM_STARTUP_GROWTH_NOW=1000 \
     "$CHECK" check 2>/dev/null) || fail "capped check failed"
   assert_contains "$out" 'unsafe memory data/learnings.md' "the leading finding was lost"

@@ -57,4 +57,4 @@ The Pi primary extension `.pi/extensions/fm-primary-turnend-guard.ts` passes eac
 It pins refusal of each publish shape and passage of views and unrelated commands.
 It pins approval expiry, post approval edits, wrong path approvals, and the unpublish path.
 It pins passage of scripts that only name lavish or shared words, and refusal of the same scripts once they publish.
-The suite ran green against the real `bun` runtime with a scratch home.
+The suite ran green against the real `bun` runtime with a scratch instance.

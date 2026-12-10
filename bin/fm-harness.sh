@@ -9,7 +9,7 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 usage() {
   cat <<'EOF'
 Usage: fm-harness.sh                  print own harness: pi|pi-signed|unknown
-       fm-harness.sh crew             print the worker harness (config/crew-harness; "default" is own)
+       fm-harness.sh worker           print the worker harness (config/worker-harness; "default" is own)
        fm-harness.sh validate-native-effort <harness> <model> <effort>
        fm-harness.sh ancestry [<pid>] print "<comm|args> pi" for the nearest Pi process, or nothing
 EOF
@@ -69,10 +69,11 @@ detect_own() {
   if [ -n "$(harness_ancestry)" ]; then echo pi; else echo unknown; fi
 }
 
-resolve_crew() {
-  local crew=
-  [ -f "$CONFIG/crew-harness" ] && crew=$(tr -d '[:space:]' < "$CONFIG/crew-harness" || true)
-  if [ -z "$crew" ] || [ "$crew" = "default" ]; then detect_own; else echo "$crew"; fi
+resolve_worker_harness() {
+  local name=
+  [ -f "$CONFIG/worker-harness" ] && name=$(tr -d '[:space:]' < "$CONFIG/worker-harness" || true)
+  [ -n "$name" ] || [ ! -f "$CONFIG/crew-harness" ] || name=$(tr -d '[:space:]' < "$CONFIG/crew-harness" || true)
+  if [ -z "$name" ] || [ "$name" = "default" ]; then detect_own; else echo "$name"; fi
 }
 
 validate_native_effort() {
@@ -96,6 +97,6 @@ case "${1:-}" in
     esac
     harness_ancestry "${2:-$$}"
     ;;
-  crew) resolve_crew ;;
+  worker|crew) resolve_worker_harness ;;
   *) detect_own ;;
 esac

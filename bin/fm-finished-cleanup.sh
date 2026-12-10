@@ -65,9 +65,9 @@ for meta in "$STATE"/*.meta; do
         reported_scouts+=("$id")
         continue
       fi
-      "$SCRIPT_DIR/fm-captain-hold.sh" settled "$id" >/dev/null 2>&1 || continue
+      "$SCRIPT_DIR/fm-person-hold.sh" settled "$id" >/dev/null 2>&1 || continue
       rc=0
-      "$SCRIPT_DIR/fm-captain-hold.sh" open "$id" >/dev/null 2>&1 || rc=$?
+      "$SCRIPT_DIR/fm-person-hold.sh" open "$id" >/dev/null 2>&1 || rc=$?
       [ "$rc" -eq 1 ] || continue
       ;;
     ship)
@@ -126,5 +126,5 @@ for meta in "$STATE"/*.meta; do
   fi
 done
 if [ "${#reported_scouts[@]}" -gt 0 ]; then
-  "$SCRIPT_DIR/fm-captain-hold.sh" finished-scouts "${reported_scouts[@]}"
+  "$SCRIPT_DIR/fm-person-hold.sh" finished-scouts "${reported_scouts[@]}"
 fi

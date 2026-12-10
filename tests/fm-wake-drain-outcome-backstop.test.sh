@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/fm-wake-drain-outcome-backstop.test.sh - executable regressions for the
-# main-drain backstop that recovers a captain-facing latest status event after
+# main-drain backstop that recovers a person-facing latest status event after
 # its queue row disappeared without a newer supervision-branch outcome.
 set -u
 
@@ -104,7 +104,7 @@ test_older_or_other_task_outcome_cannot_hide_a_new_captain_event() {
     || fail "main drain failed for stale branch outcomes"
   body=$(backstop_body "$out")
   case "$body" in *'same-task failed: a later attempt failed'*) ;; *) fail "an older same-task outcome hid a later failure: $body" ;; esac
-  case "$body" in *'no-task-outcome PR ready for review'*) ;; *) fail "another task's newer outcome hid a captain-facing event: $body" ;; esac
+  case "$body" in *'no-task-outcome PR ready for review'*) ;; *) fail "another task's newer outcome hid a person-facing event: $body" ;; esac
   pass "only a strictly newer outcome for the same task can suppress its latest captain event"
 }
 
@@ -300,7 +300,7 @@ test_rejected_decision_line_surfaces_once_through_backstop() {
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$first_out" \
     || fail "rejected-decision drain failed"
   grep -F 'rejected blocked [key=bad/value]: credential missing' "$first_out" >/dev/null \
-    || fail "captain-facing rejected decision was lost: $(cat "$first_out")"
+    || fail "person-facing rejected decision was lost: $(cat "$first_out")"
   if grep -F 'OPEN DECISIONS' "$first_out" >/dev/null; then
     fail "malformed decision key entered the open-decision fold: $(cat "$first_out")"
   fi
@@ -308,7 +308,7 @@ test_rejected_decision_line_surfaces_once_through_backstop() {
     || fail "second rejected-decision drain failed"
   [ ! -s "$second_out" ] \
     || fail "rejected decision backstop repeated unchanged: $(cat "$second_out")"
-  pass "captain-facing decisions rejected by the fold surface once"
+  pass "person-facing decisions rejected by the fold surface once"
 }
 
 test_missing_index_self_heals_on_first_drain() {

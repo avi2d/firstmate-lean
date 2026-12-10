@@ -9,7 +9,7 @@
 
 /** One row of the supervision-branch picker. */
 export interface BranchPickerItem {
-  /** Stable identity of the choice, used to resolve the captain's pick. */
+  /** Stable identity of the choice, used to resolve the person's pick. */
   value: string;
   /** What the row shows, and what a search query is matched against. */
   label: string;
@@ -33,7 +33,7 @@ export const FOLLOW_MAIN_VALUE = "\0follow-main";
 /**
  * Builds the picker's rows: "follow main" first, then the eligible models in
  * the order the caller resolved them. The current choice is marked so the
- * captain can see what is pinned without leaving the dialog.
+ * person can see what is pinned without leaving the dialog.
  */
 export function buildBranchModelItems(
   followMainLabel: string,

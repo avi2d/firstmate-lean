@@ -157,13 +157,13 @@ SH
 
 # fm_test_spawn_home <home> [harness]
 # Minimal firstmate home layout plus watcher-liveness beat. Optional harness
-# pin is written to config/crew-harness.
+# pin is written to config/worker-harness.
 fm_test_spawn_home() {
   local home=$1 harness=${2-}
   mkdir -p "$home/data" "$home/projects" "$home/state" "$home/config"
   touch "$home/state/.last-watcher-beat"
   if [ -n "$harness" ]; then
-    printf '%s\n' "$harness" > "$home/config/crew-harness"
+    printf '%s\n' "$harness" > "$home/config/worker-harness"
   fi
 }
 
@@ -173,10 +173,10 @@ fm_test_spawn_brief() {
   mkdir -p "$home/data/$id"
   cat > "$home/data/$id/brief.md" <<EOF
 # Task
-## Captain's intent
+## Person's intent
 $intent
 
-## Firstmate spec
+## Orchestrator spec
 Exercise the spawn behavior under test.
 EOF
 }

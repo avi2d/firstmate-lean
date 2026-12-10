@@ -212,7 +212,7 @@ fm_dispatch_proof_gate() {
     fi
   fi
   if [ "$seen_resolve" -eq 0 ] && [ "$seen_record" -eq 0 ]; then
-    printf 'error: config/crew-dispatch.json is active and data/%s holds no dispatch proof - save the resolver output as data/%s/dispatch-resolve.out or write the selection record as data/%s/dispatch-selection.md and spawn again\n' "$id" "$id" "$id" >&2
+    printf 'error: config/worker-dispatch.json is active and data/%s holds no dispatch proof - save the resolver output as data/%s/dispatch-resolve.out or write the selection record as data/%s/dispatch-selection.md and spawn again\n' "$id" "$id" "$id" >&2
     return 1
   fi
   [ "$seen_resolve" -eq 0 ] || printf 'error: dispatch proof refused: %s\n' "$reason_resolve" >&2

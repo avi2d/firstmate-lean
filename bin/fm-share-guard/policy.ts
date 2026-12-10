@@ -552,8 +552,8 @@ const checkCandidate = Effect.fn("checkCandidate")(function* (candidate: Publish
 });
 
 const confirmMessage = (display: string): string =>
-  `share-guard: refusing to publish ${display} to ht-ml.app without the captain's in-the-moment confirmation. ` +
-  `Ask the captain to confirm this exact share; after an explicit yes, record it with ` +
+  `share-guard: refusing to publish ${display} to ht-ml.app without the person's in-the-moment confirmation. ` +
+  `Ask the person to confirm this exact share; after an explicit yes, record it with ` +
   `'printf "%s %s\\n" "$(date +%s)" "<absolute path or site:<id>>" >> "$FM_HOME/state/lavish-share-approvals"' ` +
   `or export FM_LAVISH_SHARE_APPROVED="<absolute path or site:<id>>", then re-run. ` +
   `File approvals cover the exact bytes for 30 minutes.`;

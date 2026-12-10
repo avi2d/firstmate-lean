@@ -48,9 +48,9 @@ A state-scoped replacement handoff carries every actionable close whose delivery
 A handoff marker never satisfies the extension-ownership tolerance.
 So a running Pi process whose replacement did not load this extension is reported as missing, rather than borrowing stale load evidence from its predecessor.
 
-A main follow-up counts as delivered once Pi accepts it, never once the model reads it.
-The reason is that a follow-up queued while main is streaming joins the running run without a `before_agent_start`.
-The extension header owns how consumption is observed and why it only decides what a replacement replays.
+A main wake counts as delivered once Pi accepts it, never once the model reads it.
+The pipeline never waits for the model to read it.
+Consumption only decides what a replacement replays.
 
 ## Actionable wake ordering
 
@@ -87,13 +87,13 @@ When that retained arm later closes, its actual close is classified as a new sup
 After the configured retry bound is exhausted, the adapter delivers the original wake with a typed continuity-restoration failure, even if every successor arm hung without reporting readiness.
 
 This is deliberate Option B ordering.
-Whenever restoration succeeds, the fleet is protected before the model handles the wake.
+Whenever restoration succeeds, the workers are protected before the model handles the wake.
 When restoration does not succeed, the model is never left blind.
 
 ### Durable queue and turn-end backstop
 
 The durable wake queue preserves actionable events between a watcher close and the next drain.
-The [turn-end guard](turnend-guard.md) prompts for repair when supervision needs a live cycle and none holds the home lock.
+The [turn-end guard](turnend-guard.md) prompts for repair when supervision needs a live cycle and none holds the instance lock.
 
 The recovery-episode contract below owns once-per-generation announcement.
 A handling successor does not re-announce the predecessor-delivered wake while its handling handoff remains open.
@@ -103,12 +103,18 @@ The append numbers past every queued row, so a lost or malformed sequence counte
 Once those rows are acknowledged, a later append that repeats one byte for byte still opens a new recovery generation, which the successor recovers.
 Notification never consumes rows; sequence-bound, per-actor acknowledgement remains the owner of consumption.
 
-### Pi follow-up delivery
+### Pi wake delivery
 
-While main streams, a wake Pi accepts waits in Pi's follow-up queue, and a later wake joins that accepted record instead of being sent again.
-An interrupt moves Pi's queued follow-ups into the editor without a turn, so an accepted wake can leave Pi's queue unconsumed.
+A busy main gets `steer`.
+Pi delivers it after the current tool calls and before the next model call, so the wake reaches the model within one tool call.
+An idle main gets `followUp`.
+Pi delivers it as a new turn at once.
+A `followUp` sent while streaming instead waits for the whole turn to end.
+A later wake joins the accepted record instead of sending again.
+That keeps one delivery per wake.
+An interrupt moves queued wakes into the editor without a turn, so an accepted wake can leave the queue unconsumed.
 When main is idle with nothing queued, the extension treats the accepted wake as dropped and sends the next wake afresh, carrying the dropped records with it.
-A captain prompt that contains a wake's text, such as the editor's restored wake plus the captain's own words, consumes that wake.
+A person prompt that contains a wake text, such as the restored editor wake plus words the person added, consumes that wake.
 
 ### Overdue queued wakes
 
@@ -234,7 +240,7 @@ Each entry names its row and the next check.
 
 Record a typed disposition with the command and generation printed by the drain.
 Use `endpoint-reconciled` after checking the endpoint and reconciling its state, `already-handled` with proof of prior handling, or `blocker-routed` with proof of the handoff.
-For a terminal row, name what main told the captain with `report:`, or give the sequence of the matching captain outcome with `branch:`.
+For a terminal row, name what main told the person with `report:`, or give the sequence of the matching person outcome with `branch:`.
 The branch-outcome dispositions `reported` and `already-reported` belong to the Pi branch protocol and are not accepted here.
 A refused type exits 2 and names the three accepted types.
 A silent branch report and a done backlog item do not count.
@@ -300,7 +306,7 @@ Branch acknowledgement retiring the check-row receipts of exactly its granted se
 | Child return | What the arm does |
 | --- | --- |
 | Actionable output | Returns that reason normally. |
-| Zero/empty | Rechecks the home lock and beacon, attaches to a verified healthy successor when one exists, or resolves the close against the watcher's bounded terminal-delivery ledger. |
+| Zero/empty | Rechecks the instance lock and beacon, attaches to a verified healthy successor when one exists, or resolves the close against the watcher's bounded terminal-delivery ledger. |
 
 An attached arm follows verified identity-matched successors and resolves the same way when that chain ends without one.
 It does this because it holds no handle on the watcher's stdout and cannot read the reason line itself.
@@ -333,8 +339,8 @@ The file is size-capped through `FM_WATCH_CYCLE_LOG_MAX_BYTES` and `FM_WATCH_CYC
 The default 300-second grace is unchanged.
 Only the watcher process touches `state/.last-watcher-beat`.
 No helper process can make a wedged watcher appear healthy.
-An arm whose own script path sits under a disposable no-mistakes validation checkout (`.no-mistakes/worktrees/`) refuses with the typed failure line before touching any state, because a watcher started there outlives the validation step and keeps writing the real home's state from a checkout about to be deleted.
-Once per poll the watcher checks that its home, its state directory, and its own code root still exist, and exits with a logged reason when one is gone, scoped to itself alone, so a torn-down temporary home or a discarded checkout never leaves an orphan watcher behind.
+An arm whose own script path sits under a disposable no-mistakes validation checkout (`.no-mistakes/worktrees/`) refuses with the typed failure line before touching any state, because a watcher started there outlives the validation step and keeps writing the real instance's state from a checkout about to be deleted.
+Once per poll the watcher checks that its instance, its state directory, and its own code root still exist, and exits with a logged reason when one is gone, scoped to itself alone, so a torn-down temporary instance or a discarded checkout never leaves an orphan watcher behind.
 The arm applies the same rule to its own ground: when its script, its state directory, or an `FM_HOME` that existed at start disappears, it fails with `watcher: FAILED - arm ground removed: <path> no longer exists` instead of polling on; the `bin/fm-watch-arm.sh` header owns the timing bound.
 The watcher uses bash's native fatal handling for HUP and TERM, including during a blocked check, a blocked `fm_backend_capture` pane read, or a backend event wait, so both run its EXIT cleanup and stop that read or wait.
 `watcher_stop_signals` in `bin/fm-watch.sh` owns the signal-handling rationale.
@@ -389,7 +395,7 @@ The same suite covers ordinary same-process session replacement for `/new`, `/re
 - A mid-restore marker advance that delivers the wake with no rejection appendix, offers it to an accepting supervision branch like a confirmed delivery, and records the attempt and the confirm result in the bounded extension log when opted in.
 - A failed confirmation for a stale successor that spares a newer arm started by a repair.
 - A repair, a scheduled retry, and a deferred close over a dead-but-unclosed arm child that each start a fresh arm instead of stalling.
-- A wake an interrupt moved out of Pi's queue, after which the next wake is sent afresh, and a captain prompt carrying a restored wake consumes it.
+- A wake an interrupt moved out of Pi's queue, after which the next wake is sent afresh, and a person prompt carrying a restored wake consumes it.
 
 The guard and session-start suites prove that active generation evidence tolerates a fresh-beacon handoff.
 They also prove that a legacy or handoff-phase watcher marker from an absent replacement extension still raises the outage diagnostic.
@@ -414,12 +420,12 @@ They also prove that a legacy or handoff-phase watcher marker from an absent rep
 - A take-over that stays quiet after a confirmed TERM, including one that lands inside a herdr event wait, still surfaces queued work and self-exit downtime, and attaches without stopping a cycle the named arm does not own.
 - The disposable-checkout arm refusal.
 - The home-gone and state-gone watcher exits.
-- The test reaper that stops a watcher armed for a temporary home.
+- The test reaper that stops a watcher armed for a temporary instance.
 
 `tests/fm-watch-recovery-loop.test.sh` covers:
 
 - The once-per-generation announcement bound with the real Pi extension against a refused handling handshake.
-- A handling successor that must surface a real crew event instead of going blind.
+- A handling successor that must surface a real worker event instead of going blind.
 - A handling successor that resurfaces a row appended between its predecessor's close and its own startup handoff.
 
 `tests/fm-watch-triage.test.sh` proves TERM stops a watcher blocked inside a poll's pane capture and still releases its lock and records an acknowledgeable stop.

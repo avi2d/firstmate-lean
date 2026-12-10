@@ -56,7 +56,7 @@ SH
           FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
           FM_CONFIG_OVERRIDE="$home/config" bash -c \
           'printf "%s\n" "$$" > "$FM_HOME/hold-pid"; exec "$@"' _ \
-          "$ROOT/bin/fm-captain-hold.sh" hold "$id" --reason "Choose for B" --origin origin-b \
+          "$ROOT/bin/fm-person-hold.sh" hold "$id" --reason "Choose for B" --origin origin-b \
           > "$home/hold.out" 2> "$home/hold.err" || rc=$?
         [ "$rc" -eq 143 ] || fail "the hold was not interrupted by TERM: $rc"
         assert_absent "$home/restore-refused" "an interrupted hold attempted restoration"
@@ -207,7 +207,7 @@ SH
       if run_captain "$home" complete "$origin" "$entry" > "$home/self.out" 2> "$home/self.err"; then
         fail "complete accepted aliased self-inventory $origin/$entry"
       fi
-      assert_grep 'cannot be its own captain-call inventory entry' "$home/self.err" \
+      assert_grep 'cannot be its own person-call inventory entry' "$home/self.err" \
         "the alias refusal did not identify self-inventory"
       printf 'decisions_reviewed=1\ndecision_keys=%s\n' "$entry" >> "$home/state/$origin.meta"
       if run_captain "$home" verify "$origin" > "$home/verify.out" 2> "$home/verify.err"; then

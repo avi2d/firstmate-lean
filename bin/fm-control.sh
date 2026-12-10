@@ -115,7 +115,7 @@ esac
 fm_refuse_if_gate_agent
 
 if [ -z "${FM_HOME+x}" ] || [ -z "${FM_HOME:-}" ]; then
-  echo "error: FM_HOME is not set; fm-control refuses to resolve a task without an explicit firstmate home" >&2
+  echo "error: FM_HOME is not set; fm-control refuses to resolve a task without an explicit firstmate instance" >&2
   exit 1
 fi
 [ -d "$FM_HOME" ] || {
@@ -339,8 +339,8 @@ fm_control_remote_worker() {
       *'unknown remote worker command'*) die "task $ID runs on a remote code root older than this home; update that host before driving worker lifecycle from here (hop exit $hop_rc)" ;;
     esac
     case "$hop_rc" in
-      124) die "task $ID remote $VERB did not complete within ${FM_CONTROL_REMOTE_BUDGET}s; completion unknown - verify with bin/fm-crew-state.sh before retrying" ;;
-      255) die "task $ID remote $VERB lost its transport; completion unknown - verify with bin/fm-crew-state.sh before retrying" ;;
+      124) die "task $ID remote $VERB did not complete within ${FM_CONTROL_REMOTE_BUDGET}s; completion unknown - verify with bin/fm-worker-state.sh before retrying" ;;
+      255) die "task $ID remote $VERB lost its transport; completion unknown - verify with bin/fm-worker-state.sh before retrying" ;;
     esac
     die "task $ID remote $VERB refused on $(fm_meta_get "$META" remote_host) (hop exit $hop_rc; the hop stderr above has the reason)"
   fi
@@ -851,7 +851,7 @@ resolve_relaunch_profile() {
   fi
   fm_worker_account_select "$TARGET_HARNESS" "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" \
     "$account_model" "$TARGET_HARNESS" >/dev/null || return 1
-  # Likewise config/crew-exclude-tools: a malformed file, or a replacement
+  # Likewise config/worker-exclude-tools: a malformed file, or a replacement
   # runtime that cannot hide the listed tools, refuses here, before the old
   # agent stops.
   fm_exclude_tools_check "$TARGET_HARNESS" 0 "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" >/dev/null || return 1
@@ -869,7 +869,7 @@ safe_checkpoint() {
   [ -d "$WT" ] || die "task $ID's recorded worktree $WT is missing; refusing to relaunch and lose track of its work"
   fm_worktree_other_record "$STATE" "$META" "$WT" || other_rc=$?
   case "$other_rc" in
-    0) die "task $ID's recorded worktree $WT is also task $FM_WORKTREE_OTHER_ID's recorded $FM_WORKTREE_OTHER_FIELD ($FM_WORKTREE_OTHER_META), so it may now hold $FM_WORKTREE_OTHER_ID's work rather than $ID's; refusing to relaunch $ID into it. Reconcile whichever record is wrong (bin/fm-crew-state.sh $ID; bin/fm-crew-state.sh $FM_WORKTREE_OTHER_ID), then relaunch" ;;
+    0) die "task $ID's recorded worktree $WT is also task $FM_WORKTREE_OTHER_ID's recorded $FM_WORKTREE_OTHER_FIELD ($FM_WORKTREE_OTHER_META), so it may now hold $FM_WORKTREE_OTHER_ID's work rather than $ID's; refusing to relaunch $ID into it. Reconcile whichever record is wrong (bin/fm-worker-state.sh $ID; bin/fm-worker-state.sh $FM_WORKTREE_OTHER_ID), then relaunch" ;;
     1) ;;
     *) die "could not prove no other task records task $ID's worktree $WT ($FM_LOCAL_FIRSTMATE_ERROR); refusing to relaunch" ;;
   esac

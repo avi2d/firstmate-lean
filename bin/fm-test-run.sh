@@ -369,7 +369,7 @@ family_for_basename() {
     fm-pr-state-live-e2e.test.sh|\
     fm-quota-array-dispatch-live-e2e.test.sh|\
     fm-herdr-submit-confirm-live-e2e.test.sh|\
-    fm-agent-sandbox-live-e2e.test.sh|\
+    fm-agent-sandbox-live-e2e.test.sh|fm-extension-reload-live.test.sh|\
     fm-read-repetition-live.test.sh|fm-remote-only-tests-live.test.sh)
       printf '%s\n' live-harness-optin
       ;;
@@ -1582,6 +1582,9 @@ families_for_changed_path() {
       printf '%s\n' __script__:fm-pi-primary-types.test.sh
       printf '%s\n' live-harness-optin
       ;;
+    tests/fixtures/fm-extension-reload-live.mjs)
+      printf '%s\n' __script__:fm-extension-reload-live.test.sh
+      ;;
     bin/fm-sessionstart-run.sh|\
     .pi/extensions/fm-primary-turnend-guard.ts)
       # The run tier's two harness-supplied facts (source vocabulary and
@@ -1667,8 +1670,8 @@ families_for_changed_path() {
       ;;
     bin/fm-lint.sh|bin/fm-lint-workflows.sh|bin/fm-install-shellcheck.sh|\
     bin/fm-install-actionlint.sh|\
-    bin/fm-brief.sh|bin/fm-ensure-agents-md.sh|bin/fm-crew-state.sh|\
-    bin/fm-captain-hold.sh|bin/fm-hold-reason-lib.sh|bin/fm-decision-hold.sh|bin/fm-supervision*|bin/fm-transition-lib.sh|\
+    bin/fm-brief.sh|bin/fm-ensure-agents-md.sh|bin/fm-worker-state.sh|    bin/fm-crew-state.sh|bin/fm-captain-hold.sh|bin/fm-captain-check.sh|\
+    bin/fm-person-hold.sh|bin/fm-hold-reason-lib.sh|bin/fm-decision-hold.sh|bin/fm-supervision*|bin/fm-transition-lib.sh|\
     bin/fm-operational-input.sh|bin/fm-tasks-axi-lib.sh|\
     bin/fm-primary-scope-lib.sh|bin/fm-project-mode.sh|bin/fm-forge-detect.sh|bin/fm-promote.sh|\
     bin/fm-ff-lib.sh|bin/fm-gotmp*|bin/*pretool*)
@@ -1763,7 +1766,7 @@ families_for_changed_path() {
     tests/*)
       printf '%s\n' "__unmapped__:$path"
       ;;
-    README.md|LICENSE|assets/*|docs/*|.gitignore)
+    README.md|LICENSE|assets/*|docs/*|.gitignore|.greptile/rules.md|VISION.md|skills/*)
       ;;
     *)
       if [ -e "$path" ]; then

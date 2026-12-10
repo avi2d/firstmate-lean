@@ -16,9 +16,9 @@ This skill is the single owner of Firstmate's project-management procedure.
 
 ## Preconditions and registry
 
-Projects live flat under `projects/`, and `data/projects.md` is the private fleet registry.
-Use the registry format and parser contract owned by the header of `bin/fm-project-mode.sh`.
-Keep each registry description useful for identifying the project, but keep delivery posture, captain-private state, and detailed project knowledge in their existing designated homes.
+Projects live flat under `projects/`, and `data/projects.json` is the private worker registry.
+Use the registry format and parser contract owned by `bin/fm-projects-lib.sh`.
+Keep each registry description useful for identifying the project, but keep delivery posture, person-private state, and detailed project knowledge in their existing designated instances.
 Do not turn the registry into project documentation.
 
 Check the project ownership record before filing work for a project not registered here.
@@ -54,11 +54,11 @@ Never register the binding from detection alone, and never re-derive it later fr
 `bin/fm-forge-detect.sh` never proposes `forge=forgejo`, so for a remote that may be Forgejo or Gitea ask the user and register `forge=forgejo` only on that confirmation.
 A forge composes with `no-mistakes`, `direct-PR`, and `no-mistakes-prod-only` (`forge=external` with `direct-PR` only), and the registry refuses it on `local-only`, which publishes nothing; a Gerrit-hosted project kept local registers `local-only` with no forge token.
 `yolo` is inactive on a `forge=gerrit` project, so never propose `+yolo` alongside it.
-`forge=external` marks a project whose review tool uploads its own snapshot, so workers never push a task branch to its shared origin: it is never detected, so register it only on the user's confirmation, as `[direct-PR forge=external]` with no `+yolo`, and only once the home has `config/external-review.md` (`docs/configuration.md` "External review tool").
+`forge=external` marks a project whose review tool uploads its own snapshot, so workers never push a task branch to its shared origin: it is never detected, so register it only on the user's confirmation, as `[direct-PR forge=external]` with no `+yolo`, and only once the instance has `config/external-review.md` (`docs/configuration.md` "External review tool").
 `bin/fm-project-mode.sh`'s header owns the binding and `bin/fm-dod-lib.sh` owns what it changes for a worker.
 The optional `pr=manual` token marks a `no-mistakes` project whose PR title and body a person writes, so the pipeline's `pr` step must not rewrite them; register it only on the user's confirmation, with no `forge=` token (`docs/configuration.md` "PR text selection").
 
-On a home with `config/host-order`, ask whether the project may use rented machines.
+On an instance with `config/host-order`, ask whether the project may use rented machines.
 Register `+own` after the mode only on the user's word, and write `host=` as the list `bin/fm-host-order.sh expected` prints, with `--own` for a `+own` project.
 `docs/configuration.md` "Machine order" owns the rule.
 

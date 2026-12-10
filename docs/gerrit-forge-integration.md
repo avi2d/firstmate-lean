@@ -1,7 +1,7 @@
 # Gerrit forge integration
 
 This note is the design reasoning for giving Firstmate a forge axis, worked through Gerrit because Gerrit is the case that forces it.
-It is written for whoever integrates a forge with Firstmate rather than for the operator of any one fleet, so it argues about axes, vocabulary, and ownership, and never about which projects should be registered how.
+It is written for whoever integrates a forge with Firstmate rather than for the operator of any one workers, so it argues about axes, vocabulary, and ownership, and never about which projects should be registered how.
 Every question it raises is answered, and each decision is stated in the body where the reasoning for it sits rather than collected into a list at the end.
 
 The mechanics it reasons about have their own owners.
@@ -115,7 +115,7 @@ Shape is not varying *with* mode there, it is varying *inside* every value of mo
 Shape already exists on GitHub, it predates Gerrit entirely, and it is load-bearing in four places today:
 
 - `bin/fm-pr-merge.sh` defaults a GitHub merge to `--squash` when the caller selects no method.
-- `bin/fm-fleet-sync.sh`'s branch pruning reasons about it explicitly, dropping the ancestry check on the grounds that pull requests in this fleet are squash-merged, so a merged branch is never an ancestor and such a check would prune nothing.
+- `bin/fm-fleet-sync.sh`'s branch pruning reasons about it explicitly, dropping the ancestry check on the grounds that pull requests in this workers are squash-merged, so a merged branch is never an ancestor and such a check would prune nothing.
 - `bin/fm-teardown.sh`'s landed-work test accepts content present in the default branch precisely because a squash collapses the branch's commits and per-commit patch identities stop matching.
 - `bin/fm-ff-lib.sh` reconciles a clean remote code-root divergence through a content-level merge proof, as happens after an upstream squash merge.
 
@@ -166,7 +166,7 @@ The origin URL already selects which tool to call, the tool then declares its ow
 Be precise about what that removes and what it does not.
 It removes the per-project declaration, which is the part capable of disagreeing with reality.
 It does not remove the mapping, because something must still get from a remote URL to the right tool before any tool can be asked anything, and that something is Firstmate.
-The question is therefore not whether Firstmate holds forge knowledge, since it does either way, but whether it holds one thin host-pattern mapping for the whole fleet or one annotation per project.
+The question is therefore not whether Firstmate holds forge knowledge, since it does either way, but whether it holds one thin host-pattern mapping for the whole workers or one annotation per project.
 
 Framed that way the mapping has a real advantage, for a reason that has nothing to do with Gerrit.
 A host pattern is written once and is then either wrong for every project on that host or right for every project on it, which is a failure mode that announces itself on first use.
@@ -248,7 +248,7 @@ The forge property Firstmate carries for GitLab is no property at all, only a ta
 The question this raises for Gerrit is whether the stack-versus-squash glue belongs on the same side of that line.
 **It does: the shape mechanics live in the forge tool.**
 Section 3 settles what that tool is asked to be: it executes the mechanics and is never asked to declare its own semantics, because the project record already carries the binding.
-A third candidate home came onto the board after this choice was made, and it is argued below rather than left implicit.
+A third candidate instance came onto the board after this choice was made, and it is argued below rather than left implicit.
 
 The case for it is that this is forge mechanics through and through.
 Producing a stack of changes under a topic means giving each commit a `Change-Id`, pushing once to `refs/for/<branch>` with a topic option, and reasoning about the parent chain that makes the stack a stack.
@@ -314,7 +314,7 @@ That matters more on a forkless forge, for the reason section 4 gives: the worke
 
 ### A third place the mechanics could live
 
-Two homes for the shape mechanics have been weighed so far, Firstmate and a forge tool Firstmate calls.
+Two instances for the shape mechanics have been weighed so far, Firstmate and a forge tool Firstmate calls.
 There is a third, and it deserves arguing as a peer rather than a footnote, because it was not in view when the choice above was made.
 no-mistakes already carries a multi-forge abstraction, with a `Provider` type, per-provider packages, and a per-repository execution context, and Gerrit support could be contributed there natively following the pattern its six existing providers follow.
 
@@ -330,7 +330,7 @@ It removes one caller of the forge tool's publication mechanics rather than the 
 
 The case against is a dependency the other two options do not carry.
 Gerrit support upstream lands when that project decides it lands, at whatever scope its maintainers accept, and a forge needed now cannot be scheduled against someone else's roadmap.
-A tool under our own hand ships when we ship it.
+A tool under our own hand delivers when we deliver it.
 The honest reading is that the upstream route removes the publication duplication on the pipeline-driven path, not all of it, and pays for that with a schedule we do not control.
 
 **So: build ours now, contribute upstream later.**

@@ -76,7 +76,7 @@ if [ "${FM_TEST_SPAWN_ERROR:-0}" = 1 ]; then
   printf 'notice: starting\nerror: missing required account\nerror: secondary failure\n' >&2
   exit 1
 fi
-if [ -f "$FM_HOME/config/crew-dispatch.json" ] && [ ! -f "$FM_HOME/data/$id/dispatch-resolution.json" ]; then exit 8; fi
+if [ -f "$FM_HOME/config/worker-dispatch.json" ] && [ ! -f "$FM_HOME/data/$id/dispatch-resolution.json" ]; then exit 8; fi
 kind=ship
 for arg in "$@"; do [ "$arg" != --scout ] || kind=scout; done
 printf '%s\n' "$@" > "$FM_HOME/state/$id.args"
@@ -84,7 +84,7 @@ printf 'window=fm-remote:w1:fm-%s\nbackend=herdr\nendpoint_task_id=%s\nherdr_ses
 printf 'working: reading brief\n' > "$FM_HOME/state/$id.status"
 SH
 chmod +x "$FAKE_ROOT/bin/fm-spawn.sh"
-printf '# Task\n## Captain\x27s intent\nIndependent request.\n\n## Firstmate spec\nExact constraints.\n' > "$TMP_ROOT/brief"
+printf '# Task\n## Captain\x27s intent\nIndependent request.\n\n## Orchestrator spec\nExact constraints.\n' > "$TMP_ROOT/brief"
 out=$(FM_TEST_SPAWN_ERROR=1 FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" bash "$FAKE_ROOT/bin/fm-remote-worker-control.sh" launch scout-error alpha scout - - fm/ - pi - - herdr < "$TMP_ROOT/brief" 2>&1) && fail "failed spawn reported success"
 printf '%s\n' "$out" | grep -Fx 'error: host-local worker launch failed: error: missing required account' >/dev/null || fail "host launch failure did not name its first error: $out"
 pass "failed remote spawn identifies its first error instead of only a generic failure"
@@ -110,17 +110,17 @@ assert_grep '--local' "$HOME_DIR/state/scout-c.args" "host spawn did not overrid
 assert_grep "$HOME_DIR/state/scout-c.status" "$HOME_DIR/data/scout-c/brief.md" "remote scaffold retained main paths"
 printf '%s\n' "$out" | grep -Fx 'target=fm-remote:w1:fm-scout-c' >/dev/null || fail "launch omitted route"
 pass "remote launch rebuilds the brief and returns the host endpoint"
-{ printf '# Task\n'; sleep 0.2; printf '## Captain\x27s intent\nComplete request.\n\n## Firstmate spec\nComplete constraints.\n'; } | \
+{ printf '# Task\n'; sleep 0.2; printf '## Captain\x27s intent\nComplete request.\n\n## Orchestrator spec\nComplete constraints.\n'; } | \
   FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" bash "$FAKE_ROOT/bin/fm-remote-worker-control.sh" launch scout-d alpha scout - - fm/ - pi - - herdr >/dev/null \
   || fail "launch dropped a brief split across pipe writes"
 assert_grep 'Complete constraints.' "$HOME_DIR/data/scout-d/brief.md" "split brief lost its second write"
 pass "launch reads every part of a streamed brief"
 cat > "$TMP_ROOT/fenced-lab-brief" <<'BRIEF'
 # Task
-## Captain's intent
+## Person's intent
 Replay the failure in a disposable Herdr endpoint.
 
-## Firstmate spec
+## Orchestrator spec
 Use the isolated test entry point.
 
 ```markdown
@@ -140,7 +140,7 @@ SH
 chmod +x "$TMP_ROOT/fake-bin/uname"
 PATH="$TMP_ROOT/fake-bin:$PATH" BRIEF_TEST_OS=Darwin FM_ROOT_OVERRIDE=/Users/example/firstmate FM_HOME="$TMP_ROOT/main" \
   "$ROOT/bin/fm-brief.sh" scout-e alpha --scout --herdr-lab >/dev/null
-awk '$0 == "{TASK}" {print "Inspect the session."; next} $0 == "{FIRSTMATE_SPEC}" {print "Use the lab."; next} {print}' "$TMP_ROOT/main/data/scout-e/brief.md" > "$TMP_ROOT/lab-brief"
+awk '$0 == "{TASK}" {print "Inspect the session."; next} $0 == "{ORCHESTRATOR_SPEC}" {print "Use the lab."; next} {print}' "$TMP_ROOT/main/data/scout-e/brief.md" > "$TMP_ROOT/lab-brief"
 assert_grep '/Users/example/firstmate' "$TMP_ROOT/lab-brief" "source brief did not contain a parent path"
 assert_grep '# Simulator' "$TMP_ROOT/lab-brief" "source brief did not contain a Simulator section"
 PATH="$TMP_ROOT/fake-bin:$PATH" FM_ROOT_OVERRIDE=/Users/example/firstmate FM_HOME="$HOME_DIR" \
@@ -156,11 +156,11 @@ assert_no_grep '# Simulator' "$HOME_DIR/data/scout-e/brief.md" "Linux worker bri
 rm "$TMP_ROOT/fake-bin/uname"
 pass "remote lab scaffold uses the execution host clone and paths instead of the parent Mac paths"
 FM_HOME="$TMP_ROOT/main" "$ROOT/bin/fm-brief.sh" ship-one alpha --mode direct-PR --forge forgejo >/dev/null
-awk '$0 == "{TASK}" {print "Implement the request."; next} $0 == "{FIRSTMATE_SPEC}" {print "Use the selected forge."; next} {print}' "$TMP_ROOT/main/data/ship-one/brief.md" > "$TMP_ROOT/ship-brief"
+awk '$0 == "{TASK}" {print "Implement the request."; next} $0 == "{ORCHESTRATOR_SPEC}" {print "Use the selected forge."; next} {print}' "$TMP_ROOT/main/data/ship-one/brief.md" > "$TMP_ROOT/ship-brief"
 FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" bash "$FAKE_ROOT/bin/fm-remote-worker-control.sh" launch ship-one alpha ship direct-PR off fm/ - pi - - herdr < "$TMP_ROOT/ship-brief" >/dev/null || fail "remote ship launch failed"
 assert_grep 'Delivery contract: mode=direct-PR forge=forgejo' "$HOME_DIR/data/ship-one/brief.md" "host scaffold lost the selected forge"
 pass "remote ship preserves the forge delivery contract"
-printf '{}\n' > "$HOME_DIR/config/crew-dispatch.json"
+printf '{}\n' > "$HOME_DIR/config/worker-dispatch.json"
 cat > "$FAKE_ROOT/bin/fm-dispatch-resolve.sh" <<'SH'
 #!/usr/bin/env bash
 printf '{"status":"off"}\n' > "$(dirname "$1")/dispatch-resolution.json"
@@ -215,8 +215,10 @@ pass "remote crew-state relays the execution-home state line"
 
 mkdir -p "$TMP_ROOT/ensure-origin"
 fm_git_init_commit "$TMP_ROOT/ensure-origin/gamma"
-ensure() {  # <project> <mode> <origin>
-  printf '%s\n- %s [direct-PR] - fixture (added 2026-01-01)\n' "$3" "$1" | FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" ensure-project "$1" "$2" 2>&1
+ensure() {  # <project> <mode> <origin>; ships the canonical JSON record a JSON-registry home sends
+  local rec
+  rec=$(jq -cn --arg n "$1" --arg m "$2" --arg r "$3" '{($n): {mode: $m, yolo: false, repo: $r}}') || return 1
+  printf '%s\n%s\n' "$3" "$rec" | FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" ensure-project "$1" "$2" 2>&1
 }
 out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma") || fail "ensure-project refused a project the host lacks: $out"
 printf '%s\n' "$out" | grep -Fx 'project=gamma clone=created' >/dev/null || fail "ensure-project did not report the new clone: $out"
@@ -225,7 +227,8 @@ if compgen -G "$HOME_DIR/projects/.clone-*" >/dev/null; then fail "ensure-projec
 pass "ensure_project_clones_a_missing_project_instead_of_leaving_it_for_a_manual_clone"
 out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma") || fail "a repeated ensure-project failed: $out"
 printf '%s\n' "$out" | grep -Fx 'project=gamma clone=present' >/dev/null || fail "a repeated ensure-project recloned: $out"
-[ "$(grep -c '^- gamma ' "$HOME_DIR/data/projects.md")" = 1 ] || fail "a repeated ensure-project duplicated the registry line"
+[ "$(jq -r 'keys | map(select(. == "gamma")) | length' "$HOME_DIR/data/projects.json")" = 1 ] || fail "a repeated ensure-project duplicated the registry record"
+[ "$(jq -r '.gamma.repo' "$HOME_DIR/data/projects.json")" = "$TMP_ROOT/ensure-origin/gamma" ] || fail "ensure-project recorded a different repository than it shipped"
 pass "ensure_project_registers_the_project_once_instead_of_duplicating_the_line_on_repeat"
 git -C "$HOME_DIR/projects/gamma" remote set-url origin "$TMP_ROOT/ensure-origin/gamma.git" || fail "the fixture could not retarget the clone origin"
 out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma") || fail "ensure-project refused the same repository over a .git suffix: $out"
@@ -276,3 +279,16 @@ printf '%s\n' "$out" | grep -Fx 'free_pct=40' >/dev/null || fail "remote disk mi
 pass "remote disk reports mount and free space from the execution home filesystem"
 if FM_TEST_DF=fail PATH="$TMP_ROOT/fake-bin:$PATH" FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" disk >/dev/null 2>&1; then fail "remote disk answered when df failed"; fi
 pass "remote disk refuses instead of reporting a guessed free space"
+fm_write_meta "$HOME_DIR/state/states-bad.meta" \
+  "window=fm-remote:w9:p9" "endpoint_task_id=states-bad" \
+  "backend=bogus" "worktree=$TMP_ROOT/worktree" "project=$TMP_ROOT/project" "kind=ship" "harness=pi"
+out=$(PATH="$TMP_ROOT/fake-bin:$PATH" FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" states scout-a ghost states-bad) || fail "remote states refused a mixed batch: $out"
+printf '%s\n' "$out" | grep -Fx 'id=scout-a' >/dev/null || fail "remote states lost the valid task block: $out"
+printf '%s\n' "$out" | grep -Fx 'backend=herdr' >/dev/null || fail "remote states lost the valid endpoint backend: $out"
+printf '%s\n' "$out" | grep -Fx 'target=fm-remote:w1:p1' >/dev/null || fail "remote states lost the valid endpoint target: $out"
+[ -n "$(printf '%s\n' "$out" | sed -n '/^id=scout-a$/,/^$/s/^state=//p')" ] || fail "remote states reported no state for the valid task: $out"
+printf '%s\n' "$out" | grep -A1 -Fx 'id=ghost' | grep -Fx 'state=missing' >/dev/null || fail "remote states misreported the missing task: $out"
+printf '%s\n' "$out" | grep -A1 -Fx 'id=states-bad' | grep -Fx 'state=unknown' >/dev/null || fail "remote states let one bad endpoint refuse the rest of the batch: $out"
+pass "remote states answers one block per task instead of refusing the batch on a bad endpoint"
+if PATH="$TMP_ROOT/fake-bin:$PATH" FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" states >/dev/null 2>&1; then fail "remote states answered a batch with no task id"; fi
+pass "remote states refuses a batch with no task id"

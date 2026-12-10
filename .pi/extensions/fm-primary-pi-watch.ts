@@ -12,18 +12,6 @@
 // state/extensions/pi-primary-watch/session-replacement-actionable.json.
 // Terminal quit leaves the final generation stopped so late callbacks cannot rearm.
 // Stale callbacks from a prior generation are no-ops against the active replacement.
-//
-// Delivery versus consumption (stated once here):
-// A main follow-up is delivered once Pi accepts it (sendUserMessage resolves).
-// The successor pipeline never waits for the model to read it: a follow-up
-// queued while main is streaming joins the running run without ever raising
-// before_agent_start, so waiting on that event stalls every later close.
-// Consumption is tracked only so a replacement can replay a follow-up Pi had
-// not consumed. An idle main consumes at a prompt-bearing before_agent_start;
-// a streaming main consumes at the user message_start carrying the exact wake
-// text. A no-prompt custom trigger cannot consume it, even with equal content.
-// Either user boundary finishes the pending record, and a still-unconsumed
-// record rides the replacement handoff.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
@@ -100,7 +88,7 @@ type SessionGeneration = {
   seq: number;
   pendingActionables: PendingActionableClose[];
   cleanupFailure: string;
-  // Main follow-ups Pi has accepted but not yet consumed, by pending token.
+  // Main wakes Pi has accepted but not yet consumed, by pending token.
   // Never cleared at shutdown: a delivery continuation that runs after the
   // replacement began reads it to tell a main-queued wake (replayed) from a
   // branch-handled one (finished).
@@ -692,12 +680,23 @@ export default function (pi: ExtensionAPI) {
     }
   }
 
+  function agentIsBusy(): boolean {
+    if (typeof sessionQueue?.isIdle !== "function") return false;
+    try {
+      return !sessionQueue.isIdle();
+    } catch {
+      return false;
+    }
+  }
+
   async function sendWake(
     owner: SessionGeneration,
     message: string,
     pending?: PendingActionableClose,
   ): Promise<boolean> {
     if (!generationIsLive(owner)) return false;
+    // A followUp queued while streaming waits for the whole turn to end.
+    const deliverAs = agentIsBusy() ? "steer" : "followUp";
     const content = encodeFirstmateOperationalInput(
       "watcher",
       `FIRSTMATE WATCHER WAKE: ${message}\n\nRun bin/fm-wake-drain.sh first.`,
@@ -717,7 +716,7 @@ export default function (pi: ExtensionAPI) {
     const wake = pending ? { content, pending: [...dropped, pending] } : undefined;
     if (wake) for (const joined of wake.pending) owner.unconsumedWakes.set(joined.token, wake);
     try {
-      await pi.sendUserMessage(content, { deliverAs: "followUp" });
+      await pi.sendUserMessage(content, { deliverAs });
     } catch (error) {
       if (wake) {
         for (const [token, accepted] of owner.unconsumedWakes) {
@@ -727,15 +726,15 @@ export default function (pi: ExtensionAPI) {
       throw error;
     }
     // Accepted by Pi. A generation replaced while Pi was accepting it may
-    // have lost the follow-up with the old session, so report it undelivered
+    // have lost the wake with the old session, so report it undelivered
     // and let the replacement replay the still-pending record.
     return generationIsLive(owner);
   }
 
-  // Pi consumed a main follow-up: an idle main at before_agent_start, a
+  // Pi consumed a main wake: an idle main at before_agent_start, a
   // streaming main at the user message_start that joins the running run.
   function consumeWake(owner: SessionGeneration, text: string): void {
-    // An interrupt moves a queued wake into the editor, where the captain may
+    // An interrupt moves a queued wake into the editor, where the person may
     // add words before sending it.
     const wake = [...owner.unconsumedWakes.values()].find((candidate) => text.includes(candidate.content));
     if (!wake) return;
@@ -981,7 +980,7 @@ export default function (pi: ExtensionAPI) {
             }
             const awaitingConsumption = owner.unconsumedWakes.has(pending.token);
             if (awaitingConsumption && !generationIsLive(owner)) {
-              // Pi accepted the follow-up, then the session was replaced before
+              // Pi accepted the wake, then the session was replaced before
               // this continuation ran: the shutdown persisted the still-pending
               // record, so a replacement waiting on this claim must replay it.
               settleClaim("failed");

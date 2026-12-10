@@ -7,7 +7,7 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/fm-captain-hold-helpers.sh"
 
 # A board answer must reach the keyed-answer intake through the RUNNER, not just
-# through a hand-fed `answers` call. The captain answered ten calls on a bearings
+# through a hand-fed `answers` call. The person answered ten calls on a bearings
 # board, the board accepted them, and nothing collected them: the source that
 # collects a board is a supervised process, and while it was not running the
 # board went on presenting as armed. Everything between the captured result and
@@ -56,7 +56,7 @@ SH
     "the captured board answer produced no wake: $queue"
 
   show=$(tasks_in "$home" show sample-board-call --full)
-  assert_contains "$show" "state: done" "the board answer did not close the captain call"
+  assert_contains "$show" "state: done" "the board answer did not close the person call"
   assert_contains "$show" "north" "the board answer lost the captain's selection"
   assert_contains "$show" "the captured result $sid sequence 1" \
     "the recorded answer did not name the board result that carried it"
@@ -121,7 +121,7 @@ SH
     || fail "the recorded label lost the UTF-8 bytes of its cyrillic words"
   ! LC_ALL=C grep -q "$(printf '[^\xc3]\xe9')" "$stored" \
     || fail "the recorded answer holds a lone latin-1 byte, so it is no longer valid UTF-8"
-  pass "a board answer keeps the captain's non-ASCII words byte for byte"
+  pass "a board answer keeps the person's non-ASCII words byte for byte"
 }
 
 # A grilling round is one captain-held task answered by one board submission
@@ -310,7 +310,7 @@ test_chat_channel_feeds_the_same_keyed_answer_intake() {
     || fail "the answer text never reached the worker's durable inbox record"
   show=$(tasks_in "$home" show "$id-decision-chat-choice" --full)
   assert_contains "$show" "state: done" "a chat answer left the legacy row open"
-  assert_contains "$show" "Answer: go with option A" "the chat-answered row lost the captain answer"
+  assert_contains "$show" "Answer: go with option A" "the chat-answered row lost the person answer"
 
   : > "$home/send.log"
   env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" \
@@ -321,7 +321,7 @@ test_chat_channel_feeds_the_same_keyed_answer_intake() {
   show=$(tasks_in "$home" show sample-chat-followup --full)
   assert_contains "$show" "state: done" "a chat answer left the task-id call open"
   assert_contains "$show" "Resolution mode: answered" "the chat-answered call did not record its close path"
-  assert_contains "$show" "Answer: take the second option" "the chat-answered call lost the captain answer"
+  assert_contains "$show" "Answer: take the second option" "the chat-answered call lost the person answer"
   assert_contains "$show" "answer sent to $id" "the chat-answered call lost its channel provenance"
 
   : > "$home/send.log"
@@ -376,7 +376,7 @@ test_origin_slug_validation_precedes_path_construction() {
 # Reconstructs the 2026-08-06 loss with synthetic names: the answer was posted
 # as a `resolved [key=...]` line and nothing else, so the status fold went quiet
 # while the durable captain-held task stayed open and kept reading as if the
-# captain had never spoken. Both identities that can carry a captain call must
+# captain had never spoken. Both identities that can carry a person call must
 # be caught - the collapsed one (the key IS the task id) and the legacy derived
 # one a pre-collapse origin minted - and the report must reach the drain, which
 # is where firstmate actually looks.
@@ -390,11 +390,11 @@ test_status_resolution_over_an_open_hold_is_signalled() {
   run_captain "$home" hold sample-route-call \
     --title "Choose route: north or south" --reason "captain route choice pending" \
     --repo sample --origin "$id" >/dev/null \
-    || fail "could not register the collapsed-identity captain call"
+    || fail "could not register the collapsed-identity person call"
   run_captain "$home" hold "$id-decision-access" \
     --title "Open or restricted sample access" --reason "captain access choice pending" \
     --repo sample --origin "$id" >/dev/null \
-    || fail "could not register the legacy-identity captain call"
+    || fail "could not register the legacy-identity person call"
   cat > "$home/state/$id.status" <<'EOF'
 working: report drafted
 needs-decision [key=sample-route-call]: north or south
@@ -419,7 +419,7 @@ EOF
     || fail "the drain section omitted the legacy-identity divergence: $drain"
 
   # It signals; it never closes. Both records must survive the report unchanged,
-  # because closing a captain call wrongly removes it from review entirely.
+  # because closing a person call wrongly removes it from review entirely.
   assert_grep "sample-route-call" "$home/data/backlog.md" "the report must not remove the captain-held task"
   tasks_in "$home" show sample-route-call --full | grep -E '^  held: yes' >/dev/null \
     || fail "the report released or closed the captain-held task"
@@ -427,10 +427,10 @@ EOF
     || fail "the report rewrote the status log"
 
   # And it names BOTH reconciliation directions. A status resolution is not proof
-  # the captain ruled: one of the real cases dissolved because its premise was
+  # the person ruled: one of the real cases dissolved because its premise was
   # false and another was a question of fact whose first reading was wrong, so
   # the only safe instruction is "reconcile with what actually happened".
-  printf '%s\n' "$drain" | grep -F 'fm-captain-hold.sh answer' >/dev/null \
+  printf '%s\n' "$drain" | grep -F 'fm-person-hold.sh answer' >/dev/null \
     || fail "the drain section does not say how to record the captain's answer: $drain"
   printf '%s\n' "$drain" | grep -F 're-open the status decision' >/dev/null \
     || fail "the drain section does not offer the re-open direction: $drain"
@@ -438,7 +438,7 @@ EOF
 }
 
 # The false-signal boundary, driven by the shapes that are genuinely fine. A
-# captain call whose deliverable IS the decision has no routed work item at all,
+# person call whose deliverable IS the decision has no routed work item at all,
 # and that is legitimate: routed work must never be part of the test. Nor may a
 # verified `captain-held` transfer, a still-open status decision, an already
 # answered call, or an ordinary task that merely had a keyed question answered.
@@ -450,10 +450,10 @@ test_legitimate_holds_produce_no_divergence_signal() {
     || fail "could not create the investigation fixture"
   write_origin_meta "$home" "$id"
 
-  # (1) The decision IS the deliverable: held for the captain, nothing routed,
+  # (1) The decision IS the deliverable: held for the person, nothing routed,
   # no status line anywhere naming it.
   run_captain "$home" hold sample-standalone-call \
-    --title "Adopt the sample naming convention" --reason "captain call with no routed work" \
+    --title "Adopt the sample naming convention" --reason "person call with no routed work" \
     --repo sample >/dev/null || fail "could not register the deliverable-is-the-decision call"
   # (2) The verified transfer: still open structurally, closed on the status side
   # by the captain-held verb command_complete writes.
@@ -467,8 +467,8 @@ test_legitimate_holds_produce_no_divergence_signal() {
   answer="$home/answer.txt"
   printf 'Export as CSV.\n' > "$answer"
   run_captain "$home" answer sample-answered-call --decision-file "$answer" >/dev/null \
-    || fail "could not record the captain answer fixture"
-  # (5) An ordinary in-flight work item that is not held for the captain.
+    || fail "could not record the person answer fixture"
+  # (5) An ordinary in-flight work item that is not held for the person.
   tasks_in "$home" add sample-plain-work "Ordinary sample work" --kind ship --repo sample --start >/dev/null \
     || fail "could not create the ordinary work fixture"
 
@@ -496,7 +496,7 @@ EOF
   fi
   printf '%s\n' "$drain" | grep -F 'sample-open-call' >/dev/null \
     || fail "setup error: the still-open decision should still reach OPEN DECISIONS: $drain"
-  pass "a captain call with no routed work, a verified transfer, an open decision, and an answered call all stay silent"
+  pass "a person call with no routed work, a verified transfer, an open decision, and an answered call all stay silent"
 }
 
 test_deferred_linked_choice_does_not_hide_an_independent_blocker_or_drop_the_answer() {
@@ -538,7 +538,7 @@ test_keyless_worker_wait_does_not_replay_the_unlinked_choice() {
     > "$home/state/review.status"
   run_captain "$home" hold review --title Review --reason 'Approve the wording?' >/dev/null || fail "could not hold the work"
   out=$(run_drain "$home") || fail "could not drain the unlinked wait"
-  assert_contains "$out" "RECORD DIVERGENCE: review has a captain hold and an unlinked worker wait" \
+  assert_contains "$out" "RECORD DIVERGENCE: review has a person hold and an unlinked worker wait" \
     "the unlinked wait did not reach internal reconciliation"
   out=$(run_drain "$home") || fail "could not drain after restart"
   assert_not_contains "$out" "unlinked worker wait" "the same reconciliation was reported twice"

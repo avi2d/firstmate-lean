@@ -115,7 +115,7 @@ fm_mac_load_high() {  # <five-minute-average>
   awk -v avg="$1" -v limit="$FM_MAC_LOAD_LIMIT" 'BEGIN { exit !(avg + 0 >= limit + 0) }'
 }
 
-# A waiter is idle until the captain answers, so it holds no heavy place;
+# A waiter is idle until the person answers, so it holds no heavy place;
 # the next admission counts it again once its status shows it resumed.
 fm_heavy_holder_waiting() {  # <state-dir> <task-id>
   local status=$1/$2.status last verb

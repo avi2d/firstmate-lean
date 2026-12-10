@@ -2634,7 +2634,7 @@ test_projection_close_refuses_active_tab() {
     bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_projection_close_pane_focus_preserving fmtest w9:p2' "$ROOT" 2>&1)
   status=$?
   [ "$status" -ne 0 ] || fail "cleanup must refuse when a live client is viewing the active tab"
-  assert_contains "$out" "target is the captain's active tab" \
+  assert_contains "$out" "target is the person's active tab" \
     "active-tab cleanup refusal did not explain the focus-safety boundary"
   assert_contains "$(cat "$log")" $'terminal\x1ftitle\x1fclear' \
     "live-client active-tab refusal did not probe foreground attachment"
@@ -2683,7 +2683,7 @@ test_projection_close_allows_stale_active_tab_without_foreground_client() {
     bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_projection_close_pane_focus_preserving fmtest w9:p2' "$ROOT" 2>&1)
   status=$?
   [ "$status" -eq 0 ] || fail "cleanup must close a persisted-focused tab when no live client is attached: $out"
-  assert_not_contains "$out" "target is the captain's active tab" \
+  assert_not_contains "$out" "target is the person's active tab" \
     "detached persisted-focus close still used the live-viewer refusal"
   assert_contains "$(cat "$log")" $'terminal\x1ftitle\x1fclear' \
     "detached persisted-focus close did not probe foreground attachment"
@@ -2782,7 +2782,7 @@ test_projection_close_rechecks_foreground_client_after_agent_validation() {
   [ "$status" -ne 0 ] || fail "a client attaching during agent validation must defer the active-tab close"
   [ "$(cat "$events")" = $'agent\nforeground' ] \
     || fail "foreground attachment was not checked immediately after agent validation: $(cat "$events")"
-  assert_contains "$out" "target is the captain's active tab" \
+  assert_contains "$out" "target is the person's active tab" \
     "fresh foreground-client refusal did not explain the active-tab boundary"
   pass "herdr presentation focus: active-tab attachment is rechecked after agent validation"
 }
@@ -2816,7 +2816,7 @@ test_projection_close_rechecks_target_focus_after_planning() {
   status=$?
   [ "$status" -ne 0 ] || fail "a target focused during planning must defer the pane close"
   [ ! -s "$events" ] || fail "the focus-switched target was still mutated: $(cat "$events")"
-  assert_contains "$out" "target is the captain's active tab" \
+  assert_contains "$out" "target is the person's active tab" \
     "focus-switch refusal did not explain the active-tab boundary"
   pass "herdr presentation focus: pre-close checkpoint catches a target focused during planning"
 }
@@ -3606,10 +3606,10 @@ test_projection_seeded_prune_refuses_active_tab() {
     bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_workspace_prune_seeded_default_tab fmtest w9 w9:t1 focus-preserving' "$ROOT" 2>&1)
   status=$?
   [ "$status" -ne 0 ] || fail "projected seeded pruning must refuse the active tab"
-  assert_contains "$out" "target is the captain's active tab" \
+  assert_contains "$out" "target is the person's active tab" \
     "projected seeded prune did not explain its active-tab refusal"
   assert_not_contains "$(cat "$log")" $'pane\x1fclose' \
-    "projected seeded prune closed the captain's active tab"
+    "projected seeded prune closed the person's active tab"
   pass "herdr presentation focus: projected seeded pruning refuses the active tab"
 }
 
@@ -6159,7 +6159,7 @@ EOF
     || fail "REGRESSION: the captain's live tab was closed - this is the exact 2026-07-02 self-kill incident"
   assert_not_contains "$(cat "$log")" $'\x1f''pane'$'\x1f''close'$'\x1f''w1:p1' \
     "REGRESSION: create_task closed the captain's live pane in the label-collision scenario"
-  pass "fm_backend_herdr_create_task: the label-collision startup-workspace scenario (2026-07-02 incident) leaves the captain's live tab untouched"
+  pass "fm_backend_herdr_create_task: the label-collision startup-workspace scenario (2026-07-02 incident) leaves the person's live tab untouched"
 }
 
 test_prune_refuses_a_working_agent_pane_defense_in_depth() {

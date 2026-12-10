@@ -1,8 +1,8 @@
 # Vision
 
-`firstmate` exists so that one person can run a crew of coding agents with the leverage of a team and the accountability of a single pair of hands.
+`firstmate` exists so that one person can run a worker of coding agents with the leverage of a team and the accountability of a single pair of hands.
 It aims to create an experience: a sense of peacefulness, confidence that everything is under control, and an ease of mind that nothing will fall through the cracks the moment the user looks away.
-That experience is the experience of being a good user who sails with a well-managed crew, with a supervisor that carries out the user's direction.
+That experience is the experience of being a good user who sails with a well-managed worker, with a supervisor that carries out the user's direction.
 It serves the user: an individual operator whose ambitions outrun their attention, and it turns intent stated once into delegated, supervised, evidence-backed work across every project they care about.
 It empowers exactly one individual; collaboration between humans belongs to other systems.
 It owns exactly one thing: the layer between the user's intent and the agents that carry it out.
@@ -12,11 +12,11 @@ It owns exactly one thing: the layer between the user's intent and the agents th
 Without a supervisor, parallel agent sessions force constant context-switching: the user juggles a long list of sessions, relearns what each one was about and what the right next step should be, and watches coding's focus, flow, and peace replaced by non-stop tab-juggling.
 Most harnesses and orchestrator apps make it easier to see those sessions and jump between them, but the context switch remains the user's burden.
 The user talks to the supervisor and to nobody else; every worker reports through the supervisor and never addresses the user directly.
-Captain-facing language is outcomes, consequences, and decisions; the machinery that produced them stays below deck.
+Person-facing language is outcomes, consequences, and decisions; the machinery that produced them stays below deck.
 An escalation exists for a decision only a human can make; progress, retries, and internal mechanics are never news.
 The interface must stay honest under load: batching and silence are presentation choices, and never hide a failure, a decision, or a risk.
 Peace of mind is the purpose of this interface, not a garnish on top of it.
-Presentation and convenience features that serve that experience are welcome when they compose with the workflows the user already has: opt-in, and never in the way of the captaincy itself.
+Presentation and convenience features that serve that experience are welcome when they compose with the workflows the person already has: opt-in, and never in the way of the person's own command.
 
 ## Authority is explicit and never inferred
 
@@ -41,38 +41,38 @@ The always-loaded contract carries a stated ceiling of 9,000 words, and a change
 ## A restart is a non-event
 
 Everything that matters survives the death of any conversation: work in flight, promises made, decisions pending, and the user's preferences live in durable records, never in chat memory.
-The fleet reconciles from disk and from live session state, so killing any session, including the supervisor's own, loses nothing and surprises no one.
+The workers reconciles from disk and from live session state, so killing any session, including the supervisor's own, loses nothing and surprises no one.
 Obligations are closed by records, not by recollection: a promised reply, an open decision, or a queued wake is retired only by the durable event that answers it.
 This durability is how the experience holds when attention leaves: confidence that everything is under control, and ease of mind that nothing falls through the cracks the moment the user looks away.
 
 ## Delegation with a spine
 
 Every task gets an explicit contract before it starts: what to build or learn, how it ships, and how much autonomy the worker has; the machinery refuses to guess.
-Ship work lands through the project's chosen delivery rigor; scout work leaves a standalone report; neither is allowed to blur into the other on its own.
+ship work lands through the project's chosen delivery rigor; scout work leaves a standalone report; neither is allowed to blur into the other on its own.
 Workers are supervised, not trusted: independent validation, behavioral tests, and the configured merge authority stand between a worker's confidence and anything that lands.
 Unlanded work is never torn down; a refusal to discard is a finding, not an obstacle.
-A new task shape earns its way in only when existing primitives genuinely cannot compose to cover it; simplicity is a capability the fleet defends.
+A new task shape earns its way in only when existing primitives genuinely cannot compose to cover it; simplicity is a capability the workers defends.
 
-## The fleet outlives any vendor
+## The workers outlives any vendor
 
 The supervisor is not another harness and not another orchestrator app.
 The experience it creates is a new way of working, orthogonal to which agent harness or session manager the user already uses.
 It is an agent distro, not an app: instructions, skills, scripts, and state conventions that any verified harness can inhabit - Claude Code, Codex, Pi, and others - and that run across session managers such as tmux, Herdr, and Orca.
 The supervisor can read, understand, and evolve every part of itself: plain instructions, scripts, and text records keep the whole system introspectable, hot-modifiable, and self-evolving by the very agent that runs it.
-When something is not working well, the user can ask the supervisor and it figures it out; users using their own firstmate to improve the shared surface is how the fleet evolves in the open.
-Harness adapters earn trust through verification, and the fleet keeps sailing when any one vendor's tool degrades.
+When something is not working well, the user can ask the supervisor and it figures it out; users using their own firstmate to improve the shared surface is how the workers evolves in the open.
+Harness adapters earn trust through verification, and the workers keep sailing when any one vendor's tool degrades.
 Contracts bind to semantics a vendor actually exposes.
-Where a vendor exposes none, the fleet may read the rendered surface, but only as a named, quarantined, version-pinned adapter that carries its own verification and is expected to break on that vendor's next release.
+Where a vendor exposes none, the workers may read the rendered surface, but only as a named, quarantined, version-pinned adapter that carries its own verification and is expected to break on that vendor's next release.
 Such a reading is a standing debt, recorded as one, and never hardens into a shared contract.
-Quota, model, and effort choices stay inspectable and captain-owned; the supervisor never downgrades the intelligence doing the work without the user's standing, explicit permission.
+Quota, model, and effort choices stay inspectable and person-owned; the supervisor never downgrades the intelligence doing the work without the person's standing, explicit permission.
 
 ## Scope
 
 firstmate is the command layer, not the workshop: validation belongs to no-mistakes, CI belongs to the forge, and merge policy belongs to the configured authority.
 It is not a general agent framework, not a hosted service, and not a prepackaged product; it is a template one person clones, owns, deeply customizes, and operates under their own identity.
 Setup stays that simple by design: clone the repo, run your agent in it, and that is it.
-The shared surface is generic and captain-agnostic; everything personal - preferences, projects, records, credentials - stays private to the home that owns it.
+The shared surface is generic and person-agnostic; everything personal - preferences, projects, records, credentials - stays private to the instance that owns it.
 This repository ships through its own discipline: firstmate work is validated like any other project's, and field incidents become regression coverage.
 
-A change aligns when it deepens the user's peace of mind, confidence, and ease of looking away, gives more shipped outcomes per unit of attention and tokens, makes delegation safer or more legible, strengthens a refusal path, keeps the system introspectable, hot-modifiable, and self-evolving, or lets the fleet survive another failure mode.
-A change should be resisted when it trades that experience for more noise or more context-switching, lets the fleet act beyond adjudicable intent, assumes consent instead of asking for it, adds a layer between intent and action, mixes scripted mechanics with agent judgment, spends tokens where a script would do, serves anyone but the user, couples the distro to one vendor or session manager, buries an outcome in mechanics, or grows the command layer into the workshop it commands.
+A change aligns when it deepens the user's peace of mind, confidence, and ease of looking away, gives more shipped outcomes per unit of attention and tokens, makes delegation safer or more legible, strengthens a refusal path, keeps the system introspectable, hot-modifiable, and self-evolving, or lets the workers survive another failure mode.
+A change should be resisted when it trades that experience for more noise or more context-switching, lets the workers act beyond adjudicable intent, assumes consent instead of asking for it, adds a layer between intent and action, mixes scripted mechanics with agent judgment, spends tokens where a script would do, serves anyone but the user, couples the distro to one vendor or session manager, buries an outcome in mechanics, or grows the command layer into the workshop it commands.

@@ -42,17 +42,17 @@ DEFAULT=$RECORDED_BASE
 BRANCH=$(grep '^branch=' "$META" | cut -d= -f2- || true)
 [ -n "$BRANCH" ] || BRANCH="fm/$ID"
 if ! git check-ref-format --branch "$BRANCH" >/dev/null 2>&1; then
-  echo "error: task $ID has an invalid recorded ship branch '$BRANCH'" >&2
+  echo "error: task $ID has an invalid recorded worker branch '$BRANCH'" >&2
   return 1
 fi
 if ! git -C "$WT" rev-parse --verify --quiet "refs/heads/$BRANCH" >/dev/null; then
   WANT=$BRANCH
   if [ "$require_checkout" = --require-checkout ]; then
-    echo "error: ship branch $WANT does not exist in $WT" >&2
+    echo "error: worker branch $WANT does not exist in $WT" >&2
     return 1
   fi
   BRANCH=$(git -C "$WT" symbolic-ref --quiet --short HEAD 2>/dev/null || true)
-  [ -n "$BRANCH" ] || { echo "error: ship branch $WANT does not exist and worktree $WT is detached" >&2; return 1; }
+  [ -n "$BRANCH" ] || { echo "error: worker branch $WANT does not exist and worktree $WT is detached" >&2; return 1; }
   git -C "$WT" rev-parse --verify --quiet "refs/heads/$BRANCH" >/dev/null || { echo "error: branch $BRANCH does not exist in $WT" >&2; return 1; }
 fi
 

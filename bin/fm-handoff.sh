@@ -12,7 +12,7 @@ usage() {
   cat <<'EOF'
 Usage: fm-handoff.sh <project> "<title>" [--body-file <path> | --body <text> | -]
 
-Deliver a task proposal for <project> to the inbox of the Firstmate home that
+Deliver a task proposal for <project> to the inbox of the Firstmate instance that
 owns it, per the project ownership record (docs/configuration.md "Project
 ownership"). This never writes the owner's backlog. In the owning home, run
 fm-inbox.sh drain, file the title and body with fm-tasks-axi.sh add, and
@@ -76,7 +76,7 @@ if ! fm_project_owners_read; then
 fi
 key=$(fm_project_owner_key "$project")
 if ! fm_project_owner_foreign "$key" "$FM_HOME"; then
-  die "no other Firstmate home owns project $key in $FM_PROJECT_OWNERS_FILE, so this home files it itself with bin/fm-tasks-axi.sh add"
+  die "no other Firstmate instance owns project $key in $FM_PROJECT_OWNERS_FILE, so this home files it itself with bin/fm-tasks-axi.sh add"
 fi
 owner=$FM_PROJECT_OWNER_HOME
 [ -d "$owner" ] || die "the owning home $owner for project $key does not exist on this machine"
@@ -84,7 +84,7 @@ owner=$FM_PROJECT_OWNER_HOME
 self=$(fm_project_owner_home_identity "$FM_HOME")
 proposal=$(
   printf 'Task handoff for project %s: %s\n' "$key" "$title"
-  printf 'From the Firstmate home at %s, which does not own %s.\n' "$self" "$key"
+  printf 'From the Firstmate instance at %s, which does not own %s.\n' "$self" "$key"
   printf 'File this title and the proposal body in your backlog: bin/fm-tasks-axi.sh add "<title>" --mint --repo %q --body-file <file>\n' "$key"
   printf 'After filing it, acknowledge this inbox note with bin/fm-inbox.sh drain --ack <id>.\n'
   if [ -n "$body" ]; then

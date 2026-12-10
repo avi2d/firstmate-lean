@@ -55,7 +55,7 @@ Everything files to a local destination by default; an external system such as a
 5. **Write only into locations that already exist as a real convention, the step-3 fallback (plus its `.gitignore` line), or a destination the user just approved in step 4.**
    Do not invent new shared files, new folders, or new tracker categories the project doesn't already have.
    Never store, create, or edit a skill as a destination for a finding: there is no "graduate this to a skill" move, even in a repo whose existing `.claude/skills/` or `skills/` directory makes one look like a convention.
-   The offload exit in step 7 does not weaken this: this skill only ever proposes such a move, and the on-demand home is created through the user's own change process, never by this skill's writes.
+   The offload exit in step 7 does not weaken this: this skill only ever proposes such a move, and the on-demand instance is created through the user's own change process, never by this skill's writes.
    If the fallback is unwritable and the user doesn't want a new convention, say so plainly and leave that finding unfiled rather than fabricate a destination.
 
 6. **Read the destination before writing: inspect-then-update, never blind-append.**
@@ -73,11 +73,11 @@ Everything files to a local destination by default; an external system such as a
    Prefer one concise current rule, or a pointer to the authoritative source, over duplicate prose.
    Never plainly remove a unique current fact: every such exit must archive it with provenance in the recoverable cold tier or relocate it to a live on-demand owner or a consolidation merge that preserves the fact.
    This is an accuracy discipline, not a length target - a stale entry misleads the next session; a current one earns its place.
-   A `.stow-notes.md` note has exactly five exits: promotion into a shared, tracked file the user approves; folding into a discovered user-level memory file; archiving to the local, never-loaded archive file; a user-approved move into an on-demand-loaded home (a skill or scoped instruction file), executed through the user's own change process rather than by this skill; or deletion of a duplicate already preserved by a stronger owner - do not invent another.
+   A `.stow-notes.md` note has exactly five exits: promotion into a shared, tracked file the user approves; folding into a discovered user-level memory file; archiving to the local, never-loaded archive file; a user-approved move into an on-demand-loaded instance (a skill or scoped instruction file), executed through the user's own change process rather than by this skill; or deletion of a duplicate already preserved by a stronger owner - do not invent another.
 
 8. **Finish with an honest safe-to-end verdict and a resume pointer for the next session.**
    Report one action per file this sweep touched or considered: `unchanged`, `added`, `rewritten`, `pruned`, `archived` (an entry moved to the local archive), or `routed` (the finding went to a different owner).
-   Name any proposed moves into an on-demand home still awaiting the user's approval, so they are not mistaken for finished work.
+   Name any proposed moves into an on-demand instance still awaiting the user's approval, so they are not mistaken for finished work.
    Then tell the user, in plain language, what was captured and where, what could not be captured (and why), and whether the conversation is now safe to end or reset - that is, whether every durable finding from this sweep now lives on disk or in an explicitly requested tracker rather than only in this chat.
    If something could not be captured yet, say so explicitly instead of reporting the session fully safe.
    If anything landed in `.stow-notes.md`, say so - note that it is private and confined to this project, and name its promotion exit from step 7 if the user wants it more widely visible.
@@ -140,9 +140,9 @@ Rules:
 - In a file whose default tier carries a clock, the first pass stamps each unmarked entry it can confirm with its compact dated marker; otherwise it adds `<!--g-->`, which carries no date, to persist one grace cycle without treating presence as reinforcement.
   On the next pass, current evidence replaces that marker with the normal dated tier marker; without such evidence, archive the entry with a `legacy-unvalidated` note.
   The same persisted transition applies to an entry a hand edit later leaves unmarked in a file whose default tier carries a clock.
-- When an always-loaded memory file has grown past what every session should pay for, this skill may propose - never execute - moving a durable entry that matters only in a nameable situation into an on-demand-loaded home, such as a skill or scoped instruction file the user's agent loads only when that situation arises.
-  The user approves each move, the new home is created through the user's own change process rather than by this skill, and the entry leaves the memory file only once the new home exists.
-  No unique current fact is ever removed or archived during this flow before the on-demand home is live.
+- When an always-loaded memory file has grown past what every session should pay for, this skill may propose - never execute - moving a durable entry that matters only in a nameable situation into an on-demand-loaded instance, such as a skill or scoped instruction file the user's agent loads only when that situation arises.
+  The user approves each move, the new instance is created through the user's own change process rather than by this skill, and the entry leaves the memory file only once the new instance exists.
+  No unique current fact is ever removed or archived during this flow before the on-demand instance is live.
 
 ## What this skill does not do
 

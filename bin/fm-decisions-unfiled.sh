@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fm-decisions-unfiled.sh - list dated captain.md rulings no decisions record cites.
+# fm-decisions-unfiled.sh - list dated person.md rulings no decisions record cites.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,7 +27,7 @@ def parse_args():
     projects = os.environ.get("FM_PROJECTS_OVERRIDE", os.path.join(home, "projects"))
     parser = argparse.ArgumentParser(
         prog="fm-decisions-unfiled.sh",
-        description="List dated captain.md rulings no decisions record cites.",
+        description="List dated person.md rulings no decisions record cites.",
         epilog=(
             "A ruling is cited when the captain's words section of a same-date "
             "record quotes its own quoted words; the rest of the record and the "
@@ -41,7 +41,7 @@ def parse_args():
             "ruling, nothing when every ruling is cited."
         ),
     )
-    parser.add_argument("--captain", default=os.path.join(data, "captain.md"))
+    parser.add_argument("--captain", default=os.path.join(data, "person.md"))
     parser.add_argument("--decisions", default=os.path.join(projects, "decisions"))
     return parser.parse_args()
 

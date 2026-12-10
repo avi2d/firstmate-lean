@@ -171,7 +171,7 @@ write_meta() {
 }
 
 write_crew_stub() {
-  cat > "$1/bin/fm-crew-state.sh" <<'SH'
+  cat > "$1/bin/fm-worker-state.sh" <<'SH'
 #!/usr/bin/env bash
 case "${1:-}" in
   alpha-ship) printf 'state: working \u00b7 source: run-step \u00b7 validating\n' ;;
@@ -183,7 +183,7 @@ case "${1:-}" in
   *) printf 'state: unknown \u00b7 source: none \u00b7 \n' ;;
 esac
 SH
-  chmod +x "$1/bin/fm-crew-state.sh"
+  chmod +x "$1/bin/fm-worker-state.sh"
 }
 
 write_meta "$ALPHA" alpha-ship ship fm/alpha-ship /w/checks "s${SPAWN_E}.1.1" "s${FIRST_E}.9.9" "$WT_A"

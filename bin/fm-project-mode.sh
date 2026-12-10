@@ -313,11 +313,11 @@ if [ "$pr" = manual ]; then
   case "$mode" in
     no-mistakes|no-mistakes-prod-only) ;;
     *)
-      echo "refused: $NAME is registered $mode with pr=manual in $REG; only a no-mistakes ship takes it, because direct-PR already leaves the PR text to the worker and local-only opens no PR; register no-mistakes, or drop the pr token" >&2
+      echo "refused: $NAME is registered $mode with pr=manual in $REG; only a no-mistakes worker takes it, because direct-PR already leaves the PR text to the worker and local-only opens no PR; register no-mistakes, or drop the pr token" >&2
       exit 3 ;;
   esac
   if [ "$forge" != none ]; then
-    echo "refused: $NAME is registered with pr=manual and forge=$forge in $REG; pr=manual ships a project with no forge binding only; drop the pr token" >&2
+    echo "refused: $NAME is registered with pr=manual and forge=$forge in $REG; pr=manual applies to a project with no forge binding only; drop the pr token" >&2
     exit 3
   fi
 fi
@@ -326,7 +326,7 @@ if [ "$WANT_PR" -eq 1 ]; then
   exit 0
 fi
 if [ "$forge" = gerrit ] && [ "$yolo" = on ]; then
-  echo "refused: +yolo is registered for $NAME but yolo is inactive for forge=gerrit, so this reports yolo=off: a Gerrit Code-Review+2 is a positive attributed claim that a named human approved, and firstmate must not manufacture one (captain's decision 2026-09-15)" >&2
+  echo "refused: +yolo is registered for $NAME but yolo is inactive for forge=gerrit, so this reports yolo=off: a Gerrit Code-Review+2 is a positive attributed claim that a named human approved, and firstmate must not manufacture one (person's decision 2026-09-15)" >&2
   yolo=off
 fi
 if [ "$forge" = external ] && [ "$yolo" = on ]; then

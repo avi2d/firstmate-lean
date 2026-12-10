@@ -63,15 +63,15 @@ printf '%s\n' "window=$SESSION:w1:p1" "worktree=$SCRATCH/wt" kind=ship backend=h
 # A server the probe starts keeps a pipe on its stdout open for the server's
 # lifetime, so capturing it with $(...) would hang past the bound.
 NM_HOME="$SCRATCH/nm" FM_STATE_OVERRIDE="$SCRATCH/state" \
-  fm_run_timed "$PROBE_BOUND" "$ROOT/bin/fm-crew-state.sh" no-server >"$SCRATCH/probe.out" 2>/dev/null
+  fm_run_timed "$PROBE_BOUND" "$ROOT/bin/fm-worker-state.sh" no-server >"$SCRATCH/probe.out" 2>/dev/null
 rc=$?
 out=$(cat "$SCRATCH/probe.out")
-fm_timed_out "$rc" && fail "fm-crew-state.sh did not return within ${PROBE_BOUND}s on a stopped herdr session"
-[ "$rc" -eq 0 ] || fail "fm-crew-state.sh exited $rc on a stopped herdr session: $out"
+fm_timed_out "$rc" && fail "fm-worker-state.sh did not return within ${PROBE_BOUND}s on a stopped herdr session"
+[ "$rc" -eq 0 ] || fail "fm-worker-state.sh exited $rc on a stopped herdr session: $out"
 case "$out" in
   "state: unknown · source: none"*) ;;
   *) fail "a stopped herdr session should read as an unknown endpoint, got: $out" ;;
 esac
-[ "$(server_running)" = false ] || fail "fm-crew-state.sh started the stopped lab session's herdr server"
-[ -z "$(server_pids)" ] || fail "fm-crew-state.sh left a herdr server process for the lab session: $(server_pids)"
-pass "fm-crew-state.sh on a stopped herdr session returns within ${PROBE_BOUND}s and starts no server"
+[ "$(server_running)" = false ] || fail "fm-worker-state.sh started the stopped lab session's herdr server"
+[ -z "$(server_pids)" ] || fail "fm-worker-state.sh left a herdr server process for the lab session: $(server_pids)"
+pass "fm-worker-state.sh on a stopped herdr session returns within ${PROBE_BOUND}s and starts no server"

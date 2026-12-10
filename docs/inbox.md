@@ -19,7 +19,7 @@ An acknowledged note receives no wake from `announce` or a request ID replay.
 Both report it as acknowledged and exit 0.
 
 `announce` refuses a note with unknown announcement state.
-A note written before the home tracked announcement markers already appended its own wake at creation, and no record proves that.
+A note written before the instance tracked announcement markers already appended its own wake at creation, and no record proves that.
 Announcing it again could duplicate the wake.
 Notes carry `announce_marker=1`, which makes a missing marker mean not announced rather than unknown.
 Receipts report unknown as null.
@@ -53,7 +53,7 @@ A side question does not become work.
 ## Configuration and privacy
 
 A region, model ID, and AWS profile name an account and its choices, so no default is shipped.
-Each is read from the home's gitignored `config/` directory or the matching environment variable.
+Each is read from the instance's gitignored `config/` directory or the matching environment variable.
 Model-backed commands refuse with the path to write when a required value is missing.
 This configuration is the opt-in for `ask`.
 
@@ -66,6 +66,6 @@ This configuration is the opt-in for `ask`.
 An absent profile or an explicitly empty `FM_INBOX_PROFILE` uses credentials already in the environment.
 `note`, `announce`, `reply`, `receipts`, `ready`, `status`, `list`, and `drain` make no model call and need no configuration.
 `--json`, `receipts`, and `ready` require Python 3.
-`FM_HOME` selects the operational home whose state and data are used.
+`FM_HOME` selects the operational instance whose state and data are used.
 `ask` sends the question to Bedrock.
 The other commands make no network call.

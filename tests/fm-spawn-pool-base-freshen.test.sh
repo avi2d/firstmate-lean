@@ -30,7 +30,7 @@ make_case() {
   fakebin=$(make_spawn_fakebin "$case_dir/fake")
 
   mkdir -p "$home/data/$id" "$home/projects" "$home/state" "$home/config"
-  printf 'pi\n' > "$home/config/crew-harness"
+  printf 'pi\n' > "$home/config/worker-harness"
   fm_test_spawn_brief "$home" "$id"
   touch "$home/state/.last-watcher-beat"
 
@@ -191,7 +191,7 @@ make_originless_case() {  # <name> <id>
   fakebin=$(make_spawn_fakebin "$case_dir/fake")
 
   mkdir -p "$home/data/$id" "$home/projects" "$home/state" "$home/config"
-  printf 'pi\n' > "$home/config/crew-harness"
+  printf 'pi\n' > "$home/config/worker-harness"
   fm_test_spawn_brief "$home" "$id"
   touch "$home/state/.last-watcher-beat"
 
@@ -438,7 +438,7 @@ make_submodule_case() {  # <name> <id>
   fakebin=$(make_spawn_fakebin "$case_dir/fake")
 
   mkdir -p "$home/data/$id" "$home/projects" "$home/state" "$home/config"
-  printf 'pi\n' > "$home/config/crew-harness"
+  printf 'pi\n' > "$home/config/worker-harness"
   fm_test_spawn_brief "$home" "$id"
   touch "$home/state/.last-watcher-beat"
 
@@ -883,7 +883,7 @@ test_prose_base_branch_line_is_ignored() {
   [ "$(git -C "$POOL_DIR" rev-parse HEAD)" = "$(git -C "$POOL_DIR" rev-parse origin/feature/hub)" ] \
     || fail "the prose branch redirected the copy away from origin/feature/hub"
   assert_grep 'base_branch=feature/hub' "$HOME_DIR/state/$id.meta" "the flag's base was not recorded"
-  pass "a Base branch line in the captain's intent neither blocks nor redirects a spawn"
+  pass "a Base branch line in the person's intent neither blocks nor redirects a spawn"
 }
 
 # A named base is validated against the project's registered forge for scouts
@@ -917,7 +917,7 @@ make_local_landing_case() { # <name> <id> <landings>
   fakebin=$(make_spawn_fakebin "$case_dir/fake")
 
   mkdir -p "$home/data/$id" "$home/projects" "$home/state" "$home/config"
-  printf 'pi\n' > "$home/config/crew-harness"
+  printf 'pi\n' > "$home/config/worker-harness"
   fm_test_spawn_brief "$home" "$id"
   touch "$home/state/.last-watcher-beat"
 

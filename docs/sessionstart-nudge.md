@@ -12,7 +12,8 @@ A re-emit (`--reemit`) reprints the digest for the lock owner after a context re
 | Source | Action | Why |
 | --- | --- | --- |
 | `startup`, `new` | Full digest | This is a true session start that has not taken the helm; Pi CLI continuations are refined to `resume` by the adapter before reaching this boundary. |
-| `clear`, `compact` | `--reemit` after a proven complete startup, otherwise full digest | This process normally has the helm and lost only its context, but an earlier hook may have been truncated after acquiring the lock. |
+| `clear` | `--reemit` after a proven complete startup, otherwise full digest | This process normally has the helm and lost only its context, but an earlier hook may have been truncated after acquiring the lock. |
+| `compact` | Short resume after a proven complete startup, otherwise full digest | Compaction only summarizes context while the helm stays with this process, so the short resume checks lock, wake queue, and instructions only. |
 | `resume`, `reload`, `fork` | Delegate to the nudge wrapper | Prior context is restored, so re-running is redundant when the lock is still ours and an instruction is enough when a new process resumed an old session. |
 | unreadable or unrecognized | Full digest | Taking the helm redundantly is cheap and idempotent; not taking it is the bug this tier exists to fix. |
 
@@ -29,7 +30,8 @@ The full digest updates the completion record in this order:
 2. It clears the completion record.
 3. It republishes the lock owner's pid only after every stage completes.
 
-So `clear` or `compact` cannot skip startup sweeps after a truncated run.
+So `clear` cannot skip startup sweeps after a truncated run.
+A `compact` without proven startup runs a full digest.
 
 ### Re-emit mechanics
 
@@ -40,6 +42,14 @@ So `clear` or `compact` cannot skip startup sweeps after a truncated run.
 - Its supported stale-instruction refresh pairs.
 
 The `bin/fm-session-start.sh` header is the single owner of those mechanics.
+
+### Short resume mechanics
+
+`bin/fm-session-resume.sh` owns the compaction resume.
+It verifies lock ownership and falls back to a full digest when ownership is unproven.
+It refreshes `AGENTS.md` only when the true start baseline drifted.
+It reports wake queue length and leaves the drain as turn work.
+It never prints backlog, fleet state bulk, network checks, or context bodies.
 
 ## Runtime bound
 
@@ -60,7 +70,7 @@ So the whole digest still runs as one bounded child, default 65s via `FM_SESSION
 
 Remote endpoint and capacity reads all start when the fleet-state stage begins, at most six at a time.
 They share one deadline, `FM_SESSION_START_REMOTE_TIMEOUT`, which defaults to 20s.
-One deadline rather than one bound per read, because an execution home's job lane runs a route's reads one after another, so per-read bounds add up across the rows.
+One deadline rather than one bound per read, because a machine's job lane runs a route's reads one after another, so per-read bounds add up across the rows.
 A read still unanswered at the deadline prints as that row's `unknown` verdict and the digest continues.
 Each local per-task endpoint liveness read runs serially in its own crash-isolated child, bounded by `FM_SESSION_START_ENDPOINT_TIMEOUT` (default 10s; a non-numeric or zero value falls back to the default).
 So a read that hangs or dies becomes that task's own `endpoint: error` line and the digest continues.
@@ -117,7 +127,7 @@ For `session_start`, the extension does the following:
 Replacement or shutdown stops the matching process group.
 Stale generations cannot deliver into the active session.
 
-Pi compaction keeps its most recent entries, so the digest delivered after an earlier compaction can survive beside the newest one.
+Pi compaction keeps its most recent entries, so the resume delivered after an earlier compaction can survive beside the newest one.
 The extension's `context` handler therefore sends the model only the newest session-start message, while the session file keeps every delivery.
 
 An eligible native failure or empty result settles before the extension returns the existing exact manual instruction.

@@ -70,7 +70,7 @@ SH
   cp "$fakebin/pi" "$fakebin/pi-signed"
 }
 
-# new_case <name> <crew-harness> -> sets CASE HOME_DIR PROJ WT FAKEBIN
+# new_case <name> <worker-harness> -> sets CASE HOME_DIR PROJ WT FAKEBIN
 new_case() {
   CASE="$TMP_ROOT/$1"
   HOME_DIR="$CASE/home"
@@ -330,7 +330,7 @@ test_named_account_launch_reports_unavailable_subquo_quota() {
   new_case no-subquo pi
   signed_in_claude_root "$CASE/second"
   printf '%s\n' "second $CASE/second" > "$HOME_DIR/config/claude-accounts"
-  printf '%s\n' '{"default":{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"claude","claude_account":"second"}}' > "$HOME_DIR/config/crew-dispatch.json"
+  printf '%s\n' '{"default":{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"claude","claude_account":"second"}}' > "$HOME_DIR/config/worker-dispatch.json"
   printf '#!/usr/bin/env bash\nexit 1\n' > "$FAKEBIN/subquo"
   chmod +x "$FAKEBIN/subquo"
   mkdir -p "$HOME_DIR/data/$id"

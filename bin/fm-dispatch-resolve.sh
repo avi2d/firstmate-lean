@@ -79,7 +79,7 @@ emit_error() {
 }
 usage() {
   cat <<'USAGE'
-fm-dispatch-resolve.sh - resolve one concrete crewmate or scout dispatch profile
+fm-dispatch-resolve.sh - resolve one concrete worker dispatch profile
 from a task brief with a configurable model provider, opt-in.
 
 Usage:
@@ -137,7 +137,7 @@ Environment:
 USAGE
 }
 
-BRIEF='' PROJECT='' RULES_PATH="$CONFIG/crew-dispatch.json" RULES=''
+BRIEF='' PROJECT='' RULES_PATH="$CONFIG/worker-dispatch.json" RULES=''
 NEVER_SEND_PATH="$CONFIG/dispatch-never-send"
 CRED_PATH="$CONFIG/dispatch-credential-sources.json"
 while [ $# -gt 0 ]; do
@@ -460,7 +460,7 @@ brief_kind() {
 }
 task_sections() {
   local heading
-  for heading in "## Captain's intent" "## Firstmate spec"; do
+  for heading in "## Person's intent" "## Captain's intent" "## Orchestrator spec" "## Firstmate spec"; do
     fm_brief_task_heading_present "$BRIEF" "$heading" || continue
     printf '%s\n%s\n\n' "$heading" "$(fm_brief_task_heading_body "$BRIEF" "$heading")"
   done

@@ -179,13 +179,13 @@ test_wedge_threshold_recheck_names_the_captain_for_a_held_lane() {
   [ ! -e "$state/.wedge-escalations-$key" ] \
     || fail "a captain-held lane counted $(cat "$state/.wedge-escalations-$key") wedge escalation(s)"
 
-  pass "a captain-held lane is rechecked as a hold on the captain, never as an external wait"
+  pass "a captain-held lane is rechecked as a hold on the person, never as an external wait"
 }
 
 # The backlog record of the same hold. Once firstmate hands a decision to the
-# captain through bin/fm-captain-hold.sh, the worker's own line stays whatever it
+# captain through bin/fm-person-hold.sh, the worker's own line stays whatever it
 # was, so a stuck worker on a stable pane reaches the wedge timer with nothing in
-# its status log that reads as a wait. The open captain call must bound the wedge
+# its status log that reads as a wait. The open person call must bound the wedge
 # ladder exactly as a `captain-held:` line does.
 backlog_hold_wedge_fixture() {  # <name> <status-age-secs> [<wedge-timer-age-secs>] [<status-log>]
   local dir
@@ -277,7 +277,7 @@ test_wedge_threshold_defers_to_a_backlog_captain_hold() {
 test_wedge_threshold_defers_to_a_parked_gate_awaiting_a_human() {
   local dir state fakebin out capture window key n queued
   # The gate's own findings table said a human owes this answer, so
-  # bin/fm-crew-state.sh minted the human-decision component (its derivation from
+  # bin/fm-worker-state.sh minted the human-decision component (its derivation from
   # the `action` column by position is pinned in tests/fm-crew-state.test.sh).
   local human='state: parked · source: run-step · parked at awaiting_approval: 2 finding(s) · ask-user: authority decision · run: 01RUNGATE'
   # The same gate with no run component: nothing can tie a decision to it.
@@ -318,7 +318,7 @@ working: still parked at that gate'
     || fail "the parked-gate recheck did not name its evidence: $(cat "$out")"
   grep -F "awaiting firstmate's ask-user decision" "$out" >/dev/null \
     || fail "the parked-gate recheck did not name firstmate as the one the wait is on: $(cat "$out")"
-  grep -F "decide the gate's ask-user finding and relay the decision to the crewmate" "$out" >/dev/null \
+  grep -F "decide the gate's ask-user finding and relay the decision to the worker" "$out" >/dev/null \
     || fail "the parked-gate recheck did not name the action that clears the lane: $(cat "$out")"
   grep -F 'awaiting the captain' "$out" >/dev/null \
     && fail "the parked-gate recheck named the captain for a decision firstmate owns: $(cat "$out")"
@@ -396,7 +396,7 @@ working: still parked at that gate'
   ack_stopped_cycle "$state" || fail "could not acknowledge the runless-gate escalation"
   grep -F 'possible wedge, escalation 1' "$out" >/dev/null \
     || fail "a runless human-owed gate did not take the unchanged ladder: $(cat "$out")"
-  pass "a gate awaiting firstmate's decision for its own run is rechecked on the long cadence, while a crewmate-owed gate, an unrelated open decision and a runless verdict keep the unchanged ladder"
+  pass "a gate awaiting firstmate's decision for its own run is rechecked on the long cadence, while a worker-owed gate, an unrelated open decision and a runless verdict keep the unchanged ladder"
 }
 
 # --- an unconfigured home behaves exactly as it did before this evidence -----

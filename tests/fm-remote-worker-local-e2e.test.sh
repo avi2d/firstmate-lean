@@ -139,7 +139,7 @@ mkdir -p "$PARENT/data/e2e-scout"
 mkdir -p "$PARENT/data/e2e-scout/inputs"
 printf 'reference v1\n' > "$PARENT/data/e2e-scout/inputs/ref.txt"
 write_scout_brief() {  # <intent> <spec>
-  printf "# Task\n## Captain's intent\n%s\n\n## Firstmate spec\n%s\n" "$1" "$2" > "$PARENT/data/e2e-scout/brief.md"
+  printf "# Task\n## Person's intent\n%s\n\n## Orchestrator spec\n%s\n" "$1" "$2" > "$PARENT/data/e2e-scout/brief.md"
 }
 write_scout_brief 'Research the project.' "Report evidence. Read $PARENT/data/e2e-scout/inputs/ref.txt first."
 out=$(FM_HOME="$PARENT" FM_SPAWN_NO_GUARD=1 FM_SSH_BIN="$FAKE/ssh" FM_REMOTE_JOB_STATE_ROOT="$JOB_STATE" FM_REMOTE_JOB_PLATFORM_OVERRIDE=Linux "$ROOT/bin/fm-spawn.sh" e2e-scout "$PARENT/projects/alpha" --scout --harness pi 2>&1) || fail "remote local-transport launch failed: $out"
@@ -189,7 +189,7 @@ git clone -q "$TMP_ROOT/beta-origin" "$PARENT/projects/beta"
 printf '%s\n' '- beta [direct-PR host=exec-one] - newly routed project' >> "$PARENT/data/projects.md"
 tasks-axi add beta-scout 'Research beta' --kind scout --priority 2 --file "$PARENT/data/backlog.md" >/dev/null
 mkdir -p "$PARENT/data/beta-scout"
-printf "# Task\n## Captain's intent\nResearch the project.\n\n## Firstmate spec\nReport evidence.\n" > "$PARENT/data/beta-scout/brief.md"
+printf "# Task\n## Person's intent\nResearch the project.\n\n## Orchestrator spec\nReport evidence.\n" > "$PARENT/data/beta-scout/brief.md"
 [ ! -e "$REMOTE_HOME/projects/beta" ] || fail "the fixture host already had a clone of the newly routed project"
 git clone -q "$TMP_ROOT/beta-origin" "$TMP_ROOT/slot-beta"
 cp "$FAKE/slot" "$FAKE/slot-alpha"
@@ -230,8 +230,8 @@ cp "$REMOTE_HOME/data/e2e-scout/report.md" "$PARENT/data/e2e-scout/report.md"
 decision='needs-decision [key=fixes-to-build] [at=1700000000]: which fixes to build'
 printf '%s\n' "$decision" >> "$REMOTE_HOME/state/e2e-scout.status"
 printf '%s\n' "$decision" > "$PARENT/state/e2e-scout.status"
-out=$(remote_parent fm-teardown.sh e2e-scout 2>&1) && fail "a remote scout with an unanswered captain call was cleaned up: $out"
-printf '%s\n' "$out" | grep -F 'has not passed the captain-call completion gate' >/dev/null || fail "the refusal did not name the completion gate: $out"
+out=$(remote_parent fm-teardown.sh e2e-scout 2>&1) && fail "a remote scout with an unanswered person call was cleaned up: $out"
+printf '%s\n' "$out" | grep -F 'has not passed the person-call completion gate' >/dev/null || fail "the refusal did not name the completion gate: $out"
 [ -f "$REMOTE_HOME/state/e2e-scout.meta" ] || fail "the supervising home's refusal still cleaned up the host"
 [ -f "$PARENT/state/e2e-scout.meta" ] || fail "the refusal removed the parent task record"
 pass "remote_scout_with_an_unanswered_call_is_refused_by_the_supervising_home_before_the_host_is_touched"
@@ -244,7 +244,7 @@ close_line=$(grep -F 'resolved [key=fixes-to-build]' "$PARENT/state/e2e-scout.st
 grep -Fx -- "$close_line" "$REMOTE_HOME/state/e2e-scout.status" >/dev/null || fail "the host close differs from the parent's, so the feed would mirror it twice: $(cat "$REMOTE_HOME/state/e2e-scout.status")"
 pass "an_answer_given_with_resolve_key_closes_the_key_on_the_host_instead_of_only_in_the_parent_mirror"
 
-out=$(remote_parent fm-captain-hold.sh complete e2e-scout --none 2>&1) || fail "the supervising home could not attest the inventory: $out"
+out=$(remote_parent fm-person-hold.sh complete e2e-scout --none 2>&1) || fail "the supervising home could not attest the inventory: $out"
 out=$(remote_parent fm-teardown.sh e2e-scout 2>&1) || fail "a remote scout whose inventory the supervising home verified was refused: $out"
 [ ! -e "$REMOTE_HOME/state/e2e-scout.meta" ] || fail "the host kept the scout's task record"
 [ ! -e "$PARENT/state/e2e-scout.meta" ] || fail "the parent kept the scout's task record"
@@ -257,7 +257,7 @@ printf 'main %s\n' "$ACCOUNT_DIR" > "$REMOTE_HOME/config/claude-accounts"
 remote_account_spawn() {  # <task-id> <account>
   tasks-axi add "$1" 'Research alpha' --kind scout --priority 2 --file "$PARENT/data/backlog.md" >/dev/null
   mkdir -p "$PARENT/data/$1"
-  printf "# Task\n## Captain's intent\nResearch the project.\n\n## Firstmate spec\nReport evidence.\n" > "$PARENT/data/$1/brief.md"
+  printf "# Task\n## Person's intent\nResearch the project.\n\n## Orchestrator spec\nReport evidence.\n" > "$PARENT/data/$1/brief.md"
   git -C "$REMOTE_HOME/projects/alpha" worktree add -q --detach "$TMP_ROOT/slot-$1"
   printf '%s' "$TMP_ROOT/slot-$1" > "$FAKE/slot"
   printf '%s' "$REMOTE_HOME/projects/alpha" > "$FAKE/cwd"
@@ -283,7 +283,7 @@ remote_scout_spawn() {  # <task-id>
   if ! FM_HOME="$PARENT" "$ROOT/bin/fm-tasks-axi.sh" show "$1" >/dev/null 2>&1; then
     tasks-axi add "$1" 'Research alpha' --kind scout --priority 2 --file "$PARENT/data/backlog.md" >/dev/null
     mkdir -p "$PARENT/data/$1"
-    printf "# Task\n## Captain's intent\nResearch the project.\n\n## Firstmate spec\nReport evidence.\n" > "$PARENT/data/$1/brief.md"
+    printf "# Task\n## Person's intent\nResearch the project.\n\n## Orchestrator spec\nReport evidence.\n" > "$PARENT/data/$1/brief.md"
   fi
   [ -d "$TMP_ROOT/slot-$1" ] || git -C "$REMOTE_HOME/projects/alpha" worktree add -q --detach "$TMP_ROOT/slot-$1"
   printf '%s' "$TMP_ROOT/slot-$1" > "$FAKE/slot"

@@ -50,7 +50,7 @@ if conditional:
     else:
         print("Include the %s sections only when the answer is yes." % ", ".join(conditional))
 if ("ask", "choice") not in [(row[0], row[1]) for row in rows]:
-    print("When the page asks the captain to choose, insert <section data-section=\"ask\" data-form=\"choice\"> before the last section and set data-captain-choice=\"yes\" on the report element.")
+    print("When the page asks the person to choose, insert <section data-section=\"ask\" data-form=\"choice\"> before the last section and set data-captain-choice=\"yes\" on the report element.")
 guide = {
     "theses": "Present each theses section as a list.",
     "table": "Present each table section as a table with headers.",
@@ -62,5 +62,5 @@ for form in ("theses", "table", "evidence", "choice", "excalidraw"):
     if form in forms:
         print(guide[form])
 print("Validate the page with python3 $FM_ROOT/bin/board-sections/check-sections.py <page> and fix every failure before declaring the board ready.")
-print("firstmate refuses a page that fails that check, and the refusal returns to this task instead of reaching the captain.")
+print("the orchestrator refuses a page that fails that check, and the refusal returns to this task instead of reaching the person.")
 PY

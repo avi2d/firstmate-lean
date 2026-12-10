@@ -64,7 +64,7 @@ env -u SSH_AUTH_SOCK -u HERDR_SOCKET_PATH -u ANTHROPIC_BASE_URL -u ANTHROPIC_API
 test -r "$HOME/.claude/.credentials.json" && exit 10
 [ -n "$ANTHROPIC_AUTH_TOKEN" ] || exit 11
 ' 2>/dev/null </dev/null || fail "sandboxed shell blocks the captain store and receives the phantom placeholder"
-pass "sandboxed shell blocks the captain store and receives the phantom placeholder"
+pass "sandboxed shell blocks the person store and receives the phantom placeholder"
 claude_out=$(env -u SSH_AUTH_SOCK -u HERDR_SOCKET_PATH -u ANTHROPIC_BASE_URL -u ANTHROPIC_API_KEY \
   FM_AGENT_SANDBOX_CLAUDE_TOKEN_FILE="$cfg/agent-sandbox-claude-token" \
   CLAUDE_CONFIG_DIR="$claude_tmp/claude-cli" TMPDIR="$claude_tmp" DISABLE_AUTOUPDATER=1 \

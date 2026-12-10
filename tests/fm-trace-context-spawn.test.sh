@@ -17,10 +17,10 @@ TMP_ROOT=$(fm_test_tmproot fm-trace-context-spawn)
 write_ship_brief() {  # <file> <id>
   cat > "$1" <<EOF
 # Task
-## Captain's intent
+## Person's intent
 Exercise trace propagation for $2.
 
-## Firstmate spec
+## Orchestrator spec
 Verify the spawned process receives the expected trace context.
 EOF
 }
@@ -60,7 +60,7 @@ make_spawn_case() {
   launchlog="$case_dir/launch.log"
   fakebin=$(make_spawn_fakebin "$case_dir/fake")
   mkdir -p "$home/data" "$home/projects" "$home/state" "$home/config"
-  printf 'pi\n' > "$home/config/crew-harness"
+  printf 'pi\n' > "$home/config/worker-harness"
   printf 'off\n' > "$home/config/herdr-presentation-spaces"
   printf '%s\n' "$$" > "$home/state/.lock"
   printf '%s off\n' "$$" > "$home/state/.trace-context-effective"
@@ -306,7 +306,7 @@ test_two_tasks_under_an_ambient_traceparent_root_distinct_traces() {
   base="$TMP_ROOT/routed-boundary"
   home="$base/home"
   mkdir -p "$home/data" "$home/projects" "$home/state" "$home/config"
-  printf 'pi\n' > "$home/config/crew-harness"
+  printf 'pi\n' > "$home/config/worker-harness"
   printf 'off\n' > "$home/config/herdr-presentation-spaces"
   : > "$home/config/trace-context"
   printf '%s\n' "$$" > "$home/state/.lock"

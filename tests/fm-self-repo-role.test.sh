@@ -403,7 +403,7 @@ test_brief_consent_flag_bounds() {
   out=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$home/config" FM_DATA_OVERRIDE="$home/data" \
     "$BRIEF" brief-consent-scout some-proj --scout --upstream-consent github.com/a/b 2>&1); rc=$?
   expect_code 1 "$rc" "a scout must refuse a consent it can never spend"
-  assert_contains "$out" "applies only to ship briefs" "a scout consent refusal must name the boundary"
+  assert_contains "$out" "applies only to worker briefs" "a scout consent refusal must name the boundary"
 
   out=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$home/config" FM_DATA_OVERRIDE="$home/data" \
     "$BRIEF" brief-consent-local some-proj --mode local-only --upstream-consent github.com/a/b 2>&1); rc=$?
@@ -460,8 +460,8 @@ write_ship_brief() {  # <home> <id> [<contract-extras>]
   local home=$1 id=$2 extras=${3:-}
   mkdir -p "$home/data/$id"
   {
-    printf 'You are a crewmate.\n\n# Task\n## Captain'\''s intent\nExercise the role gate.\n\n## Firstmate spec\nVerify the boundary.\n\n# Definition of done\n'
-    printf 'Delivery contract: mode=no-mistakes%s\nShip branch: fm/%s\n' "$extras" "$id"
+    printf 'You are a worker.\n\n# Task\n## Captain'\''s intent\nExercise the role gate.\n\n## Orchestrator spec\nVerify the boundary.\n\n# Definition of done\n'
+    printf 'Delivery contract: mode=no-mistakes%s\nWorker branch: fm/%s\n' "$extras" "$id"
   } > "$home/data/$id/brief.md"
 }
 
@@ -561,7 +561,7 @@ test_promote_gate_on_self_repo() {
   meta="$home/state/promote-r1.meta"
   printf 'window=fm-promote-r1\nkind=scout\nproject=%s\nworktree=/tmp/wt\n' "$ROOT" > "$meta"
   mkdir -p "$home/data/promote-r1"
-  printf 'You are a crewmate.\n\n# Task\n## Captain'\''s intent\nInvestigate a firstmate bug.\n\n## Firstmate spec\nReport findings.\n' \
+  printf 'You are a worker.\n\n# Task\n## Captain'\''s intent\nInvestigate a firstmate bug.\n\n## Orchestrator spec\nReport findings.\n' \
     > "$home/data/promote-r1/brief.md"
 
   out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \

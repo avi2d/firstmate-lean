@@ -27,7 +27,7 @@ bin/fm-procevent-lavish.sh arm <artifact.html>
 A worker-owned board uses `bin/fm-procevent-lavish.sh arm <artifact.html> --for <task-id>` and re-arms with its reply after each nonterminal round; the existing handled marker is the acknowledgement.
 Arm it once, then re-arm only when a round is actually waiting: arming again with nothing to acknowledge is refused.
 A terminal round is never re-armed: the board stays yours until you acknowledge it with `bin/fm-procevent.sh handled <source-id> <sequence>`, which retires it, and until then `retire` refuses the board too.
-Never arm a board that a live task hosts; follow the [crew-hosted Lavish board contract](../../../docs/configuration.md#crew-hosted-lavish-review-boards) for reply acceptance and older-version limits.
+Never arm a board that a live task hosts; follow the [worker-hosted Lavish board contract](../../../docs/configuration.md#worker-hosted-lavish-review-boards) for reply acceptance and older-version limits.
 A board a sandboxed worker declared with `needs-decision [key=board-handoff]` but never opened is the one exception: it has no listener yet, so open and arm it with `bin/fm-lavish-board-handoff.sh <board> --for <task-id>` instead of granting the sandbox anything new.
 
 Registering a source is not the same fact as listening to it.
@@ -40,16 +40,16 @@ If the claim's recorded pid is alive under a different identity, `bin/fm-proceve
 If the runner itself died and its process group survives, `start` reports `already owned` and takes nothing back: verify whether the dead runner's polling child is still attached to the source, and once that group is empty the next reconcile reclaims the source on its own.
 Nothing signals that group automatically.
 
-When a source carries user answers to captain-held tasks, bind it BEFORE arming it, so it can never produce an answer that has nowhere to go:
+When a source carries person answers to person-held tasks, bind it BEFORE arming it, so it can never produce an answer that has nowhere to go:
 
 ```sh
-bin/fm-captain-hold.sh bind <source-id>
+bin/fm-person-hold.sh bind <source-id>
 ```
 
-The runner then passes each captured result to that source's own adapter `answers` command and pipes the keyed answers it prints into the one keyed-answer intake, which owns every rule about what they mean; the keys are captain-held task ids.
+The runner then passes each captured result to that source's own adapter `answers` command and pipes the keyed answers it prints into the one keyed-answer intake, which owns every rule about what they mean; the keys are person-held task ids.
 This is generic across built-in adapters with an `answers` command, and the runner still wakes you to act on the result.
-External process-event bindings intentionally expose no answer operation and cannot feed the captain-answer intake.
-`captain-hold-lifecycle` owns when a binding is required and what the keys must be.
+External process-event bindings intentionally expose no answer operation and cannot feed the person-answer intake.
+`person-hold-lifecycle` owns when a binding is required and what the keys must be.
 
 For a recurring mid-task quota check, arm the quota adapter:
 
@@ -59,7 +59,7 @@ bin/fm-procevent-quota.sh arm [--interval <secs>] [--threshold <percent>] [--pro
 
 It keeps polling through unknown quota and wakes when known quota drops below the configured threshold, runway becomes `exhausted_now`, or polling fails.
 
-To wake on orc-dash alert events, which cover quota pace, heavy machine load, and long tasks, arm the orc-dash adapter once per home:
+To wake on orc-dash alert events, which cover quota pace, heavy machine load, and long tasks, arm the orc-dash adapter once per instance:
 
 ```sh
 bin/fm-procevent-orc-dash.sh arm [-- <orc-dash command>...]
@@ -103,12 +103,12 @@ Two rules the commands cannot enforce for you:
   Consume a Lavish capture with `bin/fm-procevent-lavish.sh read <result-file>` rather than grepping the raw file: that command reports declared and presented item counts plus a completeness verdict, enumerates every captured queued item while retaining supplied element identity, and surfaces a `tag=message` freeform message as its own field, labeling it as session-ending only when the session ended.
   `answers` remains the keyed-choice extractor and never treats freeform prose as a decision key.
   A `feedback` result can still be the last one a review ever produces, so never assume another wake is coming just because the state is not `ended`.
-The crew-hosted recovery ordering and arm-and-acknowledge rule are owned by the [crew-hosted Lavish board contract](../../../docs/configuration.md#crew-hosted-lavish-review-boards); `bin/fm-brief.sh` emits its instruction at the point of use.
+The worker-hosted recovery ordering and arm-and-acknowledge rule are owned by the [worker-hosted Lavish board contract](../../../docs/configuration.md#worker-hosted-lavish-review-boards); `bin/fm-brief.sh` emits its instruction at the point of use.
 : If the owner task record is gone, handle the result at the path in the wake yourself.
-: If the owner record remains but the agent has exited, `bin/fm-procevent.sh list` names that owner, and its unread steering-inbox note gets no later stale escalation, so reconcile the owning task now under `stuck-crewmate-recovery`.
+: If the owner record remains but the agent has exited, `bin/fm-procevent.sh list` names that owner, and its unread steering-inbox note gets no later stale escalation, so reconcile the owning task now under `stuck-worker-recovery`.
 : A routine no-op an adapter positively identifies never becomes a firstmate wake - it is recorded as handled and stays silent, so you never see it.
   For an ordinary firstmate-owned Lavish source that is an ended session carrying nothing, or `browser_disconnected` (classified `disconnected`): a closed review window that still has an open session.
-  A task-owned empty terminal round instead reaches its owner's steering inbox for conclusion, as the crew-hosted contract requires.
+  A task-owned empty terminal round instead reaches its owner's steering inbox for conclusion, as the worker-hosted contract requires.
   A board close carrying a real answer, and every other result, still wakes its owner unchanged.
   Never read the absence of a wake as proof a review is still open; ask the source, not the queue.
 : A `when` wake carries the watch's one terminal captured outcome and may be re-announced until handled: `bin/fm-procevent-when.sh classify <result-file>` returns `fired` (relay the success and its output); `action-failed` (relay the captured error and decide recovery); `condition-error`, `never-true`, or `rejected` (the watch stopped safely without acting - report why and decide whether to re-arm); or `ambiguous` (the action was claimed but its outcome was never captured - verify its effect manually before anything else). Every `when` outcome is terminal and the action is never retried automatically, so after handling and the generic acknowledgement above, run `bin/fm-procevent-when.sh retire <name>` to clean the watch's private records before any re-arm.
@@ -122,12 +122,12 @@ The crew-hosted recovery ordering and arm-and-acknowledge rule are owned by the 
 : Never append a raw result to a task's status history; that log is a bounded event record, not a payload channel.
 : A source whose adapter returns a terminal verdict for the captured result has already retired itself, except a worker-owned board, which stays registered and keeps its stop-and-conclude note with its owner until that owner acknowledges the terminal round as described above.
   An ordinary ended review needs no cleanup from you and produces no further wake.
-  For stale Lavish listeners, run `bin/fm-procevent.sh list` in the owning home and confirm which reviews have finished.
+  For stale Lavish listeners, run `bin/fm-procevent.sh list` in the owning instance and confirm which reviews have finished.
   Run `bin/fm-procevent.sh retire <source-id>` for each confirmed source, then list again to verify it is gone.
   If teardown refuses a task with open boards, conclude each review and acknowledge its captured rounds first.
   Once every review for that task is finished, `bin/fm-procevent.sh retire-task-lavish <task-id>` retires its remaining Lavish registrations without touching another task's boards.
   Retry teardown after the registrations are gone.
-  Do not kill processes by script name: other homes use the same runner.
+  Do not kill processes by script name: other instances use the same runner.
   Retirement stops future completions; it is independent of acknowledging a result already captured, which only `handled` does.
 
 `process-event source stranded` or `process-event source failed to start` (queue keys `procevent:<source-id>:stranded:<claim-token>` and `procevent:<source-id>:launch-failed:<registration-identity>-<episode-nonce>`)
@@ -142,7 +142,7 @@ Supported by tests:
 - proactive delivery, adapter-owned terminal retirement, and adapter-owned automatic application follow the operating contract in [`docs/configuration.md`](../../../docs/configuration.md);
 - a durably captured result with no handled acknowledgement remains eligible for bounded re-announcement across any number of drains and restarts, and repeat wakes retain the same source and sequence for deduplication;
 - the handled acknowledgement is generation-keyed to the exact source and sequence, private, path-safe, durable, and idempotent, and is the only thing that stops re-announcement;
-- one identity-matched owner per canonical source, across homes that share one underlying source store;
+- one identity-matched owner per canonical source, across instances that share one underlying source store;
 - registration and ownership transitions share one per-source boundary, release is generation-bound, and uncertain process identity preserves the source for retry;
 - leaderless PID/PGID-reuse ambiguity preserves the claim without signalling or replacement, as owned by the operating contract in [`docs/configuration.md`](../../../docs/configuration.md#process-to-event-sources-stateprocevent);
 - runner lifetime, owner-lease, and launch-pacing guarantees follow the operating contract in [`docs/configuration.md`](../../../docs/configuration.md#process-to-event-sources-stateprocevent);
@@ -152,7 +152,7 @@ Supported by tests:
 The `when` adapter's guarantees are part of the operating contract in [`docs/configuration.md`](../../../docs/configuration.md#process-to-event-sources-stateprocevent).
 
 **Not true, and never to be claimed:** at-least-once, no-loss, or lossless delivery, and no generic exactly-once effect either - the handled acknowledgement only stops re-announcement, it says nothing about whether a paired external effect performed before the acknowledgement call actually completed, so a crash between that effect and the call can still repeat the effect on the next replay.
-Also never claim that a source cannot refresh its owning home's lease: that rule is confused-agent-grade and a deliberately marker-stripping source is out of scope, per the operating contract in [`docs/configuration.md`](../../../docs/configuration.md#process-to-event-sources-stateprocevent).
+Also never claim that a source cannot refresh its owning instance's lease: that rule is confused-agent-grade and a deliberately marker-stripping source is out of scope, per the operating contract in [`docs/configuration.md`](../../../docs/configuration.md#process-to-event-sources-stateprocevent).
 
 The currently published `lavish-axi poll` destructively clears feedback before returning it.
 A result lost after that clearing and before the runner reads the process output is unrecoverable, and no firstmate wrapper can close that source-side window.

@@ -52,7 +52,7 @@
 # Decision closure (answerer-closes): pass --resolve-key <key> (repeatable,
 # before the message) when this send answers an open keyed needs-decision: or
 # blocked: record in the target task's state/<id>.status. fm-send itself
-# appends the closing resolved line to that status file, so the captain-facing
+# appends the closing resolved line to that status file, so the person-facing
 # OPEN DECISIONS record closes at answer time and never depends on the busy
 # worker writing a matching resolved line. For ordinary keys the payload is
 # "resolved [key=<key>]: answered: <capped excerpt>" before the emission-time
@@ -87,8 +87,8 @@
 # (contract: bin/fm-lease-lib.sh); which findings firstmate may decide at all
 # remains ask-user-authority's judgment.
 #
-# Chat is also a channel that carries keyed captain answers, so the same flag
-# feeds bin/fm-captain-hold.sh's one keyed-answer intake for any key that names
+# Chat is also a channel that carries keyed person answers, so the same flag
+# feeds bin/fm-person-hold.sh's one keyed-answer intake for any key that names
 # a captain-held task in this home - the key as a task id itself, or through
 # the legacy `<task>-decision-<key>` identity for pre-collapse rows. fm-send
 # closes nothing itself; it hands the intake `<task-id>\t<answer>\t<label>`
@@ -472,7 +472,7 @@ RESOLVE_CLOSE_MAX=$FM_LINE_CAP_DEFAULT
 
 # Resolve a --resolve-key key that the status log no longer owns to the
 # captain-held task that carries it: the key as a task id itself (the collapsed
-# identity - a captain call IS a task held for the captain), then the legacy
+# identity - a person call IS a task held for the person), then the legacy
 # derived `<task>-decision-<key>` identity for pre-collapse rows. Answerable
 # means not closed and still carrying the captain-hold annotations tasks-axi
 # preserves even past a hold-until date.
@@ -510,7 +510,7 @@ fm_send_quoted_message() {  # <text...>
 # command line alone: a one-shot "FM_HOME=<home> bin/fm-send.sh ..." leaves
 # nothing exported for the next command, and a relative invocation cannot be
 # re-run from any other directory. A printed command missing either resolves
-# somewhere else - another home's state dir, or no script at all - so the
+# somewhere else - another instance's state dir, or no script at all - so the
 # operator's preserved message is still never delivered.
 # These two are the ONE statement of that context; both printed resend paths
 # (the unconfirmed remote retry and the refused --resolve-key) call them rather
@@ -736,9 +736,9 @@ fm_send_feed_resolved_holds() { # <answer-text>
   if [ -n "$RESOLVE_LIVE_HOLD" ]; then
     lines="$lines$RESOLVE_LIVE_HOLD"$'\t'"$note"$'\t\trelease\n'
   fi
-  if ! printf '%s' "$lines" | "$SCRIPT_DIR/fm-captain-hold.sh" answers \
+  if ! printf '%s' "$lines" | "$SCRIPT_DIR/fm-person-hold.sh" answers \
     --source "a firstmate answer sent to $RESOLVE_TASK_ID" >/dev/null 2>&1; then
-    echo "error: the answer was delivered to $T, but this captain-held task could not be closed: ${RESOLVE_HOLD_KEYS:-$RESOLVE_LIVE_HOLD}. Close it with fm-captain-hold.sh answer - do not resend the answer." >&2
+    echo "error: the answer was delivered to $T, but this captain-held task could not be closed: ${RESOLVE_HOLD_KEYS:-$RESOLVE_LIVE_HOLD}. Close it with fm-person-hold.sh answer - do not resend the answer." >&2
     return 1
   fi
 }
@@ -938,7 +938,7 @@ else
     case "$ring_rc" in
     1) echo "fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at $INBOX_RECORD and $ring_retry" >&2 ;;
     2) echo "fm-send: doorbell did not reach $T; the steer is durably recorded at $INBOX_RECORD and $ring_retry" >&2 ;;
-    3) echo "fm-send: doorbell not typed because the agent in $T has exited; the steer is durably recorded at $INBOX_RECORD for recovery (stuck-crewmate-recovery), and the watcher will not re-ring a dead pane" >&2 ;;
+    3) echo "fm-send: doorbell not typed because the agent in $T has exited; the steer is durably recorded at $INBOX_RECORD for recovery (stuck-worker-recovery), and the watcher will not re-ring a dead pane" >&2 ;;
     esac
     exit 0
   fi
@@ -997,7 +997,7 @@ else
   # Submit landed with exact empty. Confirmation only proves the text was
   # accepted; the harness still needs a beat to spin up the
   # turn before its busy footer shows. Pause so an immediate peek catches the
-  # crewmate actually working instead of the stale idle pane. FM_SEND_SETTLE=0
+  # worker actually working instead of the stale idle pane. FM_SEND_SETTLE=0
   # disables it. Scoped to this path only, never the shared submit core.
   [ "${FM_SEND_SETTLE:-1}" = 0 ] || sleep "${FM_SEND_SETTLE:-1}"
 fi
