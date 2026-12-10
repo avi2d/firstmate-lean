@@ -56,7 +56,7 @@ printf '%s\n' listed "message=Use the team's CI lane." > "$tmp/remote-only-tests
 scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed "$tests_guard_off")
 result=$(hook "$tmp/projects/listed" 'bun test' "$scope")
 reason=$(jq -er '.hookSpecificOutput | select(.permissionDecision == "deny").permissionDecisionReason' <<< "$result")
-[ "$reason" = "Firstmate: Local tests, project typechecks, and builds are disabled for listed. Use the team's CI lane." ] \
+[ "$reason" = "Firstmate: Local tests, project typechecks, and builds are disabled for listed. Use the team's CI lane. Ask firstmate for a one-time grant to run this command." ] \
   || fail "configured guidance did not replace the default or preserve the denial"
 scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" unlisted "$tests_guard_off")
 [ -z "$(hook "$tmp/projects/unlisted" 'bun test' "$scope")" ] \
@@ -195,3 +195,63 @@ assert_contains "$launch" "'--settings'" "a raw Claude launch did not receive th
 [ "$(node "$policy" claude-launch 'claude --print' "$allowed")" = 'claude --print' ] \
   || fail "a home that allows local tests still changed a raw Claude launch"
 pass "home guidance and raw Claude launches follow the default guard"
+
+printf 'listed allow=build,typecheck\n' > "$tmp/remote-only-tests"
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed "$tests_guard_off")
+for command in 'npm run build:runtime' 'npx tsc -p tsconfig.build.json' 'vite build' 'docker build -t fixture .'; do
+  [ -z "$(hook "$tmp/projects/listed" "$command" "$scope")" ] || fail "a build and typecheck allow refused an allowed lane: $command"
+done
+for command in 'bun test' 'npm test' 'vitest run'; do
+  result=$(hook "$tmp/projects/listed" "$command" "$scope")
+  assert_contains "$result" '"permissionDecision":"deny"' "a build and typecheck allow opened a test: $command"
+done
+pass "a build and typecheck allow does not open tests"
+
+printf 'listed allow=build\n' > "$tmp/remote-only-tests"
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed "$tests_guard_off")
+[ -z "$(hook "$tmp/projects/listed" 'npm run build' "$scope")" ] || fail "a build-only allow refused a build"
+result=$(hook "$tmp/projects/listed" 'npx tsc --noEmit' "$scope")
+assert_contains "$result" '"permissionDecision":"deny"' "a build-only allow opened typecheck"
+pass "a build-only allow does not open typecheck"
+
+printf 'listed allow=test\n' > "$tmp/remote-only-tests"
+if node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed >/dev/null 2>&1; then
+  fail "an allow token naming tests was accepted"
+fi
+pass "an allow token naming tests is refused"
+
+printf 'listed\n' > "$tmp/remote-only-tests"
+grant_home="$tmp/grant-home"
+mkdir -p "$grant_home/state"
+touch "$grant_home/state/8.status" "$grant_home/state/7.status" "$grant_home/state/9.status"
+FM_HOME="$grant_home" "$ROOT/bin/fm-grant.sh" 8 'npm run build:runtime' >/dev/null
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed "$tests_guard_off" 8 "$grant_home/state")
+[ -z "$(hook "$tmp/projects/listed" 'npm run build:runtime' "$scope")" ] || fail "a fresh grant refused the approved build"
+result=$(hook "$tmp/projects/listed" 'npm run build:runtime' "$scope")
+assert_contains "$result" '"permissionDecision":"deny"' "a one-time grant survived its use"
+assert_contains "$result" "Ask firstmate for a one-time grant" "a heavy refusal did not name the grant remedy"
+pass "a one-time grant allows the approved build once and the refusal names the remedy"
+
+FM_HOME="$grant_home" "$ROOT/bin/fm-grant.sh" 7 'bun test' >/dev/null
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed 1 7 "$grant_home/state")
+result=$(hook "$tmp/projects/listed" 'bun test' "$scope")
+assert_contains "$result" '"permissionDecision":"deny"' "a grant without tests opened a test"
+pass "a grant without tests never covers tests"
+
+FM_HOME="$grant_home" "$ROOT/bin/fm-grant.sh" 7 'bun test' --tests >/dev/null
+[ -z "$(hook "$tmp/projects/listed" 'bun test' "$scope")" ] || fail "a tests grant refused the named test"
+result=$(hook "$tmp/projects/listed" 'bun test' "$scope")
+assert_contains "$result" '"permissionDecision":"deny"' "a one-time tests grant survived its use"
+pass "a tests grant covers the named test exactly once"
+
+printf '{"grants":[{"pattern":"npm run build:runtime","uses":1,"expires":1000,"tests":false}]}' > "$grant_home/state/9.grants.json"
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed "$tests_guard_off" 9 "$grant_home/state")
+result=$(hook "$tmp/projects/listed" 'npm run build:runtime' "$scope")
+assert_contains "$result" '"permissionDecision":"deny"' "an expired grant allowed the command"
+pass "an expired grant stays refused"
+
+if FM_HOME="$grant_home" FM_TASK_ID=8 "$ROOT/bin/fm-grant.sh" 8 'npm run build:runtime' >/dev/null 2>&1; then
+  fail "a worker recorded a grant for its own task"
+fi
+pass "a worker cannot record a grant for its own task"
+
