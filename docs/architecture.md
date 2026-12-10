@@ -266,7 +266,8 @@ It also owns the named-head reachability gate that refuses a ship `done:` while 
 Its header owns local-only readiness pinning, and the [`fm-merge-local.sh` header](../bin/fm-merge-local.sh) owns landing checks and recovery.
 `bin/fm-worker-state.sh` and `bin/fm-pr-check.sh` call that same gate before treating a ship `done:` as ready.
 It is also the one owner of the no-mistakes `--intent` contract those workers follow.
-`data/projects.md` records each project's standing posture and optional `+yolo` merge flag as the user's default and as context for that decision, including the conditional `no-mistakes-prod-only` policy; a ship spawn that drops below the registered rigor prints a deviation notice and continues.
+`data/projects.json` records each project's standing posture and optional `+yolo` merge flag as the user's default and as context for that decision, including the conditional `no-mistakes-prod-only` policy.
+A ship spawn that drops below the registered rigor prints a deviation notice and continues.
 The registry's optional `forge=` token is different in kind: it is the user's confirmed project fact rather than a standing default, orthogonal to both the mode and `+yolo`, and it changes what a publishing mode publishes rather than firstmate's latitude over it ([gerrit-forge-integration.md](gerrit-forge-integration.md) is the design).
 On a `forge=gerrit` project both `no-mistakes` and `direct-PR` end with the worker publishing one squashed change through `gerrit-axi` and reporting `done: PR <change url> published for review`, which `bin/fm-pr-check.sh` registers like any PR URL, `no-mistakes` first running the pipeline with its push, PR, and CI steps skipped, recovering the pipeline's fix commits, and listing each finding and its fix in a `note:` line so firstmate can relay what the squash's description hides; `local-only` refuses a forge because it publishes nothing, and `yolo` is refused because a Code-Review+2 is a positive attributed claim that a named human approved.
 Firstmate passes the binding unchanged to `bin/fm-brief.sh --forge` and never infers one from a remote, host, or protocol; a ship spawn reads it from the registry through `bin/fm-project-mode.sh --forge` and refuses a brief that disagrees with it, and a promotion reads it the same way for the binding alone.
@@ -314,7 +315,8 @@ Before the worktree is returned, teardown concludes the task's own no-mistakes r
 
 ## Project memory belongs to projects
 
-Project-memory ownership and the worker corrections-only boundary are defined in [`AGENTS.md` section 6](../AGENTS.md#6-projects-and-knowledge); `data/projects.md` stays a thin private registry.
+Project-memory ownership and the worker corrections-only boundary are defined in [`AGENTS.md` section 6](../AGENTS.md#6-projects-and-knowledge).
+`data/projects.json` stays a thin private registry.
 For manual project initialization, [`bin/fm-ensure-agents-md.sh`](../bin/fm-ensure-agents-md.sh) owns the `CLAUDE.md` pointer, self-governance insertion, and case-variant file refusal; its header and help document the explicit mark for equivalent project-owned guidance.
 
 ## Operational memory routing

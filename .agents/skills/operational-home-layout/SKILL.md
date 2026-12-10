@@ -62,7 +62,7 @@ data/                personal worker records; LOCAL, gitignored as a whole
   backlog.md         task queue, dependencies, history
   person.md            only how the person wants to be worked with beyond the shared docs/shared-base.md, LOCAL, gitignored, canonical even if harness memory mirrors it, and updated with inspect-then-update, while task priority, status, hold_reason, and project wide decisions live in Backlog.md under data/backlog/decisions
   learnings.md       instance-local operational facts and gotchas; LOCAL, gitignored; dated, evidence-backed, curated, and updated with inspect-then-update - rewrite and prune rather than append forever, the same contract as person.md; created lazily, absent until this instance has a learning to store
-  projects.md        thin workers navigation registry recording each project's standing delivery posture and optional ship-branch prefix; firstmate-private, parsed by fm-project-mode.sh (section 6)
+  projects.json      thin workers navigation registry recording each project's standing delivery posture and optional ship-branch prefix; firstmate-private, parsed by bin/fm-projects-lib.sh (section 6)
   <id>/brief.md      per-task worker brief
   <id>/report.md     scout task deliverable, written by the worker; survives teardown
   <id>/home-writes.txt  what changed in ~/.claude and ~/.pi/agent while the task was live, written by teardown only when something did; survives teardown (bin/fm-home-write-diff.sh)

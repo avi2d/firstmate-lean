@@ -263,19 +263,96 @@ PRIMARY_HARNESS=$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null || printf unknown)
 . "${SCRIPT_DIR%/bin}/bin/fm-remote-registry-lib.sh"
 # shellcheck source=bin/fm-startup-memory-budget-lib.sh
 . "$SCRIPT_DIR/fm-startup-memory-budget-lib.sh"
+# shellcheck source=bin/fm-projects-lib.sh
+. "$SCRIPT_DIR/fm-projects-lib.sh"
 
-startup_memory_files_sentence() {
-  local i last=$((${#FM_STARTUP_MEMORY_FILES[@]} - 1)) out=
-  for i in "${!FM_STARTUP_MEMORY_FILES[@]}"; do
-    if [ "$i" -eq 0 ]; then
-      out=${FM_STARTUP_MEMORY_FILES[$i]}
-    elif [ "$i" -eq "$last" ]; then
-      out="$out, and ${FM_STARTUP_MEMORY_FILES[$i]}"
+startup_memory_full_files_sentence() {
+  local file out=
+  for file in "${FM_STARTUP_MEMORY_FILES[@]}"; do
+    case "$file" in data/projects.json) continue ;; esac
+    if [ -z "$out" ]; then
+      out=$file
     else
-      out="$out, ${FM_STARTUP_MEMORY_FILES[$i]}"
+      out="$out, $file"
     fi
   done
+  case "$out" in *,*) out="${out%, *}, and ${out##*, }" ;; esac
   printf '%s\n' "$out"
+}
+
+# One compact line per registered project from the effective registry,
+# rendered through bin/fm-projects-lib.sh rather than new parsing. A legacy
+# data/projects.md home prints its heads in full; a missing registry prints
+# ABSENT, which the read-once contract names as the re-read condition.
+print_projects_registry_compact() {
+  local reg=${1:?usage: print_projects_registry_compact <data-dir>}
+  local name names parsed posture mode yolo rest_forge rest_pr branch own repo hosts_csv tokens
+  reg=$(fm_projects_file "$reg")
+  if [ "$REEMIT" -eq 1 ]; then
+    print_context_manifest_line "$reg"
+    return
+  fi
+  case "$reg" in
+    *.json) ;;
+    *)
+      if [ -f "$reg" ]; then
+        if [ -s "$reg" ]; then
+          cat "$reg"
+        else
+          printf '(present, empty)\n'
+        fi
+      else
+        printf 'ABSENT\n'
+      fi
+      return ;;
+  esac
+  if [ ! -e "$reg" ] && [ ! -L "$reg" ]; then
+    printf 'ABSENT\n'
+    return
+  fi
+  if ! names=$(fm_projects_names "$reg" 2>&1); then
+    printf 'registry unreadable: %s\n' "$names"
+    return
+  fi
+  if [ -z "$names" ]; then
+    printf '(present, empty)\n'
+    return
+  fi
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    if ! parsed=$(fm_projects_lookup "$reg" "$name" 2>&1); then
+      printf -- '- %s [registry entry does not resolve: %s]\n' "$name" "$parsed"
+      continue
+    fi
+    posture=; own=no; repo=; hosts_csv=
+    while IFS=' ' read -r kind rest; do
+      case "$kind" in
+        posture) posture=$rest ;;
+        own) own=$rest ;;
+        repo) repo=$rest ;;
+        hosts) hosts_csv=$rest ;;
+      esac
+    done <<EOF
+$parsed
+EOF
+    read -r mode yolo rest_forge rest_pr branch <<EOF
+$posture
+EOF
+    tokens=$mode
+    [ "$yolo" = on ] && tokens="$tokens +yolo"
+    [ "$own" = yes ] && tokens="$tokens +own"
+    case "$branch" in fm/|"") ;; *) tokens="$tokens branch=$branch" ;; esac
+    case "${rest_forge:-none}" in none) ;; *) tokens="$tokens $rest_forge" ;; esac
+    case "${rest_pr:-auto}" in auto) ;; *) tokens="$tokens $rest_pr" ;; esac
+    [ -n "$hosts_csv" ] && tokens="$tokens host=$hosts_csv"
+    if [ -z "$repo" ]; then
+      printf -- '- %s [%s]\n' "$name" "$tokens"
+    else
+      printf -- '- %s [%s] - %s\n' "$name" "$tokens" "$repo"
+    fi
+  done <<EOF
+$names
+EOF
 }
 
 # One tasks-axi compatibility verdict per session start. The probe costs three
@@ -990,7 +1067,8 @@ fi
 stage read-once
 section "READ-ONCE CONTRACT"
 printf 'Below is a summary of data/backlog.md, one line per state/*.meta task with\n'
-printf 'its latest state/*.status line, and %s in full.\n' "$(startup_memory_files_sentence)"
+printf 'its latest state/*.status line, the project registry (data/projects.json) as one\n'
+printf 'line per project, and %s in full.\n' "$(startup_memory_full_files_sentence)"
 cat <<'EOF'
 Do NOT re-read any of them after reading this digest, and do NOT bulk-read
 data/backlog.md, state/*.meta, or state/*.status.
@@ -1415,6 +1493,10 @@ stage context
 section "CONTEXT"
 for STARTUP_MEMORY_FILE in "${FM_STARTUP_MEMORY_FILES[@]}"; do
   case "$STARTUP_MEMORY_FILE" in
+    data/projects.json)
+      subsection "$STARTUP_MEMORY_FILE"
+      print_projects_registry_compact "$DATA"
+      continue ;;
     data/*) STARTUP_MEMORY_LABEL=$STARTUP_MEMORY_FILE ;;
     *) STARTUP_MEMORY_LABEL="$STARTUP_MEMORY_FILE (shared)" ;;
   esac

@@ -12,8 +12,10 @@ FM_STARTUP_MEMORY_MEASURE_PRESENCE=""
 
 # Session start prints exactly these, in this order, and the budget counts
 # exactly these. A data/ entry lives in the home, any other in the checkout.
+# The registry entry prints as one compact line per project rendered from the
+# JSON file, so the budget counts the file the rendering reads.
 # shellcheck disable=SC2034 # Public list consumed by the callers after sourcing.
-FM_STARTUP_MEMORY_FILES=(data/projects.md docs/shared-base.md data/person.md data/learnings.md)
+FM_STARTUP_MEMORY_FILES=(data/projects.json docs/shared-base.md data/person.md data/learnings.md)
 
 fm_startup_memory_budget_fail() {
   FM_STARTUP_MEMORY_BUDGET_ERROR=$1
