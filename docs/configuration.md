@@ -15,6 +15,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [Calm preference](#calm-preference-configcalm), and [Pi tool-time cap](#pi-tool-time-cap) |
 | Merging green yolo pull requests without a turn | [Merge on green](#merge-on-green) |
+| Which projects this home holds and how each ships | [Project registry](#project-registry) |
 | Which home on this machine owns each project | [Project ownership](#project-ownership) |
 | Which machines each project's workers may use, in which order | [Machine order](#machine-order) |
 | When a full remote disk warns the orchestrator | [Remote disk pressure](#remote-disk-pressure) |
@@ -841,7 +842,7 @@ Exporter-owned directories use mode `0750`, and exported files use mode `0640`.
 Run `bin/fm-record-export.sh sync` to publish the currently present allowlisted files through `<export-root>/live/`:
 
 ```text
-data/{projects.md,backlog.md,done-archive.md}
+data/{projects.json,projects.md,backlog.md,done-archive.md}
 data/<task>/{brief.md,report.md,status*.log}
 state/fleet-ledger.jsonl
 state/<task>.{meta,status}
@@ -1139,10 +1140,39 @@ The file is per home.
 To stop following the branch, remove the file; a primary already ahead of `origin` is then reported as diverged until it is brought back by hand.
 The script's header owns the exact parsing and the per-home outcome lines.
 
+## Project registry
+
+The registry names every project this home holds and how each ships.
+It lives at `data/projects.json` and stays out of git.
+`bin/fm-projects-lib.sh` owns its parse, and every reader uses that parse.
+A home without the file keeps reading the legacy `data/projects.md` heads.
+`bin/fm-projects-migrate.sh` converts one home and refuses to overwrite.
+A successful run removes the superseded `data/projects.md`.
+
+Each key is a project name.
+Each record holds `mode`, `yolo`, and `repo`, with optional `own`, `branch`, `forge`, `pr`, and `hosts`.
+`mode` is one of `no-mistakes`, `direct-PR`, `local-only`, `no-mistakes-prod-only`.
+`yolo` is `true` or `false`.
+`repo` is the clone URL, or `null` for a `local-only` project only.
+`own` is `true` when the project must run only on the own machines.
+`branch` names the branch prefix when the default `fm/` is wrong.
+`forge` is one of `gerrit`, `forgejo`, `external`, and an absent `forge` means the GitHub tooling.
+`pr` is `manual` when the pipeline must keep hand written PR text, and an absent `pr` means the pipeline writes it.
+`hosts` is the optional eligibility pin described below.
+Unknown keys and bad values refuse with the project named.
+
+Placement comes from `config/host-order`, never from the registry alone.
+A record without `hosts` rides the full machine order, or the own machines when `own` is `true`.
+A record with `hosts` pins eligibility to those routes in that order, and the pin must list only routes from the machine order.
+A pin on an `own` project drops its rented routes before dispatch.
+A project that needs Windows keeps its eligibility pin, as in `"hosts": ["winbox", "local"]` on a home whose order starts with a Linux route.
+Seed and provisioning ship records between homes, and the receiving home merges them into its own registry.
+
 ## Execution home routes
 
 Execution home routes live in `data/remote-homes.md`.
-Each route names an SSH alias, the remote code root and home, the Herdr session, and the projects to clone.
+Each route names an SSH alias, the remote code root and home, and the Herdr session.
+Name the projects to clone on the seed command line.
 Omit the session to use `fm-remote`.
 
 Seed a route with `bin/fm-remote-home-seed.sh --exec`.
@@ -1151,21 +1181,16 @@ It writes `.fm-exec-home` and sets `config/backlog-backend` to `manual`.
 Pass `--lavish-address HOST:PORT` to record where this machine reaches the host's Lavish server, as described in [Supervisor Lavish address](#supervisor-lavish-address-configlavish-axi-supervisor-address).
 
 `bin/fm-on.sh` reads the route registry.
-Add `host=<route>` to a project record to run its workers there.
-List two or more entries in priority order to fall through them, as in `host=exec-one,exec-two,local`.
-`fm-spawn.sh` tries each entry in order and records the entry that takes the task.
+Placement comes from the [project registry](#project-registry) and the [machine order](#machine-order).
+A placed project tries each eligible route in order, and `fm-spawn.sh` records the entry that takes the task.
 A route's host clones a placed project at its first launch when the seed did not.
-A route that the list omits never takes the task.
-Name `local` only as the last entry to keep the local machine as the last resort.
-A bare `host=local` starts the worker locally, exactly as a missing `host=` does.
-A home with a [machine order](#machine-order) refuses any `host=` list that differs from that order.
 [Remote workers](remote-workers.md) covers placement, the local override, setup, steering, and cleanup.
 
 ## Machine order
 
 The optional, gitignored `config/host-order` file declares this home's route order once.
 It also marks which routes are the user's own machines.
-Without the file, Firstmate checks no `host=` list.
+Without the file, Firstmate runs no placement check.
 
 Write one route per line as `<route> own` or `<route> rented`, first choice first:
 
@@ -1180,24 +1205,28 @@ You may leave it out, and a `local` line must be the last line and marked `own`.
 Blank lines and lines starting with `#` are skipped.
 A route that has no record in `data/remote-homes.md` is skipped, so one file can serve homes that hold different routes.
 
-Mark a project that must run only on the user's own machines with `+own` in its `data/projects.md` record.
-Write `+own` after the delivery mode, as in `- home-vpn [direct-PR +own host=winbox,local]`, because the first token is always the mode.
+Mark a project that must run only on the user's own machines with `"own": true` in its registry record.
 
-Each project's `host=` list must then equal one expected list:
+Each project without a `hosts` pin rides one derived list:
 
-- A `+own` project lists the machine order without its rented routes.
-- Every other project lists the full machine order.
-- A project with no `host=` is refused, except a `+own` project on a home whose order has no own remote route.
+- An `own` project rides the machine order without its rented routes.
+- Every other project rides the full machine order.
 
-`fm-spawn.sh` refuses to dispatch a project whose line breaks the rule before it contacts any route or moves the backlog item.
+A `hosts` pin replaces the derived list with the pinned routes in the pinned order, and a pin on an `own` project first drops its rented routes.
+A pin that names a route outside the machine order is refused, as is a pin on an `own` project that keeps a rented route.
+
+A home that still keeps `data/projects.md` states each `host=` list explicitly.
+Each list must equal the derived list above, and a project with no `host=` is refused except an `own` project on a home whose order holds no own remote route.
+
+`fm-spawn.sh` refuses to dispatch a project whose record breaks the rule before it contacts any route or moves the backlog item.
 The refusal names the project, the expected list, and the fix.
 `fm-spawn.sh --local` skips the check, because it places the worker by hand.
-The session-start digest prints a `Machine order refusals` section with one refusal for each offending line.
+The session-start digest prints a `Machine order refusals` section with one refusal for each offending record.
 A malformed `config/host-order` refuses every dispatch and names the line to fix.
 
 `bin/fm-host-order.sh expected [--own]` prints the expected list.
-`bin/fm-host-order.sh check <project>` checks one line, and `audit` checks every line.
-Each exits 0 when the lines pass or the file is absent, 2 on a usage error, and 3 on a refusal or a malformed file.
+`bin/fm-host-order.sh check <project>` checks one record, and `audit` checks every record.
+Each exits 0 when the records pass or the file is absent, 2 on a usage error, and 3 on a refusal or a malformed file.
 
 ## Remote disk pressure
 
@@ -2201,10 +2230,12 @@ On that signature only, `fm-fleet-sync.sh` retries the fetch with a bounded wait
 
 It never removes a live lock, leaves any other failure shape untouched, and prints every wait, retry, and removal to stderr plus a one-line `recovered:` summary to stdout on success so that this session-start relay still surfaces the recovery.
 
-## Forge selection (data/projects.md forge= token)
+## Forge selection
 
-A project with no `forge=` token is served by the GitHub tooling, `gh` and `gh-axi`, exactly as before the token existed, and the token changes nothing for existing entries.
-A remote-backed project on a Forgejo or Gitea server is registered with `forge=forgejo`, one value of the same closed `forge=` binding that Gerrit uses; `bin/fm-project-mode.sh`'s header owns its grammar, values, and refusals, and `bin/fm-project-mode.sh --forge <name>` reads it back.
+A project with no `forge` key is served by the GitHub tooling, `gh` and `gh-axi`.
+The key changes nothing for existing entries.
+A remote-backed project on a Forgejo or Gitea server carries `"forge": "forgejo"`, one value of the same closed `forge` binding that Gerrit uses.
+`bin/fm-project-mode.sh --forge <name>` reads it back.
 Firstmate passes the binding to `bin/fm-brief.sh --forge` at intake the same way it passes `--mode`, and `bin/fm-spawn.sh` refuses a brief whose forge disagrees with the registry; on `forgejo` the generated ship brief names `tea` instead of `gh-axi`.
 The URL-driven provider dispatch in [`bin/fm-pr-lib.sh`](../bin/fm-pr-lib.sh) recognizes a GitHub, GitLab, Gerrit, or Forgejo PR/MR/change URL once one exists, regardless of this token.
 
@@ -2212,16 +2243,20 @@ A Forgejo (or Gitea) project needs `tea` on `PATH` plus a `tea login` registered
 A GitLab project needs no forge token, only `glab` on `PATH`, authenticated via `glab auth login`.
 [`docs/gitlab-merge-watch.md`](gitlab-merge-watch.md) and [`docs/forgejo-tea-integration.md`](forgejo-tea-integration.md) hold the empirically verified CLI behavior each provider's watch and merge path depends on.
 
-A project whose reviews are created by a review tool that uploads its own snapshot of the worker's commits is registered `[direct-PR forge=external]`; it is never detected, ships `direct-PR` only, carries no yolo, and needs the [external review tool](#external-review-tool-configexternal-reviewmd-configexternal-review-url-configexternal-review-backup) configuration below.
+A project whose reviews are created by a review tool that uploads its own snapshot of the worker's commits carries `"mode": "direct-PR"` with `"forge": "external"`.
+It is never detected, ships `direct-PR` only, carries no yolo, and needs the [external review tool](#external-review-tool-configexternal-reviewmd-configexternal-review-url-configexternal-review-backup) configuration below.
 [`docs/external-review-forge.md`](external-review-forge.md) is the design.
 
-## PR text selection (data/projects.md pr= token)
+## PR text selection
 
-A project with no `pr=` token keeps today's behavior: the no-mistakes pipeline's `pr` step writes the pull request title and body and refreshes them on every validated push.
-A project whose outside maintainer reviews and merges, and whose hand-written PR text the pipeline would overwrite, is registered `[no-mistakes pr=manual]`.
-`pr=manual` is the one accepted value, off by default, read like `forge=`: `bin/fm-project-mode.sh --pr <name>` reads it back, and its header owns the grammar and refusals.
-It applies to a `no-mistakes` ship on a project with no `forge=` binding only, so the registry refuses it on `direct-PR`, which already leaves the PR text to the worker, on `local-only`, which opens no PR, and beside a forge.
-Firstmate passes it to `bin/fm-brief.sh --pr manual` at intake the same way it passes `--forge`, `bin/fm-spawn.sh` refuses a brief whose `pr=` disagrees with the registry, and `bin/fm-promote.sh` reads it from the registry.
+A project with no `pr` key keeps the pipeline written PR text.
+The no-mistakes pipeline's `pr` step writes the pull request title and body and refreshes them on every validated push.
+A project whose outside maintainer reviews and merges, and whose hand-written PR text the pipeline would overwrite, carries `"mode": "no-mistakes"` with `"pr": "manual"`.
+`"pr": "manual"` is the one accepted value, off by default and read like `forge`.
+`bin/fm-project-mode.sh --pr <name>` reads it back.
+It applies to a `no-mistakes` ship on a project with no `forge` binding only, so the registry refuses it on `direct-PR`, which already leaves the PR text to the worker, on `local-only`, which opens no PR, and beside a forge.
+Firstmate passes it to `bin/fm-brief.sh --pr manual` at intake the same way it passes `--forge`.
+`bin/fm-spawn.sh` refuses a brief whose `pr` disagrees with the registry, and `bin/fm-promote.sh` reads it from the registry.
 The generated brief then has the worker pass `--skip pr,ci` on every `no-mistakes axi run`, write the PR title and body itself, open or update the PR with `gh-axi`, and wait for the PR's checks; `bin/fm-dod-lib.sh` owns that text.
 The token is the thin registry form of no-mistakes' own keep-text option, [kunchenguid/no-mistakes#1648](https://github.com/kunchenguid/no-mistakes/issues/1648), and is meant to map onto it once that exists.
 

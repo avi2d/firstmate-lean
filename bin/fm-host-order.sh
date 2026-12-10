@@ -9,7 +9,9 @@ FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 ORDER_FILE="$CONFIG/host-order"
-REG="$DATA/projects.md"
+# shellcheck source=bin/fm-projects-lib.sh
+. "$SCRIPT_DIR/fm-projects-lib.sh"
+REG=$(fm_projects_file "$DATA")
 ROUTES="$DATA/remote-homes.md"
 
 # shellcheck source=bin/fm-remote-registry-lib.sh
@@ -81,43 +83,8 @@ EOF
 # the way it merges empty tab fields; a name argument matches
 # that project's line exactly as fm-project-mode.sh does.
 registry_rows() {
-  [ -f "$REG" ] || return 0
-  awk -v want="$1" '
-    substr($0, 1, 2) != "- " { next }
-    {
-      rest = substr($0, 3)
-      if (want != "") {
-        if (substr(rest, 1, length(want)) != want) next
-        after = substr(rest, length(want) + 1)
-        if (after != "" && substr(after, 1, 2) != " [" && substr(after, 1, 3) != " - ") next
-        name = want
-      } else {
-        cut = length(rest) + 1
-        i = index(rest, " ["); if (i && i < cut) cut = i
-        i = index(rest, " - "); if (i && i < cut) cut = i
-        name = substr(rest, 1, cut - 1)
-        after = substr(rest, cut)
-      }
-      host = ""; own = "no"; own_as_mode = "no"; mode_seen = 0
-      if (substr(after, 1, 2) == " [") {
-        s = ""
-        nk = split(after, parts, " ")
-        for (i = 1; i <= nk; i++) { s = s (s == "" ? "" : " ") parts[i]; if (parts[i] ~ /\]$/) break }
-        gsub(/^\[|\]$/, "", s)
-        k = split(s, tok, " ")
-        for (j = 1; j <= k; j++) {
-          if (tok[j] == "+own") { own = "yes"; if (!mode_seen) own_as_mode = "yes"; continue }
-          if (tok[j] == "+yolo" || tok[j] ~ /^(branch|forge|pr)=/) continue
-          if (tok[j] ~ /^host=/) { host = substr(tok[j], 6); continue }
-          if (tok[j] != "") mode_seen = 1
-        }
-      }
-      printf "%s\037%s\037%s\037%s\n", name, host, own, own_as_mode
-      if (want != "") exit
-    }
-  ' "$REG"
+  fm_projects_registry_rows "$REG" "$1"
 }
-
 row_refusal() {
   local name=$1 host=$2 own=$3 own_as_mode=$4 expected registered rest route rented=
   if [ "$own_as_mode" = yes ]; then
@@ -148,6 +115,33 @@ row_refusal() {
   fi
 }
 
+pin_refusal() {
+  local name=$1 hosts=$2 own=$3 rest route unknown rented
+  unknown=; rented=
+  [ -n "$hosts" ] || return 0
+  rest=$hosts
+  while [ -n "$rest" ]; do
+    route=${rest%%,*}
+    case "$rest" in *,*) rest=${rest#*,} ;; *) rest= ;; esac
+    case ",$FULL_ORDER," in *",$route,"*) ;; *) unknown="${unknown:+$unknown, }$route" ;; esac
+  done
+  if [ -n "$unknown" ]; then
+    printf '%s in %s pins unknown route %s; list only routes from %s in its hosts pin\n' "$name" "$REG" "$unknown" "$ORDER_FILE"
+    return 0
+  fi
+  if [ "$own" = yes ]; then
+    rest=$hosts
+    while [ -n "$rest" ]; do
+      route=${rest%%,*}
+      case "$rest" in *,*) rest=${rest#*,} ;; *) rest= ;; esac
+      case "$RENTED_ROUTES" in *"|$route|"*) rented="${rented:+$rented, }$route" ;; esac
+    done
+    if [ -n "$rented" ]; then
+      printf '%s in %s is +own but pins rented route %s; drop the rented routes from its hosts pin\n' "$name" "$REG" "$rented"
+    fi
+  fi
+}
+
 cmd=${1:-}
 case "$cmd" in
   -h|--help) usage; exit 0 ;;
@@ -167,6 +161,23 @@ if ! load_order; then
   esac
   exit 3
 fi
+
+case "$REG" in
+  *.json)
+    case "$cmd" in
+      check|audit)
+        fm_projects_validate "$REG" || exit 3
+        refused=0
+        pins=$(fm_projects_pins "$REG") || exit 3
+        while IFS=$'\037' read -r name hosts own; do
+          case "$cmd" in check) [ "$name" = "$2" ] || continue ;; esac
+          refusal=$(pin_refusal "$name" "$hosts" "$own")
+          if [ -n "$refusal" ]; then printf 'refused: %s\n' "$refusal" >&2; refused=1; fi
+        done <<< "$pins"
+        [ "$refused" -eq 0 ] || exit 3
+        exit 0 ;;
+    esac ;;
+esac
 
 case "$cmd" in
   expected)

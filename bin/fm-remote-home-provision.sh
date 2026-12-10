@@ -10,6 +10,8 @@ MAX_MANIFEST_BYTES=1048576
 
 # shellcheck source=bin/fm-project-origin-lib.sh
 . "$SCRIPT_DIR/fm-project-origin-lib.sh"
+# shellcheck source=bin/fm-projects-lib.sh
+. "$SCRIPT_DIR/fm-projects-lib.sh"
 # shellcheck source=bin/fm-lavish-address-lib.sh
 . "$SCRIPT_DIR/fm-lavish-address-lib.sh"
 
@@ -72,6 +74,7 @@ rollback() {
       restore_owned_file config/lavish-axi-supervisor-address || true
       if [ -f "$TMP/remote-only-tests" ]; then restore_owned_file config/remote-only-tests || true; fi
       restore_owned_file data/projects.md || true
+    restore_owned_file data/projects.json || true
       [ "$CREATED_BACKLOG" -eq 0 ] || rm -f -- "$FM_HOME/data/backlog.md"
     fi
   fi
@@ -159,7 +162,7 @@ if [ -e "$FM_HOME" ] || [ -L "$FM_HOME" ]; then
   done
   mkdir -p "$TMP/before/data"
   mkdir -p "$TMP/before/config"
-  owned_files=(data/projects.md .fm-exec-home config/backlog-backend config/herdr-session config/lavish-axi-supervisor-address)
+  owned_files=(data/projects.md data/projects.json .fm-exec-home config/backlog-backend config/herdr-session config/lavish-axi-supervisor-address)
   if [ -f "$TMP/remote-only-tests" ]; then owned_files+=(config/remote-only-tests); fi
   for rel in "${owned_files[@]}"; do
     existing="$FM_HOME/$rel"
@@ -206,8 +209,11 @@ else
   CREATED_BACKLOG=1
 fi
 
+command -v jq >/dev/null 2>&1 || die "jq is unavailable for the project registry"
 PROJECT_REG="$TMP/projects.md"
 : > "$PROJECT_REG"
+PROJECT_JSON='{}'
+REG_FORMAT=
 while IFS= read -r record; do
   [ -n "$record" ] || continue
   encoded=${record#project=}
@@ -233,7 +239,21 @@ EOF
   [ -n "$ORIGIN" ] || die "project $NAME has no origin"
   fm_project_origin_safe "$ORIGIN" || die "project $NAME origin is not an accepted clone URL: $ORIGIN"
   case "$MODE" in no-mistakes|direct-PR) ;; *) die "project $NAME has unsupported remote mode: $MODE" ;; esac
-  case "$REGISTRY_LINE" in "- $NAME "*) ;; *) die "project $NAME registry line is malformed" ;; esac
+  case "$REGISTRY_LINE" in
+    "- $NAME "*)
+      [ -z "$REG_FORMAT" ] || [ "$REG_FORMAT" = md ] || die "project $NAME manifest mixes registry formats"
+      REG_FORMAT=md
+      ;;
+    '{'*)
+      [ -z "$REG_FORMAT" ] || [ "$REG_FORMAT" = json ] || die "project $NAME manifest mixes registry formats"
+      REG_FORMAT=json
+      printf '%s' "$REGISTRY_LINE" | jq -e --arg n "$NAME" 'keys == [$n]' >/dev/null \
+        || die "project $NAME registry record is malformed"
+      PROJECT_JSON=$(jq -c --argjson rec "$REGISTRY_LINE" '. + $rec' <<< "$PROJECT_JSON") \
+        || die "project $NAME registry record is malformed"
+      ;;
+    *) die "project $NAME registry line is malformed" ;;
+  esac
   DEST="$FM_HOME/projects/$NAME"
   if [ -e "$DEST" ] || [ -L "$DEST" ]; then
     [ -d "$DEST" ] && [ ! -L "$DEST" ] && [ -d "$DEST/.git" ] \
@@ -264,8 +284,25 @@ if [ -f "$TMP/remote-only-tests" ]; then
   cp "$TMP/remote-only-tests" "$FM_HOME/config/remote-only-tests.tmp.$$"
   mv -f -- "$FM_HOME/config/remote-only-tests.tmp.$$" "$FM_HOME/config/remote-only-tests"
 fi
-cp "$PROJECT_REG" "$FM_HOME/data/projects.md.tmp.$$"
-mv -f -- "$FM_HOME/data/projects.md.tmp.$$" "$FM_HOME/data/projects.md"
+if [ "$REG_FORMAT" = json ]; then
+  jq '.' <<< "$PROJECT_JSON" > "$TMP/projects.json" || die "project registry records are malformed"
+  fm_projects_validate "$TMP/projects.json" || die "project registry records are invalid"
+  cp "$TMP/projects.json" "$FM_HOME/data/projects.json.tmp.$$"
+  mv -f -- "$FM_HOME/data/projects.json.tmp.$$" "$FM_HOME/data/projects.json"
+  if [ -e "$FM_HOME/data/projects.md" ] || [ -L "$FM_HOME/data/projects.md" ]; then
+    [ -f "$FM_HOME/data/projects.md" ] && [ ! -L "$FM_HOME/data/projects.md" ] \
+      || die "existing project registry is unsafe: data/projects.md"
+    rm -f -- "$FM_HOME/data/projects.md" || die "cannot retire the superseded project registry"
+  fi
+else
+  cp "$PROJECT_REG" "$FM_HOME/data/projects.md.tmp.$$"
+  mv -f -- "$FM_HOME/data/projects.md.tmp.$$" "$FM_HOME/data/projects.md"
+  if [ -n "$REG_FORMAT" ] && { [ -e "$FM_HOME/data/projects.json" ] || [ -L "$FM_HOME/data/projects.json" ]; }; then
+    [ -f "$FM_HOME/data/projects.json" ] && [ ! -L "$FM_HOME/data/projects.json" ] \
+      || die "existing project registry is unsafe: data/projects.json"
+    rm -f -- "$FM_HOME/data/projects.json" || die "cannot retire the superseded project registry"
+  fi
+fi
 printf '%s\n' "$ID" > "$FM_HOME/$MARKER.tmp.$$"
 mv -f -- "$FM_HOME/$MARKER.tmp.$$" "$FM_HOME/$MARKER"
 PUBLISHED=1

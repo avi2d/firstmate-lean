@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import os
 import re
 import subprocess
@@ -24,7 +25,10 @@ def remote_identity(project):
     )
     if result.returncode:
         return None
-    url = result.stdout.strip()
+    return normalize_identity(result.stdout.strip())
+
+
+def normalize_identity(url):
     if "://" not in url:
         match = re.fullmatch(r"(?:[^@/:]+@)?([^/:]+):(.+)", url)
         if not match:
@@ -43,17 +47,51 @@ def remote_identity(project):
     return parsed.hostname.lower() + port + "/" + path if path else None
 
 
+def json_registry_name(path, identity, fallback):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as error:
+        raise ValueError(f"{path} is not a valid registry: {error}")
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} must hold one object per project")
+    matches = []
+    for name, record in data.items():
+        if not isinstance(record, dict):
+            raise ValueError(f"{path} project {name!r} must hold an object")
+        repo = record.get("repo")
+        if repo is None:
+            continue
+        if not isinstance(repo, str):
+            raise ValueError(f"{path} project {name!r} holds a repo that is neither a URL nor null")
+        if normalize_identity(repo) == identity:
+            matches.append(name)
+    if len(matches) > 1:
+        raise ValueError("multiple registry entries name the checkout's origin")
+    return matches[0] if matches else fallback
+
+
 def registry_name(registry, project):
     fallback = os.path.basename(os.path.normpath(project))
     identity = remote_identity(project)
-    if not identity or not registry.is_file():
+    if not identity:
         return fallback
+    resolved = registry
+    if resolved.name in ("projects.md", "projects.json"):
+        sibling = resolved.with_name("projects.json" if resolved.suffix == ".md" else "projects.md")
+        if resolved.suffix == ".md" and sibling.is_file():
+            resolved = sibling
+        elif not resolved.is_file() and sibling.is_file():
+            resolved = sibling
+    if not resolved.is_file():
+        return fallback
+    if resolved.suffix == ".json":
+        return json_registry_name(resolved, identity, fallback)
     candidate = re.compile(
         r"(?<![A-Za-z0-9_.@/-])(?:(?:https?://|ssh://)(?:[^/@\s]+@)?|git@)?"
         r"([A-Za-z0-9.-]+(?::[0-9]+)?)/([A-Za-z0-9._~/-]+)"
     )
     matches = []
-    for line in registry.read_text(encoding="utf-8").splitlines():
+    for line in resolved.read_text(encoding="utf-8").splitlines():
         row = re.match(r"^- (.*?)(?: \[| - |$)", line)
         if not row:
             continue

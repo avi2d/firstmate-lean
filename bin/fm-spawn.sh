@@ -142,6 +142,8 @@ fi
 . "$SCRIPT_DIR/fm-remote-registry-lib.sh"
 # shellcheck source=bin/fm-project-origin-lib.sh
 . "$SCRIPT_DIR/fm-project-origin-lib.sh"
+# shellcheck source=bin/fm-projects-lib.sh
+. "$SCRIPT_DIR/fm-projects-lib.sh"
 # shellcheck source=bin/fm-remote-sync-lib.sh
 . "$SCRIPT_DIR/fm-remote-sync-lib.sh"
 # shellcheck source=bin/fm-ff-lib.sh
@@ -503,7 +505,7 @@ else
   # and record no delivery posture.
   if [ "$KIND" = ship ]; then
     [ "$MODE_SET" -eq 1 ] || {
-      echo "error: ship spawns require --mode <no-mistakes|direct-PR|local-only>; resolve it at intake from the captain's instruction and the project's registered posture in data/projects.md" >&2
+      echo "error: ship spawns require --mode <no-mistakes|direct-PR|local-only>; resolve it at intake from the captain's instruction and the project's registered posture in the project registry" >&2
       exit 1
     }
     [ "$YOLO_SET" -eq 1 ] || {
@@ -583,8 +585,17 @@ ensure_remote_project() {  # <route> <project> <project-path>
 $mode_line
 EOF
   case "$mode" in no-mistakes|direct-PR) ;; *) echo "error: project $project is $mode and cannot be placed on an execution home" >&2; return 1 ;; esac
-  registry_line=$(awk -v p="$project" '$1 == "-" && $2 == p { print; exit }' "$DATA/projects.md" 2>/dev/null || true)
-  [ -n "$registry_line" ] || { echo "error: project $project has no registry record" >&2; return 1; }
+  reg_file=$(fm_projects_file "$DATA")
+  case "$reg_file" in
+    *.json)
+      registry_line=$(fm_projects_record_json "$reg_file" "$project") \
+        || { echo "error: project $project has no registry record" >&2; return 1; }
+      ;;
+    *)
+      registry_line=$(awk -v p="$project" '$1 == "-" && $2 == p { print; exit }' "$reg_file" 2>/dev/null || true)
+      [ -n "$registry_line" ] || { echo "error: project $project has no registry record" >&2; return 1; }
+      ;;
+  esac
   out=$(printf '%s\n%s\n' "$origin" "$registry_line" | "$SCRIPT_DIR/fm-on.sh" --stdin "$route" fm-remote-worker-control.sh ensure-project "$project" "$mode" 2>&1) || rc=$?
   if [ "$rc" -ne 0 ]; then
     printf '%s\n' "$out" >&2
@@ -2353,7 +2364,7 @@ if [ "$KIND" = ship ]; then
   # pull-request contract.
   if ! STANDING_FORGE=$("$FM_ROOT/bin/fm-project-mode.sh" --forge "$PROJ_NAME" 2>/dev/null); then
     "$FM_ROOT/bin/fm-project-mode.sh" --forge "$PROJ_NAME" >/dev/null || true
-    echo "error: $ID cannot launch: the registry entry for $PROJ_NAME does not resolve to a delivery posture (see the refusal above); correct data/projects.md and spawn again" >&2
+    echo "error: $ID cannot launch: the registry entry for $PROJ_NAME does not resolve to a delivery posture (see the refusal above); correct the project registry and spawn again" >&2
     exit 1
   fi
   [ -n "$STANDING_FORGE" ] || STANDING_FORGE=none
@@ -2414,7 +2425,7 @@ if [ "$KIND" = ship ]; then
   # conditional-policy project's direct-PR task expects none.
   if ! STANDING_PR=$("$FM_ROOT/bin/fm-project-mode.sh" --pr "$PROJ_NAME" 2>/dev/null); then
     "$FM_ROOT/bin/fm-project-mode.sh" --pr "$PROJ_NAME" >/dev/null || true
-    echo "error: $ID cannot launch: the registry entry for $PROJ_NAME does not resolve to a delivery posture (see the refusal above); correct data/projects.md and spawn again" >&2
+    echo "error: $ID cannot launch: the registry entry for $PROJ_NAME does not resolve to a delivery posture (see the refusal above); correct the project registry and spawn again" >&2
     exit 1
   fi
   [ -n "$STANDING_PR" ] || STANDING_PR=auto
