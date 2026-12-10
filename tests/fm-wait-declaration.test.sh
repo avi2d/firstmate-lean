@@ -737,6 +737,149 @@ test_watcher_does_not_raise_a_held_choice_before_an_independent_blocker() {
   pass "the held review timer cannot preempt the independent blocker"
 }
 
+make_wait_ci_pr_fakes() {  # <case-dir> -> fake gh + gh-axi reading recorded fixtures from the environment
+  local dir=$1
+  mkdir -p "$dir/fakebin"
+  cat > "$dir/fakebin/gh" <<'SCRIPT'
+#!/usr/bin/env bash
+q=
+prev=
+for a in "$@"; do
+  if [ "$prev" = "-q" ]; then q=$a; fi
+  prev=$a
+done
+case "$*" in
+  *'pr view'*'pull/160'*) src="$WAIT_CI_PR_160_JSON" ;;
+  *'pr view'*'pull/161'*) src="$WAIT_CI_PR_161_JSON" ;;
+  *'pr list'*'fm/low'*) src="$WAIT_CI_PR_LIST_160_JSON" ;;
+  *'pr list'*'fm/high'*) src="$WAIT_CI_PR_LIST_161_JSON" ;;
+  *) exit 1 ;;
+esac
+if [ -n "$q" ]; then jq -r "$q" "$src"; else cat "$src"; fi
+SCRIPT
+  cat > "$dir/fakebin/gh-axi" <<'SCRIPT'
+#!/usr/bin/env bash
+expr=
+prev=
+for a in "$@"; do
+  if [ "$prev" = "--jq" ]; then expr=$a; fi
+  prev=$a
+done
+case "$*" in
+  *'actions/runs?head_sha='*'.total_count'*)
+    result=$(jq -r "$expr" "$WAIT_CI_RUNS_JSON") || exit 1
+    printf 'api_response:\n  body: %s\n' "$result" ;;
+  *) exit 1 ;;
+esac
+SCRIPT
+  chmod +x "$dir/fakebin/gh" "$dir/fakebin/gh-axi"
+}
+
+test_conflicting_pr_does_not_leave_ci_wait_silent() {
+  local dir state items msg reason
+  command -v jq >/dev/null 2>&1 || fail "jq is required to evaluate the recorded gh fixture"
+  dir=$(make_case wait-ci-pr-conflict); state=$dir/state
+  git -C "$dir" init -q
+  git -C "$dir" remote add origin https://github.com/example/repo.git
+  printf 'project=%s\nbranch=%s\n' "$dir" "fm/low" > "$state/t.meta"
+  printf 'paused [at=1793000000]: waiting on CI for the branch | owner=CI | recheck=2030-01-02T00:00Z\n' > "$state/t.status"
+  make_wait_ci_pr_fakes "$dir"
+  seed_first_seen "$state" t 600
+  items=$(WAIT_CI_PR_160_JSON="$ROOT/tests/fixtures/wait-ci-pr/160-conflicting.json" \
+    WAIT_CI_PR_161_JSON="$ROOT/tests/fixtures/wait-ci-pr/161-clean.json" \
+    WAIT_CI_PR_LIST_160_JSON="$ROOT/tests/fixtures/wait-ci-pr/pr-list-160.json" \
+    WAIT_CI_PR_LIST_161_JSON="$ROOT/tests/fixtures/wait-ci-pr/pr-list-161.json" \
+    WAIT_CI_RUNS_JSON="$ROOT/tests/fixtures/wait-ci-pr/runs-empty.json" \
+    PATH="$dir/fakebin:$PATH" scan_wait_ci_pr_blocked "$state") || fail "the blocked-PR scan failed"
+  assert_contains "$items" "$(printf 't\texample/repo\t160\tconflict')" "the conflicting PR ends the CI wait"
+  assert_not_contains "$items" 'no-runs' "a conflicting PR is not reported as missing runs"
+  msg=$(wait_ci_blocked_message conflict example/repo 160 aaaabbbbccccddddeeeeffff0000111122223333 main) || fail "the conflict message failed"
+  assert_contains "$msg" "CONFLICTING with base main" "the message names the conflict with the base"
+  assert_contains "$msg" "Rebase onto origin/main and push" "the message names the rebase next step"
+  reason=$(wait_ci_blocked_reason conflict t example/repo 160 aaaabbbbccccddddeeeeffff0000111122223333 main) || fail "the conflict wake reason failed"
+  assert_contains "$reason" "check: wait-ci:" "the orchestrator wake carries the wait-ci check"
+  assert_contains "$reason" "Rebase onto origin/main and push" "the wake names the rebase next step"
+  pass "a conflicting PR does not leave the CI wait silent"
+}
+
+test_missing_ci_run_after_grace_does_not_leave_ci_wait_silent() {
+  local dir state items msg reason
+  command -v jq >/dev/null 2>&1 || fail "jq is required to evaluate the recorded gh fixture"
+  dir=$(make_case wait-ci-pr-no-runs); state=$dir/state
+  git -C "$dir" init -q
+  git -C "$dir" remote add origin https://github.com/example/repo.git
+  printf 'project=%s\n' "$dir" > "$state/t.meta"
+  printf 'paused [at=1793000000]: waiting on CI https://github.com/example/repo/pull/161 | owner=CI | recheck=2030-01-02T00:00Z\n' > "$state/t.status"
+  printf 'project=%s\n' "$dir" > "$state/t2.meta"
+  printf 'paused [at=1793000000]: waiting on CI https://github.com/example/repo/pull/161 | owner=CI | recheck=2030-01-02T00:00Z\n' > "$state/t2.status"
+  make_wait_ci_pr_fakes "$dir"
+  seed_first_seen "$state" t 600
+  items=$(WAIT_CI_PR_160_JSON="$ROOT/tests/fixtures/wait-ci-pr/160-conflicting.json" \
+    WAIT_CI_PR_161_JSON="$ROOT/tests/fixtures/wait-ci-pr/161-clean.json" \
+    WAIT_CI_PR_LIST_160_JSON="$ROOT/tests/fixtures/wait-ci-pr/pr-list-160.json" \
+    WAIT_CI_PR_LIST_161_JSON="$ROOT/tests/fixtures/wait-ci-pr/pr-list-161.json" \
+    WAIT_CI_RUNS_JSON="$ROOT/tests/fixtures/wait-ci-pr/runs-empty.json" \
+    PATH="$dir/fakebin:$PATH" scan_wait_ci_pr_blocked "$state") || fail "the blocked-PR scan failed"
+  assert_contains "$items" "$(printf 't\texample/repo\t161\tno-runs')" "the runless head ends the CI wait after the grace period"
+  assert_not_contains "$items" 't2' "a young wait stays silent inside the grace period"
+  msg=$(wait_ci_blocked_message no-runs example/repo 161 1111222233334444555566667777888899990000 main) || fail "the no-runs message failed"
+  assert_contains "$msg" "No CI runs exist" "the message names the missing runs"
+  assert_contains "$msg" "Rebase onto origin/main and push" "the message names the rebase next step"
+  reason=$(wait_ci_blocked_reason no-runs t example/repo 161 1111222233334444555566667777888899990000 main) || fail "the no-runs wake reason failed"
+  assert_contains "$reason" "has no CI runs for its head" "the wake names the missing runs"
+  pass "a missing CI run after the grace period does not leave the CI wait silent"
+}
+
+test_stacked_pr_reports_lower_conflict_not_upper_missing_ci() {
+  local dir state items hline msg
+  command -v jq >/dev/null 2>&1 || fail "jq is required to evaluate the recorded gh fixture"
+  dir=$(make_case wait-ci-pr-stack); state=$dir/state
+  git -C "$dir" init -q
+  git -C "$dir" remote add origin https://github.com/example/repo.git
+  printf 'project=%s\nbranch=%s\n' "$dir" "fm/low" > "$state/low.meta"
+  printf 'paused [at=1793000000]: waiting on CI for the lower branch | owner=CI | recheck=2030-01-02T00:00Z\n' > "$state/low.status"
+  printf 'project=%s\nbranch=%s\n' "$dir" "fm/high" > "$state/high.meta"
+  printf 'paused [at=1793000000]: waiting on CI for the upper branch | owner=CI | recheck=2030-01-02T00:00Z\n' > "$state/high.status"
+  make_wait_ci_pr_fakes "$dir"
+  seed_first_seen "$state" low 600
+  seed_first_seen "$state" high 600
+  items=$(WAIT_CI_PR_160_JSON="$ROOT/tests/fixtures/wait-ci-pr/160-conflicting.json" \
+    WAIT_CI_PR_161_JSON="$ROOT/tests/fixtures/wait-ci-pr/161-clean.json" \
+    WAIT_CI_PR_LIST_160_JSON="$ROOT/tests/fixtures/wait-ci-pr/pr-list-160.json" \
+    WAIT_CI_PR_LIST_161_JSON="$ROOT/tests/fixtures/wait-ci-pr/pr-list-161.json" \
+    WAIT_CI_RUNS_JSON="$ROOT/tests/fixtures/wait-ci-pr/runs-empty.json" \
+    PATH="$dir/fakebin:$PATH" scan_wait_ci_pr_blocked "$state") || fail "the blocked-PR scan failed"
+  assert_contains "$items" "$(printf 'low\texample/repo\t160\tconflict')" "the lower conflict ends its own wait"
+  assert_contains "$items" "$(printf 'high\texample/repo\t161\tstack')" "the upper wait reports the stack conflict"
+  assert_not_contains "$items" 'no-runs' "the upper wait is not reported as missing CI"
+  hline=$(printf '%s\n' "$items" | grep '^high')
+  printf '%s\n' "$hline" | grep -q "$(printf '\t160$')" || fail "the upper wait names the lower PR: $hline"
+  msg=$(wait_ci_blocked_message stack example/repo 161 1111222233334444555566667777888899990000 main 160) || fail "the stack message failed"
+  assert_contains "$msg" "waits on stacked PR #160" "the message names the lower conflict"
+  assert_contains "$msg" "Rebase onto origin/main" "the message names the rebase next step"
+  pass "a stacked PR reports the lower conflict, not upper missing CI"
+}
+
+test_present_ci_runs_do_not_end_ci_wait() {
+  local dir state items
+  command -v jq >/dev/null 2>&1 || fail "jq is required to evaluate the recorded gh fixture"
+  dir=$(make_case wait-ci-pr-runs-present); state=$dir/state
+  git -C "$dir" init -q
+  git -C "$dir" remote add origin https://github.com/example/repo.git
+  printf 'project=%s\n' "$dir" > "$state/t.meta"
+  printf 'paused [at=1793000000]: waiting on CI https://github.com/example/repo/pull/161 | owner=CI | recheck=2030-01-02T00:00Z\n' > "$state/t.status"
+  make_wait_ci_pr_fakes "$dir"
+  seed_first_seen "$state" t 600
+  items=$(WAIT_CI_PR_160_JSON="$ROOT/tests/fixtures/wait-ci-pr/160-conflicting.json" \
+    WAIT_CI_PR_161_JSON="$ROOT/tests/fixtures/wait-ci-pr/161-clean.json" \
+    WAIT_CI_PR_LIST_160_JSON="$ROOT/tests/fixtures/wait-ci-pr/pr-list-160.json" \
+    WAIT_CI_PR_LIST_161_JSON="$ROOT/tests/fixtures/wait-ci-pr/pr-list-161.json" \
+    WAIT_CI_RUNS_JSON="$ROOT/tests/fixtures/wait-ci-pr/runs-present.json" \
+    PATH="$dir/fakebin:$PATH" scan_wait_ci_pr_blocked "$state") || fail "the blocked-PR scan failed"
+  [ -z "$items" ] || fail "a head with runs must not end the wait: $items"
+  pass "present CI runs do not end the CI wait"
+}
+
 test_watcher_does_not_raise_a_held_choice_before_an_independent_blocker
 test_bare_date_does_not_raise_before_utc_day_ends
 
@@ -764,3 +907,7 @@ test_redeclared_agent_wait_does_not_inherit_old_first_sight
 test_watcher_does_not_leave_a_runless_no_mistakes_wait_silent
 test_watcher_does_not_leave_a_wait_on_a_parked_gate_silent
 test_agent_overdue_nudges_once_before_escalating
+test_conflicting_pr_does_not_leave_ci_wait_silent
+test_missing_ci_run_after_grace_does_not_leave_ci_wait_silent
+test_stacked_pr_reports_lower_conflict_not_upper_missing_ci
+test_present_ci_runs_do_not_end_ci_wait

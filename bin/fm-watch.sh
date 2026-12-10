@@ -3804,6 +3804,24 @@ EOF
 $ci_items
 EOF
     fi
+    ci_blocked_items=$(scan_wait_ci_pr_blocked "$STATE") || ci_blocked_items=
+    if [ -n "$ci_blocked_items" ]; then
+      while IFS=$'\t' read -r cb_task cb_repo cb_pr cb_kind cb_head cb_base cb_key cb_sum cb_extra; do
+        [ -n "$cb_task" ] && [ -n "$cb_repo" ] && [ -n "$cb_pr" ] && [ -n "$cb_kind" ] && [ -n "$cb_head" ] && [ -n "$cb_base" ] && [ -n "$cb_key" ] && [ -n "$cb_sum" ] || continue
+        cb_message=$(wait_ci_blocked_message "$cb_kind" "$cb_repo" "$cb_pr" "$cb_head" "$cb_base" "$cb_extra") || continue
+        cb_reason=$(wait_ci_blocked_reason "$cb_kind" "$cb_task" "$cb_repo" "$cb_pr" "$cb_head" "$cb_base" "$cb_extra") || continue
+        cb_sent=0
+        FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG" FM_SEND_CI_COMPLETION=1 \
+          "$SCRIPT_DIR/fm-send.sh" "$cb_task" "$cb_message" >/dev/null 2>&1 || cb_sent=$?
+        reason="$cb_reason"
+        fm_wake_append check wait-ci "$reason" || exit 1
+        if [ "$cb_sent" -eq 0 ]; then printf '%s\n' "$cb_sum" > "$STATE/.wait-ci-pr-$cb_key" || exit 1; fi
+        touch "$STATE/.last-check"
+        wake "$reason"
+      done <<EOF
+$ci_blocked_items
+EOF
+    fi
     wait_items=$(scan_wait_declarations "$STATE") || {
       triage_log "declared-wait owner/recheck scan failed; continuing without it"
       wait_items=
