@@ -2030,7 +2030,7 @@ teardown_local_apps_pid() {  # <line>
 # docker half of the guard is vacuous; only a daemon that answers and then
 # hides one container still refuses.
 teardown_docker_daemon_unreachable() {  # <docker-ps-stderr-file>
-  grep -qiE 'permission denied|cannot connect to the docker daemon|is the docker daemon running|connection refused' "$1" 2>/dev/null
+  grep -qiE 'permission denied|cannot connect to the docker daemon|is the docker daemon running|connection refused|failed to connect to the docker api' "$1" 2>/dev/null
 }
 
 teardown_guard_live_dependents() {
