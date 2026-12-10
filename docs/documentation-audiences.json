@@ -87,6 +87,10 @@
       "audience": "agent-runtime"
     },
     {
+      "path": ".agents/skills/person-hold-lifecycle/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/diagnostic-reasoning/SKILL.md",
       "audience": "agent-runtime"
     },
@@ -144,6 +148,10 @@
     },
     {
       "path": ".agents/skills/stuck-crewmate-recovery/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/stuck-worker-recovery/SKILL.md",
       "audience": "agent-runtime"
     },
     {
@@ -211,7 +219,7 @@
       "audience": "operator-current"
     },
     {
-      "path": "docs/captain-base.md",
+      "path": "docs/shared-base.md",
       "audience": "operator-current"
     },
     {
@@ -299,7 +307,7 @@
       "audience": "maintainer-architecture"
     },
     {
-      "path": "docs/captain-hold-lifecycle.md",
+      "path": "docs/person-hold-lifecycle.md",
       "audience": "maintainer-architecture"
     },
     {
@@ -311,7 +319,7 @@
       "audience": "maintainer-architecture"
     },
     {
-      "path": "docs/examples/crew-dispatch.json",
+      "path": "docs/examples/worker-dispatch.json",
       "audience": "operator-example"
     },
     {

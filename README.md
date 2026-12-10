@@ -37,7 +37,7 @@ The tests in `tests/` run only in CI.
 
 ## Where things are
 
-- [Configuration](docs/configuration.md) covers home paths, projects, and dispatch.
+- [Configuration](docs/configuration.md) covers instance paths, projects, and dispatch.
 - [Herdr](docs/herdr-backend.md) covers worker sessions.
 - [Documentation index](docs/guide-index.md) links to the other guides.
 - [Documentation audiences](docs/documentation-audiences.md) defines where each kind of guide belongs.

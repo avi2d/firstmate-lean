@@ -2,7 +2,7 @@
 
 ## Use firstmate
 
-- [Configuration](configuration.md) covers home paths, project settings, and dispatch profiles.
+- [Configuration](configuration.md) covers instance paths, project settings, and dispatch profiles.
 - [Herdr](herdr-backend.md) covers the worker session backend.
 - [Calm](calm.md) covers transcript presentation.
 - [Task activity log](fleet-ledger.md) covers the optional task activity ledger.

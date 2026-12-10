@@ -18,7 +18,7 @@ If an adapter lacks `xhigh`, cap at its highest supported non-`max` level rather
 Never select `max` through this fallback; only an explicit per-task or standing user preference permits it.
 
 The explicit native `ultra` value follows the model-scoped refusal contract in `../../../bin/fm-harness.sh validate-native-effort`; it is never silently omitted or mapped to a Pi level.
-[`configuration.md`](../../../../../docs/configuration.md#crew-dispatch-profiles-configcrew-dispatchjson) owns Pi effort validation.
+[`configuration.md`](../../../../../docs/configuration.md#worker-dispatch-profiles-configworker-dispatchjson) owns Pi effort validation.
 
 ## Harness and provider identity
 

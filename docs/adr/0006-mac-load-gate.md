@@ -12,7 +12,7 @@ The standing limits allow at most four heavy workers while the five minute avera
 ## Decision
 
 Judge a heavy start on the five minute average, and refuse it at or above 10 with exit 75 so the backlog item stays queued.
-Count heavy workers machine wide across every local home, excluding handed-off records, and refuse a fifth with exit 75.
+Count heavy workers machine wide across every local instance, excluding handed-off records, and refuse a fifth with exit 75.
 Boot simulators only through bin/fm-sim-boot.sh, which holds one machine wide lock, refuses while another device is booted or the average is high, and prefers a warm iPhone on the newest runtime.
 Declare the limits in config/project-capacity as `@heavy-limit` and `@load-limit` lines with standing defaults 4 and 10.
 
@@ -20,4 +20,4 @@ Declare the limits in config/project-capacity as `@heavy-limit` and `@load-limit
 
 A relaunch obeys the same gate as a fresh spawn, and an unreadable state refuses rather than undercounts.
 The simulator helper works under the nono sandbox profile because it only shells to sysctl, xcrun, and a cache directory.
-The ship and scout scaffold names the helper in the macOS `# Simulator` section when the home does not supply that section.
+The ship and scout scaffold names the helper in the macOS `# Simulator` section when the instance does not supply that section.

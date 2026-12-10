@@ -95,12 +95,12 @@ Removing or upgrading the shadowing client is the durable fix.
 ## Watching and task containers
 
 Each task gets a tab in its launcher's exact workspace.
-Without a launcher workspace to inherit, the adapter uses its home workspace.
+Without a launcher workspace to inherit, the adapter uses its instance workspace.
 
 ### Watching tasks
 
-Attach to the selected named Herdr session and switch to the relevant home workspace to watch its task tabs.
-Routine supervision uses `bin/fm-peek.sh <id>` and `FM_HOME=<home> bin/fm-send.sh <id> '<text>'` without attaching.
+Attach to the selected named Herdr session and switch to the relevant instance workspace to watch its task tabs.
+Routine supervision uses `bin/fm-peek.sh <id>` and `FM_HOME=<instance> bin/fm-send.sh <id> '<text>'` without attaching.
 
 ### Focus
 
@@ -134,8 +134,8 @@ That covers:
 
 ### Firstmate running outside Herdr
 
-A supervising home running outside Herdr has no launcher workspace to inherit, so its workers use the home's own labeled workspace, created on first use.
-That path needs the home label to identify exactly one workspace.
+A supervising instance running outside Herdr has no launcher workspace to inherit, so its workers use the instance's own labeled workspace, created on first use.
+That path needs the instance label to identify exactly one workspace.
 Two workspaces sharing it are an unresolvable placement and refuse rather than adopting either.
 
 An execution machine never creates a home-labeled workspace.
@@ -146,14 +146,14 @@ If launch fails, Firstmate closes only panes whose creation Herdr confirmed.
 It refuses to close a pane if the close cannot preserve the viewer's focus.
 When a projected row is the session's only workspace, its task tab takes focus, because no prior focus exists to preserve.
 An existing labeled workspace is never removed, except one an earlier release created and recorded in `state/herdr-home-header` with its exact workspace, tab, and pane.
-Cleaning up the last worker of that home in the session closes such a recorded header, but only while it still carries the home label and holds nothing but its own idle shell.
+Cleaning up the last worker of that instance in the session closes such a recorded header, but only while it still carries the instance label and holds nothing but its own idle shell.
 
 Avoid naming a personal workspace `firstmate` for that reason.
 Also avoid it because the adapter cannot distinguish that label collision from its own container.
 
 ### Recovery and existing tasks
 
-Recovery and list-live still scan the first workspace matching the home label, because they address panes they already recorded rather than choosing where new work goes.
+Recovery and list-live still scan the first workspace matching the instance label, because they address panes they already recorded rather than choosing where new work goes.
 The one recovery that does place new work is the control plane's reclaim of a destroyed endpoint.
 It places the replacement exactly as a fresh spawn would, projected as [Presentation spaces](#presentation-spaces) describes or flat by this section's rules.
 It also pins the herdr session the task's record names, as [`agent-control.md`](agent-control.md) "Reclaiming a task whose endpoint is gone" explains.
@@ -176,7 +176,7 @@ The local gitignored `config/herdr-presentation-spaces` file controls the projec
 | File state | Result |
 | --- | --- |
 | Absent | Leaves the choice to the version floor below (the unconfigured default). |
-| `off` | Opts the home out. |
+| `off` | Opts the instance out. |
 | `on` | Forces the projection on, as a deliberate opt-in. |
 | Empty | A deliberate opt-in, the same as `on`. |
 | Any other value | Warns and follows the unconfigured default rather than failing a spawn over a purely visual setting. |
@@ -184,10 +184,10 @@ The local gitignored `config/herdr-presentation-spaces` file controls the projec
 Values are compared with whitespace stripped and case ignored.
 
 The empty file is the historical presence-based opt-in form.
-So every home that had already enabled the projection stays enabled with no migration step.
-No previously enabled home can be turned off by the default or by the floor.
+So every instance that had already enabled the projection stays enabled with no migration step.
+No previously enabled instance can be turned off by the default or by the floor.
 
-A home that never created the file gains the projection at its next Herdr spawn on a supported release.
+An instance that never created the file gains the projection at its next Herdr spawn on a supported release.
 That flip is deliberate.
 It reaches only the Herdr backend, because no other runtime backend has a projection path.
 
@@ -200,11 +200,11 @@ The focus-safe removal plan below can only avoid the defect while the closing pa
 A persistent child of that shell - a `gitstatusd`, a `zsh-async` worker, or `direnv` - fails that proof permanently and forces the plain explicit close.
 On those releases, that close moves the active workspace for roughly a seventh of a second before the restore backstop pulls it back, once per task cleanup.
 
-An unconfigured home is therefore projected only on a release at or above the 0.8.0 floor.
+An unconfigured instance is therefore projected only on a release at or above the 0.8.0 floor.
 On those releases every workspace-removal primitive preserves focus, and that proof stops being load-bearing.
 
-Below the floor, an unconfigured home uses the flat layout for its [task containers](#watching-and-task-containers).
-It warns once per home per detected release, naming the running release and the upgrade that restores the projection.
+Below the floor, an unconfigured instance uses the flat layout for its [task containers](#watching-and-task-containers).
+It warns once per instance per detected release, naming the running release and the upgrade that restores the projection.
 That one-warning-per-release record is a `state/.herdr-presentation-floor-<release>` marker.
 Deleting it only makes the same warning appear again.
 An upgrade or downgrade re-announces itself because the release is part of the key.
@@ -222,19 +222,19 @@ When status positively reports no running server, the floor uses only the client
 The unconfigured default is rechecked after the server is started or adopted, and before any presentation journal or workspace is created.
 An unreadable server state or release is treated as unsupported rather than guessed at.
 
-An explicit `on` is honored below the floor, so a home that deliberately opted in is never silently downgraded.
-That home accepts the documented focus move, and the exact prior-tab restore stays its backstop.
+An explicit `on` is honored below the floor, so an instance that deliberately opted in is never silently downgraded.
+That instance accepts the documented focus move, and the exact prior-tab restore stays its backstop.
 
 The floor has a single owner, the spawn-time gate.
-So cleanup for a projection that already exists always runs and never strands a workspace, whatever release the home is on now.
+So cleanup for a projection that already exists always runs and never strands a workspace, whatever release the instance is on now.
 
 Upgrading Herdr to 0.8.0 or newer is the fix.
-Writing `off` is the immediate mitigation for a home that cannot upgrade yet.
+Writing `off` is the immediate mitigation for an instance that cannot upgrade yet.
 
 ### Presentation journal
 
 Presentation is a best-effort visual projection, never task ownership or lifecycle authority.
-A presentation journal is the per-task record in this home's `state/` that binds a task to its projected workspace.
+A presentation journal is the per-task record in this instance's `state/` that binds a task to its projected workspace.
 
 Only a fresh task with neither metadata nor an existing presentation journal is eligible for projected creation.
 The one other projected creation is the reclaim of a task whose endpoint is proven gone.
@@ -243,7 +243,7 @@ Creation proceeds in this order:
 
 1. Firstmate atomically publishes a three-field version 1 journal containing a random 128-bit base64url token, before asking Herdr to create anything.
 2. After the new workspace converges to one exact task endpoint beneath one exact parent workspace id, or at the top level when there is no parent, the journal advances to a version 2 binding.
-   That binding records the physical home, named session, endpoint, parent, and immutable expected labels.
+   That binding records the physical instance, named session, endpoint, parent, and immutable expected labels.
 
 Another parent with the same presentation label does not prevent publication or participate in restart reclaim.
 
@@ -269,7 +269,7 @@ An ambiguous response grants no mutation or cleanup authority.
 Protocol 16 exposes `workspace.move` over the named session socket but no CLI subcommand.
 `bin/backends/herdr-workspace-move.py` sends only that whitelisted method and verifies the complete returned workspace order.
 
-Projected children are placed in one contiguous block immediately after their owning home when all of these are verifiable:
+Projected children are placed in one contiguous block immediately after their owning instance when all of these are verifiable:
 
 - The session layout.
 - The protocol.
@@ -367,7 +367,7 @@ A same-identity version 2 binding may replace one exact agent-free restart husk 
 A husk is a restored same-labeled tab with a missing pane or no registered agent, as [Restart and liveness behavior](#restart-and-liveness-behavior) describes.
 The replacement is allowed only when all of these agree:
 
-- The physical home.
+- The physical instance.
 - The session.
 - The metadata endpoint.
 - The unique token match.
@@ -396,14 +396,14 @@ A live or unknown recorded or token-matched endpoint refuses duplicate launch.
 ### Startup cleanup of restored projections
 
 Locked session start has one narrower cleanup for a restored projected child that is no longer current task state.
-It runs only when the current home has at least one ordinary presentation journal, and it considers only that home.
+It runs only when the current instance has at least one ordinary presentation journal, and it considers only that instance.
 
 Discovery starts from the exact current `└ <concise-task> · p:<22-character-token>` grammar, but a title or token alone is never mutation authority.
 A candidate must meet all of these conditions:
 
 - The title must contain exactly one token occurrence across the named-session snapshot.
-- The title must equal the title derived from exactly one valid presentation journal in this home's own `state/`.
-- A version 2 journal additionally must bind this exact physical home, named session, workspace, tab, and pane.
+- The title must equal the title derived from exactly one valid presentation journal in this instance's own `state/`.
+- A version 2 journal additionally must bind this exact physical instance, named session, workspace, tab, and pane.
 - The task's ordinary metadata must be absent.
 - The candidate must have exactly one tab and exactly one pane.
 
@@ -453,7 +453,7 @@ Any of these preserves the candidate and lets session startup continue with at m
 
 - Grouping is best-effort; only an exact same-identity version 2 binding survives a Herdr restart in place.
 - A failed journal publication or projected workspace create stops that spawn instead of falling back flat.
-  So a Herdr create failure surfaces as a spawn failure in every Herdr home, rather than only in homes that opted in.
+  So a Herdr create failure surfaces as a spawn failure in every Herdr instance, rather than only in instances that opted in.
   Every earlier degradation on the fresh projected-create path (no session server, contended presentation lock, absent or ambiguous parent) still warns and continues flat.
 - Recovery of an existing presentation journal refuses by default when the shared presentation lock is contended, rather than falling back flat.
   Pass `fm-spawn.sh --herdr-resume-lock-wait` to opt that recovery into waiting for the lock instead, so concurrent recoveries can serialize.
@@ -463,10 +463,10 @@ Any of these preserves the candidate and lets session startup continue with at m
   Dead-owner reclaim still stops the wait when a holder crashed.
   Unbounded blocking on the session lock is never the default.
 - Existing layouts are not force-renamed or rearranged.
-- Missing or ambiguous restart bindings fall back to the ordinary home workspace while the old projection remains untouched.
+- Missing or ambiguous restart bindings fall back to the ordinary instance workspace while the old projection remains untouched.
 - Crashes, lost responses, failed exact-pane cleanup, or human renames can leave quarantined spaces.
   Session start removes only the exact home-local, uniquely journal-correlated, childless idle-shell shape above.
-- Spaces can be cleaned up only by the home that owns them.
+- Spaces can be cleaned up only by the instance that owns them.
 - Every stale-looking space outside that narrow startup proof still requires manual cleanup in Herdr's UI after human inspection.
 - Regaining a dedicated space after degradation requires stopping the flat task, manually checking the stale projection, and clearing its journal before a genuinely fresh launch.
 - The visible token is only a restart-stable correlator and never substitutes for the exact binding.
@@ -476,7 +476,7 @@ Any of these preserves the candidate and lets session startup continue with at m
 | Test | What it covers |
 | --- | --- |
 | `tests/fm-backend-herdr-presentation-e2e.test.sh` | Multi-home ordering, concurrency, lock contention, legacy coexistence, focus preservation, exact same-identity restart replacement, ambiguous bindings and tokens, and exact-pane cleanup through the guarded lab path. |
-| `tests/fm-remote-home-header-herdr-e2e.test.sh` | Proves through the real remote launch path that an execution home creates only its worker rows, that a pre-existing labeled workspace heads them and stays, and that a header recorded by an earlier release goes with its last row. |
+| `tests/fm-remote-home-header-herdr-e2e.test.sh` | Proves through the real remote launch path that a machine creates only its worker rows, that a pre-existing labeled workspace heads them and stays, and that a header recorded by an earlier release goes with its last row. |
 | `tests/fm-herdr-session-cleanup.test.sh` | Every discovery, ownership, topology, process, locking, revalidation, focus, retirement, and continue-on-error boundary. |
 | `tests/fm-herdr-session-cleanup-e2e.test.sh` | The restored-shell cleanup in a guarded non-default named lab. |
 | `tests/fm-backend-herdr-focus-flash-e2e.test.sh` | Reproduces the raw explicit-close focus steal on the installed release, and proves the focus-safe emptying-close plan removes a doomed workspace with no wrong-focus interval. |
@@ -533,7 +533,7 @@ Other     *
 
 ### Tags and status order
 
-For each ship and scout task recorded in the home with Herdr endpoint metadata, Firstmate reports display-only metadata tokens under the source `firstmate`:
+For each ship and scout task recorded in the instance with Herdr endpoint metadata, Firstmate reports display-only metadata tokens under the source `firstmate`:
 
 | Token | On | Value |
 | --- | --- | --- |
@@ -550,12 +550,12 @@ The display status comes from the task's status log through the shared classifie
 
 | Rank | `fm_state` | Status log |
 | --- | --- | --- |
-| 1 | `needs-captain` | An open decision, or a captain-held transfer. |
+| 1 | `needs-captain` | An open decision, or a person-held transfer. |
 | 2 | `problem` | `blocked` or `failed`. |
 | 3 | `running` | Anything else, including `working`, `paused`, and no status yet. |
 | 4 | `done` | `done`. |
 
-It is the worker's latest declaration, not the reconciled current state that `bin/fm-crew-state.sh` owns, and it can lag one watcher poll behind the log.
+It is the worker's latest declaration, not the reconciled current state that `bin/fm-worker-state.sh` owns, and it can lag one watcher poll behind the log.
 Herdr's own agent status dot stays live beside it.
 
 The watcher reconciles every task once per poll cycle, and a spawn tags its new task at once.
@@ -568,7 +568,7 @@ Herdr exposes no CLI for the agents view, so `bin/backends/herdr-agent-view.py` 
 Tags and the agents view need Herdr protocol 22, verified with Herdr 0.9.5; the wire schema comes from Herdr 0.9.3, which speaks the same protocol.
 An older client warns once per protocol and the feature stays inactive.
 
-`bin/fm-herdr-groups.sh` owns the commands, including `plan` to preview groups and statuses without touching Herdr and `clear` to remove this home's tags and the agents view after turning the feature off.
+`bin/fm-herdr-groups.sh` owns the commands, including `plan` to preview groups and statuses without touching Herdr and `clear` to remove this instance's tags and the agents view after turning the feature off.
 
 ### Sidebar rows
 
@@ -614,7 +614,7 @@ Immediately before close, Firstmate rechecks the exact tab, expected seed label,
 A working seed pane is never closed.
 
 This created-versus-adopted gate is a destructive safety boundary.
-A prior label heuristic could adopt a captain-owned workspace named `firstmate` and close its live seed-shaped tab.
+A prior label heuristic could adopt a person-owned workspace named `firstmate` and close its live seed-shaped tab.
 The current structural gate removes label inference from cleanup authority.
 `tests/fm-backend-herdr-prune-safety-e2e.test.sh` reproduces the collision in an isolated named session and proves the adopted pane remains untouched.
 
@@ -646,11 +646,11 @@ An environment variable alone is not reliable when another Herdr server is runni
 
 When the selected named server is not running, the adapter launches it without these inherited values:
 
-- Firstmate home and directory overrides.
+- Firstmate instance and directory overrides.
 - Harness identity markers.
 - The supervision-model override.
 
-Herdr passes its server startup environment to every later pane, so retaining those values could misroute panes for another Firstmate home or harness.
+Herdr passes its server startup environment to every later pane, so retaining those values could misroute panes for another Firstmate instance or harness.
 An already-running server is reused without restart or environment changes.
 Explicit named-session routing and unrelated launch environment remain intact.
 
@@ -783,11 +783,11 @@ This prevents closing the workspace's last tab before a replacement exists.
 ### Agents resumed by a restart
 
 Herdr's `session.resume_agents_on_restore` setting, on by default, resumes a pane whose agent reported a session reference by typing that agent's resume command, such as `pi --session <file>`, into the restored pane shell.
-That shell starts in the directory of the pane's top shell, which for a crew pane is the project's primary checkout, because `treehouse get` enters the worktree in a subshell that Herdr does not track.
+That shell starts in the directory of the pane's top shell, which for a worker pane is the project's primary checkout, because `treehouse get` enters the worktree in a subshell that Herdr does not track.
 It carries none of the launch's exports, so the resumed agent has no `FM_TASK_ID`, task inbox, launch environment boundary, or model and effort flags.
 Firstmate cannot make that command safe: a `cd` in the subshell, an OSC 7 directory report, and a `tab create --env` value all fail to survive the restart.
 
-So `bin/fm-crew-state.sh` judges the live agent of every ship and scout before any other source, through `fm_backend_task_isolation`.
+So `bin/fm-worker-state.sh` judges the live agent of every ship and scout before any other source, through `fm_backend_task_isolation`.
 It reads the working directory of the pane's outermost harness process from the kernel, and its environment where `/proc` exposes one.
 An agent outside the recorded worktree, or one whose environment lacks this task's `FM_TASK_ID`, reads `blocked` from the pane, naming the cause and `bin/fm-control.sh <id> relaunch`.
 The watcher's stale path then no longer absorbs that worker as provably working, so its next quiet spell reaches Firstmate.
@@ -871,7 +871,7 @@ The process-level proof only decides whether that registration is backed by a ru
 ## Agent status authority and relaunch
 
 A pane has ONE status authority, and for Pi with the integration installed that authority is the lifecycle hooks - Herdr then skips screen detection for the pane, which is the `full_lifecycle_hook_authority` reason `herdr agent explain` prints for it.
-That authority is bound to a session identity, and in the crew shape the registration outliving its process ([above](#restart-and-liveness-behavior)) is that same binding: the record stays, the agent it named is gone.
+That authority is bound to a session identity, and in the worker shape the registration outliving its process ([above](#restart-and-liveness-behavior)) is that same binding: the record stays, the agent it named is gone.
 
 An agent started FRESH in such a pane reports a new session and Herdr ignores its reports, so the pane stays frozen at whatever the previous agent last reported.
 A worker running its pipeline then reads `idle` until its task ends.
@@ -894,7 +894,7 @@ The versioned live measurement is [`verification/runtime-backends.md`](verificat
 
 Protocol 16 can subscribe to `pane.agent_status_changed` over one bounded Unix-socket reader.
 `bin/fm-transition-lib.sh` owns the backend-neutral transition vocabulary and policy.
-The Herdr adapter subscribes before reconciling current levels, buffers edges during reconciliation, and returns fresh blocked transitions for this home's panes.
+The Herdr adapter subscribes before reconciling current levels, buffers edges during reconciliation, and returns fresh blocked transitions for this instance's panes.
 
 The watcher maps the pane back to the task and skips these:
 
@@ -943,7 +943,7 @@ Tests use thin compatibility wrappers in `tests/herdr-test-safety.sh` and never 
 - Presentation ordering needs protocol 16 and Python and is best-effort only.
 - Project groups need protocol 22 and Python, are tested offline, and were checked live once against Herdr 0.9.5 on protocol 22.
 - Mutable labels can collide; they are never placement or destructive authority.
-- A Firstmate outside Herdr cannot resolve a launcher workspace, so a colliding home label refuses new spawns until the collision is cleared.
+- A Firstmate outside Herdr cannot resolve a launcher workspace, so a colliding instance label refuses new spawns until the collision is cleared.
 - Ghost and placeholder recognition uses ANSI de-emphasis when available; an unstyled glyph row carrying trailing non-idle text fails safely to `unknown`.
 
 ## Regression entry points

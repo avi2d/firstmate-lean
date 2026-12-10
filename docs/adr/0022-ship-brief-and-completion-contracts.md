@@ -1,4 +1,4 @@
-# 0022: Ship brief and completion contracts
+# 0022: ship brief and completion contracts
 
 Status: accepted.
 
@@ -30,7 +30,7 @@ A heading supplies provenance without becoming part of the text sent to validati
 Skip fenced and indented examples when finding section boundaries so a quoted heading cannot change which text counts as intent.
 Retain the examples the person actually wrote.
 The text must stand alone, so relay the substance of a referenced decision rather than its address.
-Place the worker role before other launch instructions so those instructions cannot grant access to another home's endpoints.
+Place the worker role before other launch instructions so those instructions cannot grant access to another instance's endpoints.
 
 ## Consequence
 

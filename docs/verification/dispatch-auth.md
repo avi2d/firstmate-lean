@@ -8,7 +8,7 @@ Task chronology, incident transcripts, and credential metadata stay in private r
 
 Firstmate resolves a candidate's provider family, credential surface, and applicable quota by reading the evidence below and reasoning in the open.
 The [worker helper](../../bin/fm-quota-choose.sh) and [typed resolver](../configuration.md#typed-dispatch-resolution-env-fm_dispatch_provider-fm_dispatch_model) document their deterministic mapping boundaries; the [eligibility procedure](../../.agents/skills/quota-array-dispatch/SKILL.md#1-eligibility) owns the remaining catalog and credential judgments.
-Credential paths below are shown with the home directory replaced by `<home>`.
+Credential paths below are shown with the home directory replaced by `<instance>`.
 
 ## Account and scope evidence
 
