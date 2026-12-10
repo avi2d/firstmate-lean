@@ -77,6 +77,8 @@ def valid_worker(args):
         return args in ([], ["worker-name"])
     if verb == "fleet":
         return not args
+    if verb in {"session", "disk"}:
+        return not args
     if verb == "claude-account-check":
         return (
             len(args) == 3 and args[0] in HARNESSES and selector(args[1])

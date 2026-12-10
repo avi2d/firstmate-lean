@@ -17,6 +17,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Merging green yolo pull requests without a turn | [Merge on green](#merge-on-green) |
 | Which home on this machine owns each project | [Project ownership](#project-ownership) |
 | Which machines each project's workers may use, in which order | [Machine order](#machine-order) |
+| When a full remote disk warns the orchestrator | [Remote disk pressure](#remote-disk-pressure) |
 | How Firstmate keeps its own code current | [Firstmate checkout updates](#firstmate-checkout-updates) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
@@ -1197,6 +1198,22 @@ A malformed `config/host-order` refuses every dispatch and names the line to fix
 `bin/fm-host-order.sh expected [--own]` prints the expected list.
 `bin/fm-host-order.sh check <project>` checks one line, and `audit` checks every line.
 Each exits 0 when the lines pass or the file is absent, 2 on a usage error, and 3 on a refusal or a malformed file.
+
+## Remote disk pressure
+
+The optional, gitignored `config/remote-disk-low` file sets the lowest free space a remote execution home may report before the watcher wakes.
+Each poll asks the host for the free megabytes and free percent of the filesystem holding its execution home.
+While either number is below the file's floor, the watcher wakes once naming the host, the mount, and the free space.
+Write one rule per line:
+
+```text
+min-free-pct 10
+min-free-gb 20
+```
+
+Both rules are optional and default to the values shown.
+Recovery clears the marker and re-arms the wake.
+A malformed file refuses loudly on watcher stderr and wakes nothing.
 
 ## Harness support
 

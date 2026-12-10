@@ -417,6 +417,49 @@ route() {
   done
 }
 
+# Read-only liveness of the execution home's Herdr session. After a host
+# reboot the session is gone while the task records survive, so the
+# supervisor asks here instead of inferring it from one task's pane.
+# Prints session=<name> and exists=<yes|no|unknown>; unknown is never proof.
+worker_session() {
+  local session sessions
+  validate_home
+  session=$(execution_session)
+  printf 'session=%s\n' "$session"
+  if ! command -v herdr >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+    printf 'exists=unknown\n'
+    return 0
+  fi
+  if ! sessions=$(herdr session list --json 2>/dev/null); then
+    printf 'exists=unknown\n'
+    return 0
+  fi
+  if printf '%s' "$sessions" | jq -e --arg want "$session" \
+    '.sessions[]? | select(.name == $want and .running == true)' >/dev/null 2>&1; then
+    printf 'exists=yes\n'
+  else
+    printf 'exists=no\n'
+  fi
+}
+
+# Read-only free space on the filesystem holding the execution home, so the
+# supervisor can warn before a full disk kills the host's workers.
+# Prints mount=<path>, free_mb=<1024-byte MB>, and free_pct=<percent free>.
+worker_disk() {
+  local line avail cap mount
+  validate_home
+  line=$(df -Pk "$TARGET_HOME" 2>/dev/null | awk 'NR==2') || die "disk space cannot be read for the execution home"
+  [ -n "$line" ] || die "disk space cannot be read for the execution home"
+  avail=$(printf '%s' "$line" | awk '{print $4}')
+  cap=$(printf '%s' "$line" | awk '{print $5}')
+  mount=$(printf '%s' "$line" | awk '{$1=$2=$3=$4=$5=""; sub(/^ +/, ""); print}')
+  case "$avail" in ''|*[!0-9]*) die "disk space cannot be read for the execution home" ;; esac
+  case "$cap" in *%) cap=${cap%\%} ;; *) die "disk space cannot be read for the execution home" ;; esac
+  case "$cap" in ''|*[!0-9]*) die "disk space cannot be read for the execution home" ;; esac
+  [ -n "$mount" ] || die "disk space cannot be read for the execution home"
+  printf 'mount=%s\nfree_mb=%s\nfree_pct=%s\n' "$mount" "$((avail / 1024))" "$((100 - cap))"
+}
+
 # Mutates nothing, so the parent asks before it publishes a task record.
 claude_account_check() {  # <harness> <model|-> <account>
   local harness=$1 model=$2 account=$3
@@ -700,6 +743,14 @@ case "${1:-}" in
   fleet)
     [ "$#" -eq 1 ] || die "fleet takes no arguments"
     worker_fleet
+    ;;
+  session)
+    [ "$#" -eq 1 ] || die "session takes no arguments"
+    worker_session
+    ;;
+  disk)
+    [ "$#" -eq 1 ] || die "disk takes no arguments"
+    worker_disk
     ;;
   done-gate)
     [ "$#" -eq 3 ] || die "done-gate requires a task id and done line"
