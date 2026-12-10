@@ -48,9 +48,9 @@ A state-scoped replacement handoff carries every actionable close whose delivery
 A handoff marker never satisfies the extension-ownership tolerance.
 So a running Pi process whose replacement did not load this extension is reported as missing, rather than borrowing stale load evidence from its predecessor.
 
-A main follow-up counts as delivered once Pi accepts it, never once the model reads it.
-The reason is that a follow-up queued while main is streaming joins the running run without a `before_agent_start`.
-The extension header owns how consumption is observed and why it only decides what a replacement replays.
+A main wake counts as delivered once Pi accepts it, never once the model reads it.
+The pipeline never waits for the model to read it.
+Consumption only decides what a replacement replays.
 
 ## Actionable wake ordering
 
@@ -103,12 +103,18 @@ The append numbers past every queued row, so a lost or malformed sequence counte
 Once those rows are acknowledged, a later append that repeats one byte for byte still opens a new recovery generation, which the successor recovers.
 Notification never consumes rows; sequence-bound, per-actor acknowledgement remains the owner of consumption.
 
-### Pi follow-up delivery
+### Pi wake delivery
 
-While main streams, a wake Pi accepts waits in Pi's follow-up queue, and a later wake joins that accepted record instead of being sent again.
-An interrupt moves Pi's queued follow-ups into the editor without a turn, so an accepted wake can leave Pi's queue unconsumed.
+A busy main gets `steer`.
+Pi delivers it after the current tool calls and before the next model call, so the wake reaches the model within one tool call.
+An idle main gets `followUp`.
+Pi delivers it as a new turn at once.
+A `followUp` sent while streaming instead waits for the whole turn to end.
+A later wake joins the accepted record instead of sending again.
+That keeps one delivery per wake.
+An interrupt moves queued wakes into the editor without a turn, so an accepted wake can leave the queue unconsumed.
 When main is idle with nothing queued, the extension treats the accepted wake as dropped and sends the next wake afresh, carrying the dropped records with it.
-A person prompt that contains a wake's text, such as the editor's restored wake plus the person's own words, consumes that wake.
+A person prompt that contains a wake text, such as the restored editor wake plus words the person added, consumes that wake.
 
 ### Overdue queued wakes
 

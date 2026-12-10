@@ -4751,6 +4751,157 @@ EOF
   pass "Pi process-exit cleanup stops the attached arm child"
 }
 
+# A wake arriving mid-turn must steer: Pi delivers a steer after the
+# current tool calls and before the next model call, while a followUp waits
+# for the whole turn to end. The oracle is Pi's own delivery contract in
+# docs/extensions.md of the installed @earendil-works/pi-coding-agent
+# package (steer joins the running run, followUp waits for the agent to
+# finish), and the rejected behavior is the morning incident where a
+# wake-queue-overdue wake waited 401s for a 15-minute turn to end.
+test_pi_busy_wake_steers_instead_of_waiting_for_turn_end() {
+  local repo home plugin log stop out status
+  repo="$TMP_ROOT/pi-busy-steer-root"
+  home="$TMP_ROOT/pi-busy-steer-home"
+  log="$TMP_ROOT/pi-busy-steer.log"
+  stop="$TMP_ROOT/pi-busy-steer.stop"
+  mkdir -p "$repo/bin" "$home/state" "$home/config"
+  install_pi_watch_extension_fixture "$repo"
+  plugin="$repo/.pi/extensions/fm-primary-pi-watch.ts"
+  cat > "$repo/bin/fm-watch-arm.sh" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --handling-delivered ]; then
+  printf 'confirmed\n' >> "${FM_ARM_LOG:?}"
+  exit 0
+fi
+printf 'arm=%s\n' "$$" >> "${FM_ARM_LOG:?}"
+count=$(grep -c '^arm=' "$FM_ARM_LOG")
+if [ "$count" -eq 1 ]; then
+  printf 'watcher: started pid=%s (beacon fresh) recovery-generation=steer-%s\n' "$$" "$count"
+  printf 'check: wake-queue-overdue oldest seq 1406 waited 401s\n'
+  exit 0
+fi
+printf 'watcher: started pid=%s (beacon fresh) recovery-generation=steer-%s\n' "$$" "$count"
+trap 'exit 0' TERM INT
+while [ ! -e "$FM_STOP_FILE" ] && [ -e "$0" ]; do sleep 0.02; done
+SH
+  chmod +x "$repo/bin/fm-watch-arm.sh"
+  out=$(PLUGIN="$plugin" FM_HOME="$home" FM_ROOT_OVERRIDE="$repo" FM_ARM_LOG="$log" FM_STOP_FILE="$stop" node --input-type=module 2>&1 <<'EOF'
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const handlers = new Map();
+const deliveries = [];
+let aborted = false;
+const pi = {
+  on(name, handler) { handlers.set(name, handler); },
+  registerCommand() {},
+  registerTool() {},
+  events: { on() {}, emit() {} },
+  sendUserMessage: async (message, options) => {
+    deliveries.push({ message, deliverAs: options?.deliverAs });
+  },
+};
+writeFileSync(`${process.env.FM_HOME}/state/.lock`, `${process.pid}\n`);
+const mod = await import(pathToFileURL(process.env.PLUGIN).href);
+mod.default(pi);
+// A multi-tool turn is in flight while the wake arrives.
+await handlers.get("session_start")?.({ type: "session_start" }, {
+  isIdle: () => false,
+  hasPendingMessages: () => true,
+  abort: () => { aborted = true; },
+});
+for (let i = 0; i < 500 && deliveries.length === 0; i += 1) {
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+if (deliveries.length !== 1) throw new Error(`expected one wake delivery, got ${deliveries.length}`);
+if (deliveries[0].deliverAs !== "steer") throw new Error(`a wake arriving mid-turn must steer, got ${deliveries[0].deliverAs}`);
+if (!deliveries[0].message.includes("check: wake-queue-overdue")) throw new Error("the steered delivery lost the wake reason");
+if (aborted) throw new Error("a steer delivery must not abort the running turn");
+// The steered wake still consumes at the user message_start carrying its text.
+await handlers.get("message_start")?.({ message: { role: "user", content: deliveries[0].message } });
+await new Promise((resolve) => setTimeout(resolve, 300));
+if (deliveries.length !== 1) throw new Error(`the wake was delivered again: ${deliveries.length}`);
+const handoff = `${process.env.FM_HOME}/state/extensions/pi-primary-watch/session-replacement-actionable.json`;
+if (existsSync(handoff)) throw new Error(`consuming the steered wake did not settle it: ${readFileSync(handoff, "utf8")}`);
+writeFileSync(process.env.FM_STOP_FILE, "stop\n");
+process.exit(0);
+EOF
+)
+  status=$?
+  expect_code 0 "$status" "a wake arriving mid-turn must steer instead of waiting for the turn to end"
+  [ -z "$out" ] || fail "Pi busy-steer test printed output: $out"
+  pass "a wake arriving mid-turn steers instead of waiting for the turn to end"
+}
+
+test_pi_idle_wake_keeps_followup_instead_of_steering() {
+  local repo home plugin log stop out status
+  repo="$TMP_ROOT/pi-idle-followup-root"
+  home="$TMP_ROOT/pi-idle-followup-home"
+  log="$TMP_ROOT/pi-idle-followup.log"
+  stop="$TMP_ROOT/pi-idle-followup.stop"
+  mkdir -p "$repo/bin" "$home/state" "$home/config"
+  install_pi_watch_extension_fixture "$repo"
+  plugin="$repo/.pi/extensions/fm-primary-pi-watch.ts"
+  cat > "$repo/bin/fm-watch-arm.sh" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --handling-delivered ]; then
+  printf 'confirmed\n' >> "${FM_ARM_LOG:?}"
+  exit 0
+fi
+printf 'arm=%s\n' "$$" >> "${FM_ARM_LOG:?}"
+count=$(grep -c '^arm=' "$FM_ARM_LOG")
+if [ "$count" -eq 1 ]; then
+  printf 'watcher: started pid=%s (beacon fresh) recovery-generation=followup-%s\n' "$$" "$count"
+  printf 'check: wake-queue-overdue oldest seq 1406 waited 401s\n'
+  exit 0
+fi
+printf 'watcher: started pid=%s (beacon fresh) recovery-generation=followup-%s\n' "$$" "$count"
+trap 'exit 0' TERM INT
+while [ ! -e "$FM_STOP_FILE" ] && [ -e "$0" ]; do sleep 0.02; done
+SH
+  chmod +x "$repo/bin/fm-watch-arm.sh"
+  out=$(PLUGIN="$plugin" FM_HOME="$home" FM_ROOT_OVERRIDE="$repo" FM_ARM_LOG="$log" FM_STOP_FILE="$stop" node --input-type=module 2>&1 <<'EOF'
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const handlers = new Map();
+const deliveries = [];
+const pi = {
+  on(name, handler) { handlers.set(name, handler); },
+  registerCommand() {},
+  registerTool() {},
+  events: { on() {}, emit() {} },
+  sendUserMessage: async (message, options) => {
+    deliveries.push({ message, deliverAs: options?.deliverAs });
+  },
+};
+writeFileSync(`${process.env.FM_HOME}/state/.lock`, `${process.pid}\n`);
+const mod = await import(pathToFileURL(process.env.PLUGIN).href);
+mod.default(pi);
+await handlers.get("session_start")?.({ type: "session_start" }, {
+  isIdle: () => true,
+  hasPendingMessages: () => false,
+});
+for (let i = 0; i < 500 && deliveries.length === 0; i += 1) {
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+if (deliveries.length !== 1) throw new Error(`expected one wake delivery, got ${deliveries.length}`);
+if (deliveries[0].deliverAs !== "followUp") throw new Error(`an idle wake must keep followUp, got ${deliveries[0].deliverAs}`);
+await handlers.get("before_agent_start")?.({ prompt: deliveries[0].message }, {});
+await new Promise((resolve) => setTimeout(resolve, 300));
+if (deliveries.length !== 1) throw new Error(`the wake was delivered again: ${deliveries.length}`);
+const handoff = `${process.env.FM_HOME}/state/extensions/pi-primary-watch/session-replacement-actionable.json`;
+if (existsSync(handoff)) throw new Error(`consuming the idle wake did not settle it: ${readFileSync(handoff, "utf8")}`);
+writeFileSync(process.env.FM_STOP_FILE, "stop\n");
+process.exit(0);
+EOF
+)
+  status=$?
+  expect_code 0 "$status" "an idle wake must keep followUp instead of steering"
+  [ -z "$out" ] || fail "Pi idle-followup test printed output: $out"
+  pass "an idle wake keeps followUp instead of steering"
+}
+
 test_pi_extension_reports_external_healthy_watcher
 test_pi_before_agent_start_custom_run_consumes_no_wake
 test_pi_before_agent_start_user_run_reaches_consume_wake
@@ -4760,6 +4911,8 @@ test_pi_tool_structured_content_matches_its_output_schema
 test_pi_redundant_tool_call_is_owned_noop
 test_pi_scheduled_retry_call_is_owned_noop
 test_pi_actionable_close_starts_single_successor_before_delivery
+test_pi_busy_wake_steers_instead_of_waiting_for_turn_end
+test_pi_idle_wake_keeps_followup_instead_of_steering
 test_pi_actionable_closes_coalesce_until_consumed
 test_pi_actionable_output_waits_for_predecessor_close
 test_pi_branch_offer_owns_actionable_wake
