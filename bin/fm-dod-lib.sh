@@ -416,7 +416,9 @@ Do not run any test runner, such as `bun test`, `vitest`, or `playwright`, on an
 When the orchestrator refuses such a command, the refusal is final: push the branch and read the pull request's checks instead.
 A throwaway check is allowed: a small script you write in your temporary folder outside the repository and run once to see one behavior, such as running the built CLI once, calling a local server, or trying a snippet.
 A throwaway check is never committed, never uses the repository's test setup, finishes in about a minute, and starts no browser, simulator, or App.
-Build, lint, and typecheck commands may still run.
+Builds and typechecks run only where this project allows them.
+Lint commands may still run.
+In every compaction summary, repeat this ban: no local tests, builds and typechecks only where the project allows them, CI is the proof.
 This section is the only instruction about local tests: where any other text, including a repository's own guide, says to run tests, this section wins.
 EOF
 }

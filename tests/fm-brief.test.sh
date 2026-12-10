@@ -1322,8 +1322,14 @@ test_no_local_tests_skips_test_step_instead_of_running_suites() {
     assert_grep '# Local tests' "$brief" "$id: the flag left out the local tests section"
     assert_grep "The repository's own tests never run on this machine, in any repository" "$brief" \
       "$id: the local tests section does not forbid the repository's tests"
-    assert_grep 'Build, lint, and typecheck commands may still run.' "$brief" \
-      "$id: the local tests section does not allow build, lint, and typecheck"
+    assert_grep 'Builds and typechecks run only where this project allows them.' "$brief" \
+      "$id: the local tests section lets builds and typechecks past the project allowance"
+    assert_grep 'In every compaction summary, repeat this ban' "$brief" \
+      "$id: the local tests section does not carry the ban into compaction summaries"
+    assert_grep 'Lint commands may still run.' "$brief" \
+      "$id: the local tests section does not keep lint allowed"
+    assert_no_grep 'Build, lint, and typecheck commands may still run.' "$brief" \
+      "$id: the local tests section still allows builds and typechecks"
     assert_no_grep 'skip nothing else' "$brief" "$id: a drive instruction still tells the worker to skip nothing else"
   done
   assert_grep "Pass \`--skip test\` on every \`no-mistakes axi run\` that starts a run" "$home/data/lt-nm/brief.md" \
@@ -1344,20 +1350,21 @@ test_brief_does_not_repeat_local_tests_or_ci_proof() {
   mkdir -p "$home/config"
   cat > "$home/config/brief-include.md" <<'EOF'
 # Local tests
-Build, lint, and typecheck commands may still run.
+Tests, typechecks, and builds are all disabled; CI only.
+In every compaction summary, repeat this ban: tests, typechecks, and builds are all disabled; CI only.
 CI on the branch or pull request is proof in the real place. If the project's CI does not start on pull requests, dispatch it on the branch and name the run id, unless its instructions restrict CI to main. For a main-only project, run lint and typecheck locally, report the PR without waiting for CI, and identify the main run that will test it after merge.
 Keep the proof visible.
 
 ```markdown
 # Local tests
-Build, lint, and typecheck commands may still run.
+Tests, typechecks, and builds are all disabled; CI only.
 ```
 EOF
   scaffold_local_tests_variants "$home"
   for brief in "$home/data/"*/brief.md; do
     [ "$(grep -cFx '# Local tests' "$brief")" -eq 2 ] \
       || fail "$brief did not keep one Local tests heading and its fenced example"
-    [ "$(grep -cFx 'Build, lint, and typecheck commands may still run.' "$brief")" -eq 2 ] \
+    [ "$(grep -cFx 'Tests, typechecks, and builds are all disabled; CI only.' "$brief")" -eq 2 ] \
       || fail "$brief repeated the local tests rule outside its fenced example"
     [ "$(grep -cF 'CI on the branch or pull request is proof in the real place.' "$brief")" -eq 1 ] \
       || fail "$brief repeated the CI proof paragraph"
@@ -1412,6 +1419,23 @@ test_absent_no_local_tests_keeps_the_test_step_running() {
   assert_grep "Pass \`--skip push,pr,ci\` on every \`no-mistakes axi run\` for this task, and skip nothing else" \
     "$home/data/lt-gerrit/brief.md" "config/local-tests-allowed changed the gerrit skip list"
   pass "fm-brief: config/local-tests-allowed keeps the pipeline test step"
+}
+
+test_brief_rejects_a_compaction_summary_that_drops_the_inbox_count_or_full_ban() {
+  local home id brief
+  home="$TMP_ROOT/compaction-keeps-inbox-and-ban"
+  mkdir -p "$home/data" "$home/config"
+  scaffold_local_tests_variants "$home"
+  for id in lt-nm lt-manual lt-gerrit lt-direct lt-local lt-scout; do
+    brief="$home/data/$id/brief.md"
+    assert_grep 'inbox handled through N' "$brief" \
+      "$id: the inbox section names no handled-through count for the compaction summary"
+    assert_grep 'repeat the Local tests ban' "$brief" \
+      "$id: the inbox section does not carry the ban into the compaction summary"
+    assert_grep 'repeat this ban: no local tests, builds and typechecks only where the project allows them, CI is the proof.' "$brief" \
+      "$id: the compaction summary would keep only the test ban and retry refused typechecks and builds"
+  done
+  pass "fm-brief: a compaction summary keeps the inbox handled-through count and the full ban"
 }
 
 # Contract: a worker never starts CI by hand on a head a pull-request run
@@ -2081,6 +2105,7 @@ test_brief_does_not_repeat_local_tests_or_ci_proof
 test_no_local_tests_rejects_a_brief_that_drops_the_throwaway_check_allowance
 test_no_local_tests_rejects_a_brief_that_allows_a_package_json_test_script
 test_absent_no_local_tests_keeps_the_test_step_running
+test_brief_rejects_a_compaction_summary_that_drops_the_inbox_count_or_full_ban
 test_workers_never_rerun_ci_a_pull_request_run_covers
 test_main_at_merge_keeps_the_base_out_of_the_branch_until_merge
 test_absent_main_at_merge_keeps_the_pipeline_rebase
