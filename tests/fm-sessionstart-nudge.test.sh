@@ -187,22 +187,40 @@ test_run_startup_runs_the_full_digest() {
 }
 
 test_run_clear_and_compact_reemit() {
-  local root out source status
-  for source in clear compact; do
-    root="$TMP_ROOT/run-$source"
-    make_run_primary "$root"
-    run_hook "$root" --source startup </dev/null >/dev/null
-    assert_present "$root/state/.session-start-complete" \
-      "startup did not publish the completion proof needed by $source"
-    status=0
-    out=$(run_hook "$root" --source "$source" </dev/null) || status=$?
-    expect_code 0 "$status" "run wrapper $source"
-    assert_contains "$out" "$REEMIT_BANNER$root" "$source did not re-emit the digest"
-    assert_contains "$out" "are NOT repeated" "$source did not report the skipped startup sweeps"
-    assert_contains "$out" "Queued wakes ARE still drained" "$source did not preserve the wake-queue drain"
-    assert_not_contains "$out" "FIRSTMATE_OP" "a $source open also emitted the nudge instruction"
-  done
-  pass "run wrapper: clear and compact re-emit the digest without repeating startup sweeps"
+  local root="$TMP_ROOT/run-clear" out status=0
+  make_run_primary "$root"
+  run_hook "$root" --source startup </dev/null >/dev/null
+  assert_present "$root/state/.session-start-complete" \
+    "startup did not publish the completion proof needed by clear"
+  out=$(run_hook "$root" --source clear </dev/null) || status=$?
+  expect_code 0 "$status" "run wrapper clear"
+  assert_contains "$out" "$REEMIT_BANNER$root" "clear did not re-emit the digest"
+  assert_contains "$out" "are NOT repeated" "clear did not report the skipped startup sweeps"
+  assert_contains "$out" "Queued wakes ARE still drained" "clear did not preserve the wake-queue drain"
+  assert_not_contains "$out" "FIRSTMATE_OP" "a clear open also emitted the nudge instruction"
+  pass "run wrapper: clear re-emits the digest without repeating startup sweeps"
+}
+
+test_run_compact_resumes_short() {
+  local root="$TMP_ROOT/run-compact-resume" out status=0 size
+  make_run_primary "$root"
+  run_hook "$root" --source startup </dev/null >/dev/null
+  assert_present "$root/state/.session-start-complete" \
+    "startup did not publish the completion proof needed by compact"
+  out=$(run_hook "$root" --source compact </dev/null) || status=$?
+  expect_code 0 "$status" "run wrapper compact"
+  assert_contains "$out" "SESSION RESUME (AFTER COMPACT)" "compact did not run the short resume path"
+  assert_contains "$out" "Wake queue:" "compact resume did not reconcile the wake queue"
+  assert_contains "$out" "Skipped as stable across compaction" "compact resume did not name the skipped stable stages"
+  assert_not_contains "$out" "$FULL_BANNER" "a compaction-time nudge reprinted the full digest"
+  assert_not_contains "$out" "$REEMIT_BANNER" "a compaction-time nudge reprinted the digest re-emit"
+  assert_not_contains "$out" "SESSION START" "a compaction-time nudge reprinted the digest"
+  assert_not_contains "$out" "READ-ONCE CONTRACT" "a compaction-time nudge reprinted the digest contract"
+  assert_not_contains "$out" "FLEET STATE" "a compaction-time nudge reprinted the fleet-state bulk"
+  assert_not_contains "$out" "FIRSTMATE_OP" "a compact open also emitted the nudge instruction"
+  size=$(printf '%s' "$out" | wc -c)
+  [ "$size" -lt 4000 ] || fail "compact resume was not short, got $size bytes"
+  pass "run wrapper: a compaction-time nudge runs the short path and never reprints the digest"
 }
 
 test_run_rebuild_forwards_source_to_drifted_instruction_refresh() {
@@ -219,8 +237,14 @@ test_run_rebuild_forwards_source_to_drifted_instruction_refresh() {
   clear_out=$(run_hook "$root" --source clear </dev/null)
   resume_out=$(run_hook "$root" --source resume </dev/null)
 
+  assert_contains "$compact_out" "SESSION RESUME (AFTER COMPACT)" \
+    "the compact run wrapper did not take the short resume path"
   assert_contains "$compact_out" "RUN_TIER_AGENTS=updated" \
-    "the compact run wrapper did not forward its source to instruction refresh"
+    "the compact resume did not forward its source to instruction refresh"
+  assert_not_contains "$compact_out" "$REEMIT_BANNER" \
+    "the compact resume reprinted the digest re-emit"
+  assert_not_contains "$compact_out" "SESSION START" \
+    "the compact resume reprinted the digest"
   assert_not_contains "$clear_out" "CURRENT AGENTS.md - INSTRUCTION REFRESH" \
     "the clear run wrapper emitted a replacement contract despite Pi's fresh runtime"
   [ "$baseline" = "$(cat "$root/state/.session-start-agents-baseline")" ] \
@@ -1094,6 +1118,7 @@ test_owned_lock_is_silent
 test_namespace_pid1_lock_holder_is_silent
 test_run_startup_runs_the_full_digest
 test_run_clear_and_compact_reemit
+test_run_compact_resumes_short
 test_run_rebuild_forwards_source_to_drifted_instruction_refresh
 test_run_compact_without_completion_refreshes_before_finishing_startup
 test_run_clear_without_completion_finishes_startup
