@@ -2188,6 +2188,82 @@ SH
   pass "the runtime bound leaves enough ancestry headroom for a deeply nested session to take the lock"
 }
 
+# --- resume and Pi tool-call cap -------------------------------------------------
+#
+# The digest runs inside Pi's 90 s tool-call cap whatever the caller asks for,
+# and a truncated run must resume instead of repeating its mutating work. The
+# progress record on disk is the oracle for the resume: same lock owner plus a
+# recorded bootstrap means the sweeps already ran. Wall time and the printed
+# message are the oracle for the bounds, not lock internals.
+
+test_resumed_startup_does_not_repeat_completed_bootstrap_sweeps() {
+  local rec root home fakebin out lock_pid
+  rec=$(new_world session-start-resume)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+
+  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "NEXT STEP" "the first startup did not complete"
+  assert_not_contains "$out" "SESSION START RESUMED" "the first startup wrongly reported a resume"
+  lock_pid=$(cat "$home/state/.lock" 2>/dev/null || true)
+  [ -n "$lock_pid" ] || fail "the first startup left no session lock"
+  assert_absent "$home/state/.session-start-progress" "a completed startup kept its progress record"
+
+  printf 'lock\nrole\nbootstrap\n' > "$home/state/.session-start-progress"
+  printf '%s\n' "$lock_pid" > "$home/state/.session-start-progress-owner"
+  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "SESSION START RESUMED" "the rerun did not resume from the completed stages"
+  assert_contains "$out" "NEXT STEP" "the resumed digest did not complete"
+  assert_absent "$home/state/.session-start-progress" "the resumed digest kept its progress record"
+
+  printf 'lock\nrole\nbootstrap\n' > "$home/state/.session-start-progress"
+  printf '%s\n' "999999999" > "$home/state/.session-start-progress-owner"
+  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_not_contains "$out" "SESSION START RESUMED" "a new lock owner wrongly resumed another session's progress"
+  assert_contains "$out" "NEXT STEP" "the full digest after an owner change did not complete"
+
+  pass "a rerun under the same lock owner resumes completed bootstrap sweeps, and a new owner runs them"
+}
+
+test_lock_contention_does_not_consume_the_digest_budget() {
+  local rec root home fakebin out status=0 start elapsed holder claim_owner
+  rec=$(new_world session-start-lock-bound)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+
+  out=$(FM_FAKE_HARNESS=pi FM_SESSION_START_TIMEOUT=300 run_pi_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "exceeds the Pi 90 s tool-call cap" "a budget above the Pi cap was not clamped with a note"
+  assert_contains "$out" "NEXT STEP" "the clamped digest did not complete"
+
+  sleep 45 &
+  holder=$!
+  claim_owner="$home/state/.lock.acquire.owner.manual"
+  mkdir -p "$claim_owner"
+  printf '%s\n' "$holder" > "$claim_owner/pid"
+  ln -s "$claim_owner" "$home/state/.lock.acquire"
+
+  start=$(date +%s)
+  out=$(FM_SESSION_START_LOCK_TIMEOUT=2 run_session_start "$home" "$root" "$fakebin:$BASE_PATH") || status=$?
+  elapsed=$(( $(date +%s) - start ))
+  kill "$holder" 2>/dev/null || true
+  wait "$holder" 2>/dev/null || true
+  rm -f "$home/state/.lock.acquire"
+  rm -rf "$claim_owner"
+
+  expect_code 0 "$status" "a bounded lock wait must still exit 0 so the session can open"
+  assert_contains "$out" "READ-ONLY SESSION" "a bounded lock wait did not fall back to a read-only digest"
+  assert_contains "$out" "lock wait exceeded its 2s bound" "a bounded lock wait did not name its bound"
+  [ "$elapsed" -lt 20 ] || fail "a bounded lock wait took ${elapsed}s of the digest budget"
+
+  pass "the lock stage ends read-only inside its bound, and a budget above the Pi cap clamps to the default"
+}
+
 # --- context re-emit (--reemit) ----------------------------------------------
 
 test_reemit_cue_survives_the_hook_output_preview() {
@@ -3034,6 +3110,8 @@ test_runtime_bound_truncates_loudly_and_exits_zero
 test_portable_timeout_escalates_term_resistant_process
 test_runtime_bound_leaves_a_healthy_digest_untouched
 test_runtime_bound_leaves_harness_ancestry_headroom
+test_resumed_startup_does_not_repeat_completed_bootstrap_sweeps
+test_lock_contention_does_not_consume_the_digest_budget
 test_reemit_skips_startup_sweeps_but_keeps_the_wake_drain
 test_reemit_cue_survives_the_hook_output_preview
 test_reemit_context_manifest_names_every_source_without_bodies

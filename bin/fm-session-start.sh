@@ -10,6 +10,8 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 COMPLETION_FILE="$STATE/.session-start-complete"
 AGENTS_BASELINE_FILE="$STATE/.session-start-agents-baseline"
+SESSION_START_PROGRESS_FILE="$STATE/.session-start-progress"
+SESSION_START_PROGRESS_OWNER="$STATE/.session-start-progress-owner"
 
 REEMIT=0
 HEAVY_LIMIT_ONLY=0
@@ -99,14 +101,40 @@ fi
 # that one as never emitted. Keep it in the exact order the digest prints.
 SESSION_START_STAGES='lock role bootstrap wake-queue supervision-instructions read-once fleet-state network-checks context next-step'
 
+SESSION_START_PREV_STAGE=
+
+# The stage the digest finished before the current one, for resume on rerun.
+# A rerun under the same lock owner skips bootstrap's mutating sweeps when
+# this record says they already ran; every read stage re-runs because its
+# output is cheap, bounded, or durable (the wake queue re-prints until
+# acknowledged). Read-only and re-emit runs never record: they run no sweeps.
+session_start_progress_record() {  # <completed-stage>
+  local lock_pid owner
+  [ -n "${SESSION_START_PROGRESS_FILE:-}" ] || return 0
+  lock_pid=$(cat "$STATE/.lock" 2>/dev/null || true)
+  owner=$(cat "$SESSION_START_PROGRESS_OWNER" 2>/dev/null || true)
+  if [ -n "$lock_pid" ] && [ -z "$owner" ]; then
+    printf '%s\n' "$lock_pid" > "$SESSION_START_PROGRESS_OWNER" 2>/dev/null || true
+  elif [ -n "$lock_pid" ] && [ -n "$owner" ] && [ "$lock_pid" != "$owner" ]; then
+    : > "$SESSION_START_PROGRESS_FILE" 2>/dev/null || true
+    printf '%s\n' "$lock_pid" > "$SESSION_START_PROGRESS_OWNER" 2>/dev/null || true
+  fi
+  printf '%s\n' "$1" >> "$SESSION_START_PROGRESS_FILE" 2>/dev/null || true
+}
+
 stage() {  # <stage-name>: breadcrumb for the parent's truncation banner
   if [ -n "${FM_TIMING_LOG:-}" ]; then
     fm_timing_record digest "$timed_stage" "$stage_started"
     timed_stage=$1
     stage_started=$(fm_timing_now_ms)
   fi
-  [ -n "${FM_SESSION_START_STAGE_FILE:-}" ] || return 0
-  printf '%s\n' "$1" > "$FM_SESSION_START_STAGE_FILE" 2>/dev/null || true
+  if [ -n "${FM_SESSION_START_STAGE_FILE:-}" ]; then
+    printf '%s\n' "$1" > "$FM_SESSION_START_STAGE_FILE" 2>/dev/null || true
+  fi
+  if [ -n "${SESSION_START_PREV_STAGE:-}" ] && [ "${READ_ONLY:-1}" -eq 0 ] 2>/dev/null && [ "${REEMIT:-0}" -eq 0 ]; then
+    session_start_progress_record "$SESSION_START_PREV_STAGE"
+  fi
+  SESSION_START_PREV_STAGE=$1
 }
 
 # shellcheck source=bin/fm-timeout-lib.sh
@@ -117,17 +145,29 @@ stage() {  # <stage-name>: breadcrumb for the parent's truncation banner
 if [ -z "${FM_SESSION_START_STAGE_FILE:-}" ]; then
   # Leave the parent time to emit the banner before Pi ends its 90s tool call.
   DEFAULT_START_BUDGET=65
+  # Pi caps one tool call at 90 s whatever the caller asks for, so a budget
+  # above that cap never fires: Pi ends the call first and the banner is lost.
+  PI_TOOL_CALL_CAP=90
   SESSION_START_BUDGET=${FM_SESSION_START_TIMEOUT:-$DEFAULT_START_BUDGET}
   # A non-positive or non-numeric budget is not a budget (`timeout 0` disables
   # the deadline outright), so an unusable value falls back to the default
   # rather than silently removing the bound.
   case "$SESSION_START_BUDGET" in ''|*[!0-9]*) SESSION_START_BUDGET=$DEFAULT_START_BUDGET ;; esac
   [ "$SESSION_START_BUDGET" -gt 0 ] 2>/dev/null || SESSION_START_BUDGET=$DEFAULT_START_BUDGET
+  SESSION_START_BUDGET_CLAMPED=0
+  # Only under Pi: other harnesses keep the caller's budget.
+  if [ "${PI_CODING_AGENT:-}" = "true" ] && [ "$SESSION_START_BUDGET" -gt "$PI_TOOL_CALL_CAP" ] 2>/dev/null; then
+    SESSION_START_BUDGET=$DEFAULT_START_BUDGET
+    SESSION_START_BUDGET_CLAMPED=1
+  fi
   SESSION_START_STAGE_FILE=$(mktemp "${TMPDIR:-/tmp}/fm-session-start-stage.XXXXXX" 2>/dev/null) || SESSION_START_STAGE_FILE=
   if [ -z "$SESSION_START_STAGE_FILE" ]; then
     # Without a breadcrumb the bound still holds; only the banner's precision
     # is lost, so the child still runs bounded.
     SESSION_START_STAGE_FILE=/dev/null
+  fi
+  if [ "$SESSION_START_BUDGET_CLAMPED" -eq 1 ]; then
+    printf 'NOTE: FM_SESSION_START_TIMEOUT=%s exceeds the Pi 90 s tool-call cap; using %ss instead so the truncation banner still fits inside the call. Do not wait inside a tool call; end the turn and let the next wake resume the work.\n' "${FM_SESSION_START_TIMEOUT:-}" "$SESSION_START_BUDGET"
   fi
   if [ "$REEMIT" -eq 1 ]; then
     if [ -n "$SESSION_SOURCE" ]; then
@@ -172,13 +212,19 @@ if [ -z "${FM_SESSION_START_STAGE_FILE:-}" ]; then
     printf '●  only up to that point.\n'
     printf '●  RECONCILE these stages before acting on anything they would have shown:\n'
     printf '●    %s\n' "${SESSION_START_PENDING% }"
-    printf '●  Rerun bin/fm-session-start.sh now to finish taking the helm. If it truncates\n'
+    printf '●  Rerun bin/fm-session-start.sh now to finish taking the helm: the rerun\n'
+    printf '●  resumes completed stages instead of repeating their mutating work.\n'
     if [ "$SESSION_START_RC" -eq 124 ]; then
-      printf '●  again, raise FM_SESSION_START_TIMEOUT and report the slow stage - a stage that\n'
-      printf '●  cannot finish inside the bound is a system problem, not a reporting detail.\n'
+      printf '●  If it truncates again, keep FM_SESSION_START_TIMEOUT at or below the Pi 90 s\n'
+      printf '●  tool-call cap (the default leaves headroom for this banner) and report the\n'
+      printf '●  slow stage - a stage that cannot finish inside the bound is a system\n'
+      printf '●  problem, not a reporting detail. Do not sleep or poll inside a tool call;\n'
+      printf '●  end the turn and let the next wake resume the work.\n'
     else
       printf '●  again, report the exit status and the stage - raising the runtime bound\n'
       printf '●  cannot help a digest that died, and a stage that dies is a system problem.\n'
+      printf '●  Do not sleep or poll inside a tool call; end the turn and let the next\n'
+      printf '●  wake resume the work.\n'
     fi
     printf '%s\n' "$BAR"
   fi
@@ -746,8 +792,19 @@ fi
 # --- 1. lock -----------------------------------------------------------
 stage lock
 subsection "LOCK"
-LOCK_OUT=$("$SCRIPT_DIR/fm-lock.sh" 2>&1)
+# The lock wait is bounded well inside one Pi tool call: a lock a live session
+# still holds at the bound ends this stage read-only instead of consuming the
+# whole digest budget, and the next wake resumes the work. Stays below the
+# digest budget so the banner keeps its headroom.
+SESSION_START_LOCK_TIMEOUT=${FM_SESSION_START_LOCK_TIMEOUT:-20}
+case "$SESSION_START_LOCK_TIMEOUT" in ''|*[!0-9]*) SESSION_START_LOCK_TIMEOUT=20 ;; esac
+[ "$SESSION_START_LOCK_TIMEOUT" -gt 0 ] 2>/dev/null || SESSION_START_LOCK_TIMEOUT=20
+[ "$SESSION_START_LOCK_TIMEOUT" -le 60 ] 2>/dev/null || SESSION_START_LOCK_TIMEOUT=20
+LOCK_OUT=$(fm_run_timed "$SESSION_START_LOCK_TIMEOUT" "$SCRIPT_DIR/fm-lock.sh" 2>&1)
 LOCK_RC=$?
+if [ "$LOCK_RC" -eq 124 ]; then
+  LOCK_OUT="lock wait exceeded its ${SESSION_START_LOCK_TIMEOUT}s bound without acquiring the fleet lock; rerun bin/fm-session-start.sh to resume - do not sleep or poll inside a tool call, end the turn and let the next wake resume the work"
+fi
 printf '%s\n' "$LOCK_OUT"
 READ_ONLY=0
 if [ "$LOCK_RC" -ne 0 ]; then
@@ -765,6 +822,19 @@ if [ "$LOCK_RC" -ne 0 ]; then
     printf '●  otherwise mutate fleet state from this session.\n'
     printf '%s\n' "$BAR"
   }
+fi
+# A rerun under the same lock owner resumes: when the progress record says the
+# truncated run already finished bootstrap's mutating sweeps, this run takes
+# the detect-only path below instead of repeating them. A new lock owner finds
+# no matching record and runs the full sweeps.
+SESSION_START_RESUMED=0
+if [ "$READ_ONLY" -eq 0 ] && [ "$REEMIT" -eq 0 ]; then
+  SESSION_START_LOCK_PID=$(cat "$STATE/.lock" 2>/dev/null || true)
+  SESSION_START_PROGRESS_OWNER_PID=$(cat "$SESSION_START_PROGRESS_OWNER" 2>/dev/null || true)
+  if [ -n "$SESSION_START_LOCK_PID" ] && [ "$SESSION_START_LOCK_PID" = "$SESSION_START_PROGRESS_OWNER_PID" ] \
+    && grep -qx 'bootstrap' "$SESSION_START_PROGRESS_FILE" 2>/dev/null; then
+    SESSION_START_RESUMED=1
+  fi
 fi
 REBUILDING_SESSION_PID=$(fm_harness_ancestry_pid 2>/dev/null || true)
 print_agents_refresh_if_required "$REBUILDING_SESSION_PID"
@@ -808,7 +878,10 @@ if [ "$READ_ONLY" -eq 1 ]; then
   BOOT_OUT=$(FM_BOOTSTRAP_DETECT_ONLY=1 FM_BOOTSTRAP_NETWORK=skip \
     FM_TASKS_AXI_COMPATIBLE="$TASKS_AXI_COMPATIBLE" \
     FM_TASKS_AXI_CHECK_REASON="$TASKS_AXI_CHECK_REASON" "$SCRIPT_DIR/fm-bootstrap.sh" 2>&1)
-elif [ "$REEMIT" -eq 1 ]; then
+elif [ "$REEMIT" -eq 1 ] || [ "${SESSION_START_RESUMED:-0}" -eq 1 ]; then
+  if [ "${SESSION_START_RESUMED:-0}" -eq 1 ]; then
+    printf 'SESSION START RESUMED: bootstrap mutating sweeps already complete in the truncated run; running detect-only checks.\n'
+  fi
   BOOT_OUT=$(FM_BOOTSTRAP_DETECT_ONLY=1 FM_BOOTSTRAP_LOCKED=1 FM_BOOTSTRAP_NETWORK=skip \
     FM_TASKS_AXI_COMPATIBLE="$TASKS_AXI_COMPATIBLE" \
     FM_TASKS_AXI_CHECK_REASON="$TASKS_AXI_CHECK_REASON" "$SCRIPT_DIR/fm-bootstrap.sh" 2>&1)
@@ -1317,6 +1390,7 @@ if [ "$READ_ONLY" -eq 0 ] && [ "$REEMIT" -eq 0 ]; then
       printf '\nSESSION_START_AGENTS_BASELINE: not recorded - a later supported rebuild will re-emit AGENTS.md.\n'
     fi
   fi
+  rm -f "$SESSION_START_PROGRESS_FILE" "$SESSION_START_PROGRESS_OWNER" 2>/dev/null || true
 fi
 
 if [ -n "${FM_TIMING_LOG:-}" ]; then
