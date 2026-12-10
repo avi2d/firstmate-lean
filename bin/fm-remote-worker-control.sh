@@ -374,7 +374,7 @@ worker_ensure_project() {  # <project> <mode>; origin line (empty when unknown) 
   if [ -e "$dest" ] || [ -L "$dest" ]; then
     [ -d "$dest" ] && [ ! -L "$dest" ] && [ -d "$dest/.git" ] || die "project destination exists but is not a safe clone: $dest"
     existing=$(git -C "$dest" remote get-url origin 2>/dev/null || true)
-    [ -z "$origin" ] || [ "$existing" = "$origin" ] || die "project $project origin differs from the requested route"
+    [ -z "$origin" ] || fm_origin_same "$existing" "$origin" || die "project $project origin differs from the requested route"
     printf 'project=%s clone=present\n' "$project"
   else
     [ -n "$origin" ] || die "project $project has no clone in the execution home and no origin to clone it from; give its local clone an origin remote or seed it with bin/fm-remote-home-seed.sh --exec $project=<origin-url>"

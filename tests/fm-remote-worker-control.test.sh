@@ -227,6 +227,13 @@ out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma") || fail "a repeate
 printf '%s\n' "$out" | grep -Fx 'project=gamma clone=present' >/dev/null || fail "a repeated ensure-project recloned: $out"
 [ "$(grep -c '^- gamma ' "$HOME_DIR/data/projects.md")" = 1 ] || fail "a repeated ensure-project duplicated the registry line"
 pass "ensure_project_registers_the_project_once_instead_of_duplicating_the_line_on_repeat"
+git -C "$HOME_DIR/projects/gamma" remote set-url origin "$TMP_ROOT/ensure-origin/gamma.git" || fail "the fixture could not retarget the clone origin"
+out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma") || fail "ensure-project refused the same repository over a .git suffix: $out"
+printf '%s\n' "$out" | grep -Fx 'project=gamma clone=present' >/dev/null || fail "ensure-project recloned over a .git suffix: $out"
+git -C "$HOME_DIR/projects/gamma" remote set-url origin "$TMP_ROOT/ensure-origin/gamma" || fail "the fixture could not restore the clone origin"
+out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma/") || fail "ensure-project refused the same repository over a trailing slash: $out"
+printf '%s\n' "$out" | grep -Fx 'project=gamma clone=present' >/dev/null || fail "ensure-project recloned over a trailing slash: $out"
+pass "ensure_project_accepts_the_same_repository_despite_a_dot_git_suffix_or_trailing_slash"
 if out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/other"); then fail "ensure-project accepted a different origin for an existing clone: $out"; fi
 printf '%s\n' "$out" | grep -F 'origin differs' >/dev/null || fail "the origin mismatch was not named: $out"
 out=$(ensure delta direct-PR '') && fail "ensure-project cloned a missing project from no origin: $out"

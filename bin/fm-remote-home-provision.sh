@@ -239,7 +239,7 @@ EOF
     [ -d "$DEST" ] && [ ! -L "$DEST" ] && [ -d "$DEST/.git" ] \
       || die "project destination exists but is not a safe clone: $DEST"
     EXISTING_ORIGIN=$(git -C "$DEST" remote get-url origin 2>/dev/null || true)
-    [ "$EXISTING_ORIGIN" = "$ORIGIN" ] || die "project $NAME origin differs from the requested route"
+    fm_origin_same "$EXISTING_ORIGIN" "$ORIGIN" || die "project $NAME origin differs from the requested route"
   else
     printf '%s\n' "$NAME" >> "$CREATED_PROJECTS"
     git clone --no-local --quiet -- "$ORIGIN" "$DEST" || die "could not clone project $NAME on the remote host"
