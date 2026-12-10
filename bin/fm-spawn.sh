@@ -560,6 +560,243 @@ else
 fi
 
 
+# --- Spawn preflight: explicit-profile auto-recording, priority default, one combined refusal ---
+# Incident qutra-dev 2026-12-09: three spawns each stopped on the next missing
+# item (an explicit model with no dispatch file, a dispatch file with no proof
+# record, a proof with no backlog priority), each fixed by hand with a re-run.
+# The preflight fills what an explicit choice already implies, defaults what
+# has a documented default, and refuses once listing everything still missing.
+# The dispatch checks further down and the backlog preflight stay as the safety
+# net: they pass silently once the preflight ran and still refuse on a change
+# made mid-run.
+#
+# Set by spawn_preflight_ensure when the rules file cannot supply candidates.
+# shellcheck disable=SC2034 # Output global, read by the combined refusal.
+SPAWN_PREFLIGHT_RULES_ERROR=
+
+spawn_preflight_axis() { # <value> -> "" for empty/default, else the value
+  case "$1" in ''|default) printf '' ;; *) printf '%s' "$1" ;; esac
+}
+
+# spawn_ensure_dispatch_resolution <dir> <harness> <model> <effort> <account>
+# Records the explicit launch profile as a clear dispatch resolution. Fills a
+# gap only: a present record stays for the checks below to validate, so a
+# hand-written choice is never silently replaced and a mistyped one still
+# refuses with its specific reason.
+spawn_ensure_dispatch_resolution() {
+  local dir=$1 harness=$2 model=$3 effort=$4 account=$5 record tmp
+  record="$dir/dispatch-resolution.json"
+  [ -d "$dir" ] || return 0
+  if [ -e "$record" ] || [ -L "$record" ]; then
+    return 0
+  fi
+  tmp="$dir/.dispatch-resolution.json.${BASHPID:-$$}"
+  jq -n --arg task "$ID" --arg h "$harness" --arg m "$model" --arg e "$effort" --arg a "$account" \
+    '{$task, status: "clear", profile: {harness: $h, model: ($m | if . == "" then null else . end), effort: ($e | if . == "" then null else . end), claude_account: ($a | if . == "" then null else . end)}}' >"$tmp" || {
+    rm -f -- "$tmp"
+    return 1
+  }
+  mv -f -- "$tmp" "$record" || {
+    rm -f -- "$tmp"
+    return 1
+  }
+  printf 'note: task %s had no usable dispatch resolution; recorded the explicit launch profile in %s\n' "$ID" "$record" >&2
+  return 0
+}
+
+# spawn_ensure_dispatch_selection <dir> <harness> <model> <effort> <account>
+# Records the explicit launch profile as a dispatch selection record. Fills a
+# gap only: any existing proof file stays untouched for the proof gate to
+# validate, so evidence the supervisor wrote by hand is kept and a mistyped
+# proof still refuses with its specific reason. Candidate quotas stay
+# unmeasured here on purpose: the record accounts for which profiles were
+# considered, while the quota gate still measures before launch. The rule
+# preference mirrors what a supervisor resolving by hand would pick (this
+# harness and model, else this harness, else the first rule with profiles) and
+# is brief-independent, so every task in a pair list records the same shape.
+spawn_ensure_dispatch_selection() {
+  local dir=$1 harness=$2 model=$3 effort=$4 account=$5
+  local rules=$CONFIG/crew-dispatch.json ref n entries idents chosen override_line tmp use_json
+  if [ -f "$dir/dispatch-selection.md" ] || [ -f "$dir/dispatch-resolve.out" ]; then
+    return 0
+  fi
+  ref=$(jq -r --arg h "$harness" --arg hm "$harness:$model" '
+    def norm: if type == "array" then . elif type == "object" then [.] else [] end;
+    def ids: norm | map(select((.harness // "") != "")) | map("\(.harness):\(.model // "")");
+    ([((.rules // []) | to_entries[]) | {ref: ("rule_" + ((.key + 1) | tostring)), e: (.value.use | ids)}]
+      + [{ref: "default", e: (.default | ids)}])
+    | map(select((.e | length) > 0)) as $r
+    | (($r | map(select(.e | index($hm))) | first | .ref)
+      // ($r | map(select(.e | map(split(":")[0]) | index($h))) | first | .ref)
+      // ($r | first | .ref)
+      // empty)' "$rules" 2>/dev/null) || {
+    SPAWN_PREFLIGHT_RULES_ERROR="config/crew-dispatch.json cannot be read"
+    return 1
+  }
+  [ -n "$ref" ] || {
+    SPAWN_PREFLIGHT_RULES_ERROR="config/crew-dispatch.json names no usable dispatch rule or default with profiles"
+    return 1
+  }
+  if [ "$ref" = default ]; then n=0; else n=${ref#rule_}; fi
+  use_json=$(jq -c --argjson n "$n" '(if $n == 0 then (.default // null) else ((.rules // [])[$n - 1].use // null) end) | if type == "array" then . elif type == "object" then [.] else [] end' "$rules" 2>/dev/null) || use_json=
+  printf '%s' "$use_json" | jq -e '(. != []) and all(.[]; (.harness // "") != "")' >/dev/null 2>&1 || {
+    SPAWN_PREFLIGHT_RULES_ERROR="dispatch $ref names no usable profiles"
+    return 1
+  }
+  entries=$(printf '%s' "$use_json" | jq -r '.[] | "\(.harness)\t\(.model // "")\t\(.provider // .harness)"' 2>/dev/null) || entries=
+  [ -n "$entries" ] || {
+    SPAWN_PREFLIGHT_RULES_ERROR="dispatch $ref names no usable profiles"
+    return 1
+  }
+  chosen="chosen: --harness $harness"
+  [ -z "$model" ] || chosen="$chosen --model $model"
+  [ -z "$effort" ] || chosen="$chosen --effort $effort"
+  [ -z "$account" ] || chosen="$chosen --claude-account $account"
+  override_line=
+  if [ -n "$DISPATCH_OVERRIDE" ]; then
+    override_line="override: $DISPATCH_OVERRIDE"
+  else
+    idents=$(printf '%s' "$use_json" | jq -r '.[] | "\(.harness):\(.model // "")"' 2>/dev/null) || idents=
+    if ! printf '%s\n' "$idents" | grep -qxF "$harness:$model"; then
+      override_line="override: explicit spawn profile ($chosen) outside $ref with no --dispatch-override reason stated; recorded by fm-spawn.sh"
+    fi
+  fi
+  tmp="$dir/.dispatch-selection.md.${BASHPID:-$$}"
+  {
+    printf 'dispatch-selection:\nrule: %s\n' "$ref"
+    while IFS=$'\t' read -r eh em ep; do
+      [ -n "$eh" ] || continue
+      printf 'candidate: %s:%s provider=%s quota=unmeasured -> eligible, unmeasured: recorded by fm-spawn.sh from the explicit launch flags; the quota gate still applies\n' "$eh" "$em" "${ep:-$eh}"
+    done <<<"$entries"
+    printf '%s\n' "$chosen"
+    [ -z "$override_line" ] || printf '%s\n' "$override_line"
+  } >"$tmp" || {
+    rm -f -- "$tmp"
+    return 1
+  }
+  mv -f -- "$tmp" "$dir/dispatch-selection.md" || {
+    rm -f -- "$tmp"
+    return 1
+  }
+  if ! SPAWN_PREFLIGHT_RULES_ERROR=$(_dispatch_proof_record_ok "$rules" "$dir/dispatch-selection.md" "$harness" "$model" "$effort" "$account" 2>/dev/null); then
+    rm -f -- "$dir/dispatch-selection.md"
+    return 1
+  fi
+  printf 'note: task %s had no dispatch proof; recorded the explicit launch profile in %s\n' "$ID" "$dir/dispatch-selection.md" >&2
+  return 0
+}
+
+# spawn_preflight_ensure <harness> <explicit-harness-0/1> <strict-harness-0/1>
+# Gap-fills dispatch records from an explicit profile or --dispatch-override,
+# defaults a missing backlog priority to p2, then refuses once listing every
+# precondition still missing. Skips dispatch items when no crew-dispatch.json
+# is active, so homes without one behave exactly as before. Strict harness
+# mode is the local flow, where crew-dispatch.json demands an explicit
+# harness; the remote flow keeps its standing leniency and only validates the
+# records against the resolved harness.
+spawn_preflight_ensure() {
+  local harness=$1 explicit=$2 strict=$3
+  local dir=$DATA/$ID rules=$CONFIG/crew-dispatch.json
+  local model effort account choice brief_ok=0 status='' sel_h='' sel_m='' sel_e='' sel_a=''
+  local gate=0 proof_text proof_rc proof_tmp joined i
+  local -a problems=()
+  SPAWN_PREFLIGHT_RULES_ERROR=
+  [ -f "$rules" ] || return 0
+  model=$(spawn_preflight_axis "${MODEL:-}")
+  effort=$(spawn_preflight_axis "${EFFORT:-}")
+  account=${CLAUDE_ACCOUNT:-}
+  choice=0
+  if [ "$explicit" -eq 1 ] || [ -n "$model" ] || [ -n "$effort" ] || [ -n "$DISPATCH_OVERRIDE" ]; then
+    choice=1
+  fi
+  if [ -f "$dir/brief.md" ]; then
+    brief_ok=1
+  fi
+  if [ "$brief_ok" -eq 1 ] && [ "$choice" -eq 1 ] && [ "$explicit" -eq 1 ]; then
+    if [ "$RAW_LAUNCH" = 1 ] && [ -z "$DISPATCH_OVERRIDE" ]; then
+      : # A raw command with no override cannot match a clear selection; the refusal below names the override.
+    else
+      spawn_ensure_dispatch_resolution "$dir" "$harness" "$model" "$effort" "$account" || true
+      status=$(jq -r --arg id "$ID" 'select(.task == $id and (.status | IN("clear", "ambiguous", "escalate", "error", "off")) and (if .status == "clear" then (.profile.harness | type) == "string" and .profile.harness != "" else true end)) | .status' "$dir/dispatch-resolution.json" 2>/dev/null) || status=
+      if [ "$status" = clear ] && [ -z "$DISPATCH_OVERRIDE" ]; then
+        : # A clear selection with no override needs no proof.
+      else
+        if ! spawn_ensure_dispatch_selection "$dir" "$harness" "$model" "$effort" "$account"; then
+          problems+=("config/crew-dispatch.json is active and task $ID's dispatch proof could not be recorded: ${SPAWN_PREFLIGHT_RULES_ERROR:-the selection record for the explicit launch profile failed validation}; pass --dispatch-override <reason> or run bin/fm-dispatch-resolve.sh $dir/brief.md --project <name> first")
+        fi
+      fi
+    fi
+  fi
+  if [ "$brief_ok" -ne 1 ]; then
+    problems+=("task $ID has no brief at inaccessible data path $dir/brief.md; scaffold it first with bin/fm-brief.sh")
+  fi
+  if [ "$strict" -eq 1 ] && [ "$explicit" -ne 1 ]; then
+    problems+=("config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped); fm-spawn.sh then records the dispatch resolution and proof from those flags itself")
+  fi
+  # The resolution evaluation mirrors the Block 1 check below, which stays as
+  # the safety net.
+  if [ -e "$dir/dispatch-resolution.json" ] || [ -L "$dir/dispatch-resolution.json" ]; then
+    { read -r status; read -r sel_h; read -r sel_m; read -r sel_e; read -r sel_a; } <<<"$(jq -r --arg id "$ID" '
+      select(.task == $id and (.status | IN("clear", "ambiguous", "escalate", "error", "off"))
+        and (if .status == "clear" then (.profile.harness | type) == "string" and .profile.harness != "" else true end))
+      | .status, (.profile.harness // ""), (.profile.model // ""), (.profile.effort // ""), (.profile.claude_account // "")' "$dir/dispatch-resolution.json" 2>/dev/null)" || true
+    if [ -z "$status" ]; then
+      problems+=("malformed dispatch resolution $dir/dispatch-resolution.json for task $ID; rerun bin/fm-dispatch-resolve.sh $dir/brief.md --project <name>")
+    elif [ "$status" = clear ] && [ -z "$DISPATCH_OVERRIDE" ] \
+      && { [ "$RAW_LAUNCH" -eq 1 ] || [ "$harness" != "$sel_h" ] \
+        || { [ -n "$sel_m" ] && [ "$model" != "$sel_m" ]; } \
+        || { [ -n "$sel_e" ] && [ "$effort" != "$sel_e" ]; }; }; then
+      problems+=("launch flags do not match the clear dispatch selection --harness $sel_h${sel_m:+ --model $sel_m}${sel_e:+ --effort $sel_e} recorded in $dir/dispatch-resolution.json; pass those flags with no raw launch command, or record this task's override with --dispatch-override <reason>")
+    elif [ "$status" = clear ] && [ -z "$DISPATCH_OVERRIDE" ] && [ -n "$sel_a" ] && [ "$account" != "$sel_a" ]; then
+      problems+=("launch account '${account:-none}' does not match the clear dispatch selection --claude-account $sel_a recorded in $dir/dispatch-resolution.json; pass that account, or record this task's override with --dispatch-override <reason>")
+    fi
+  else
+    problems+=("config/crew-dispatch.json is active and task $ID has no recorded dispatch resolution; pass an explicit --harness/--model/--effort or --dispatch-override <reason> and fm-spawn.sh records it itself, or run bin/fm-dispatch-resolve.sh $dir/brief.md --project <name> first")
+  fi
+  if [ "$status" != clear ] || [ -n "$DISPATCH_OVERRIDE" ]; then
+    proof_tmp=$(mktemp "${TMPDIR:-/tmp}/fm-spawn-preflight-proof.XXXXXX") || {
+      problems+=("task $ID's dispatch proof could not be checked before dispatch")
+    }
+    if [ -n "${proof_tmp:-}" ] && [ -e "$proof_tmp" ]; then
+      proof_rc=0
+      fm_dispatch_proof_gate "$rules" "$DATA" "$ID" "$harness" "$model" "$effort" "$account" 2>"$proof_tmp" || proof_rc=$?
+      proof_text=$(cat "$proof_tmp")
+      rm -f -- "$proof_tmp"
+      if [ "$proof_rc" -ne 0 ]; then
+        proof_text=$(printf '%s\n' "$proof_text" | sed -e 's/^error: //' | paste -sd';' -)
+        problems+=("$proof_text")
+      fi
+    fi
+  fi
+  gate=0
+  fm_backlog_item_gate "$CONFIG" "$DATA" "$ID" "$KIND" || gate=$?
+  case "$gate" in
+    0)
+      if ! fm_backlog_row_ensure_priority "$DATA" "$ID"; then
+        problems+=("$FM_BACKLOG_TRANSITION_ERROR")
+      elif ! fm_backlog_backend_manual "$CONFIG" && ! fm_backlog_row_dispatchable "$FM_BACKLOG_ROW_STATE"; then
+        problems+=("$(fm_backlog_row_dispatch_refusal "$ID"); no endpoint or local copy created")
+      fi
+      ;;
+    1)
+      problems+=("$FM_BACKLOG_ITEM_ERROR, so dispatching it would leave a worker no record owns; file it first (see bin/fm-tasks-axi.sh add --help), then dispatch using the filed ID")
+      ;;
+    2)
+      problems+=("task $ID cannot be dispatched because its backlog data directory is inaccessible: $DATA ($FM_BACKLOG_TRANSITION_ERROR)")
+      ;;
+    *)
+      problems+=("task $ID's backlog item could not be read before dispatch ($FM_BACKLOG_ITEM_ERROR)")
+      ;;
+  esac
+  [ "${#problems[@]}" -gt 0 ] || return 0
+  joined=${problems[0]}
+  for i in "${!problems[@]}"; do
+    [ "$i" -eq 0 ] || joined="$joined; ${problems[$i]}"
+  done
+  printf 'error: spawn refused for task %s: %s\n' "$ID" "$joined" >&2
+  return 1
+}
+
 remote_launch_unconfirmed() {
   local meta=$1 tmp=$2 reason=$3 line
   : > "$tmp" || return 1
@@ -626,6 +863,10 @@ spawn_remote_worker() {
     return 1
   fi
   if fm_brief_intent_address_line "$brief" >/dev/null; then echo "error: remote worker intent has a direct address" >&2; return 1; fi
+  # Fills what an explicit choice implies (dispatch records, p2 default) and
+  # refuses once for everything still missing. The checks below stay as the
+  # safety net.
+  spawn_preflight_ensure "$harness" "$HARNESS_SET" 0 || return 1
   if [ -f "$CONFIG/crew-dispatch.json" ]; then
     [ -f "$DATA/$ID/dispatch-resolution.json" ] || { echo "error: remote worker requires dispatch resolution" >&2; return 1; }
     if ! jq -e --arg id "$ID" --arg h "$harness" --arg m "$MODEL" --arg e "$EFFORT" --arg a "$CLAUDE_ACCOUNT" --arg override "$DISPATCH_OVERRIDE" '
@@ -1890,11 +2131,9 @@ case "$ARG3" in
   done
   ;;
 '')
-  # The crew harness applies only when no dispatch profile file is active.
-  if [ -f "$CONFIG/crew-dispatch.json" ]; then
-    echo "error: config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped)." >&2
-    exit 1
-  fi
+  # No explicit harness: the crew default applies, and when
+  # config/crew-dispatch.json is active the preflight below refuses once with
+  # every missing item instead.
   HARNESS=$("$FM_ROOT/bin/fm-harness.sh" crew)
   harness_src='config/crew-harness'
   LAUNCH=$(launch_template "$HARNESS") || {
@@ -1912,6 +2151,13 @@ case "$ARG3" in
 esac
 
 case "$DISPATCH_OVERRIDE" in *[![:print:]]*) echo 'error: --dispatch-override must be a printable reason' >&2; exit 1 ;; esac
+if [ "$RELAUNCH" -eq 0 ]; then
+  SPAWN_HARNESS_EXPLICIT=0
+  if [ "$HARNESS_SET" = 1 ] || [ "$RAW_LAUNCH" = 1 ] || [ -n "$ARG3" ]; then
+    SPAWN_HARNESS_EXPLICIT=1
+  fi
+  spawn_preflight_ensure "$HARNESS" "$SPAWN_HARNESS_EXPLICIT" 1 || exit 1
+fi
 DISPATCH_RECORD="$DATA/$ID/dispatch-resolution.json"
 dispatch_status='' selected_account=''
 if [ "$RELAUNCH" -eq 0 ] && [ -f "$CONFIG/crew-dispatch.json" ]; then

@@ -118,6 +118,11 @@ row_state() {  # <case-dir> <id>
     sed -n 's/^  state: *//p' | head -1
 }
 
+row_priority() {  # <case-dir> <id>
+  tasks-axi show "$2" --file "$(backlog_of "$1")" 2>/dev/null |
+    sed -n 's/^  priority: *//p' | head -1
+}
+
 configure_env_backend_tasks_axi() {  # <case-dir>
   local case_dir=$1
   rm -f "$(backlog_of "$case_dir")"
@@ -963,22 +968,18 @@ test_dispatch_refuses_a_held_in_flight_row_before_relaunch() {
   pass "dispatch refuses held In-flight rows before relaunch"
 }
 
-test_spawn_does_not_start_a_queued_item_without_priority() (
+test_spawn_defaults_a_queued_item_without_priority_to_p2() (
   local case_dir=$1 id=$2 out rc=0
   tasks-axi add "$id" "item for $id" --kind ship --file "$(backlog_of "$case_dir")" >/dev/null || fail "could not add item"
   mark_endpoint_and_copy_requests "$case_dir"
   out=$(run_ship_spawn "$case_dir" "$id") || rc=$?
-  [ "$rc" -ne 0 ] || fail "spawn started an item without priority"
-  assert_contains "$out" "backlog item $id has no priority" "spawn did not name the missing priority"
-  assert_contains "$out" "bin/fm-tasks-axi.sh update $id --priority <0-4>" "spawn did not name the command to set priority"
-  assert_absent "$case_dir/task-endpoint-created" "spawn created an endpoint without priority"
-  assert_absent "$case_dir/local-copy-requested" "spawn requested a local copy without priority"
-  assert_absent "$(home_of "$case_dir")/state/$id.meta" "spawn published a record without priority"
-  assert_equals "queued" "$(row_state "$case_dir" "$id")" "spawn moved an item without priority"
-  FM_HOME="$(home_of "$case_dir")" "$ROOT/bin/fm-tasks-axi.sh" update "$id" --priority 0 >/dev/null || fail "could not set priority"
-  out=$(run_ship_spawn "$case_dir" "$id") || fail "setting priority did not make the item dispatchable: $out"
-  assert_equals "in_flight" "$(row_state "$case_dir" "$id")" "spawn did not start the newly prioritized item"
-  pass "spawn refuses a queued item without priority and starts it after priority is set"
+  [ "$rc" -eq 0 ] || fail "spawn refused an item without priority: $out"
+  assert_contains "$out" "had no backlog priority; set to p2" "spawn did not note the defaulted priority"
+  assert_equals "2" "$(row_priority "$case_dir" "$id")" "spawn did not default the priority to p2"
+  assert_equals "in_flight" "$(row_state "$case_dir" "$id")" "spawn did not start the defaulted item"
+  [ -e "$case_dir/task-endpoint-created" ] || fail "spawn created no endpoint for the defaulted item"
+  [ -e "$(home_of "$case_dir")/state/$id.meta" ] || fail "spawn published no record for the defaulted item"
+  pass "spawn defaults a queued item without priority to p2 and starts it"
 )
 
 run_spawn_priority_twins() {
@@ -990,12 +991,12 @@ run_spawn_priority_twins() {
   lib="$mutant/bin/fm-backlog-transition-lib.sh"
   sed 's/^fm_backlog_row_require_priority() {$/fm_backlog_row_require_priority() { return 0;/' "$lib" > "$lib.mutant"
   mv "$lib.mutant" "$lib"
-  out=$(SPAWN="$mutant/bin/fm-spawn.sh" test_spawn_does_not_start_a_queued_item_without_priority "$case_dir" "$id" 2>&1) || rc=$?
+  out=$(SPAWN="$mutant/bin/fm-spawn.sh" test_spawn_defaults_a_queued_item_without_priority_to_p2 "$case_dir" "$id" 2>&1) || rc=$?
   expect_code 1 "$rc" "negative control for missing spawn priority: $out"
-  assert_contains "$out" "not ok - spawn started an item without priority" "negative control failed for the wrong reason"
-  pass "negative control caught spawn starting an item without priority"
+  assert_contains "$out" "not ok - spawn did not note the defaulted priority" "negative control failed for the wrong reason"
+  pass "negative control caught a spawn that starts an item without defaulting its priority"
   case_dir=$(make_home priority-guard "$id")
-  test_spawn_does_not_start_a_queued_item_without_priority "$case_dir" "$id"
+  test_spawn_defaults_a_queued_item_without_priority_to_p2 "$case_dir" "$id"
 }
 
 test_dispatch_reads_the_row_from_the_backlog_root() {
