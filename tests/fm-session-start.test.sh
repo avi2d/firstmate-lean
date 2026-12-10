@@ -2393,7 +2393,7 @@ EOF
     "$SESSION_START" --reemit)
   assert_contains "$reemit" "data/person.md" "--reemit dropped the captain source label"
   assert_contains "$reemit" "data/learnings.md" "--reemit dropped the learnings source label"
-  assert_contains "$reemit" "data/projects.md" "--reemit dropped the projects source label"
+  assert_contains "$reemit" "data/projects.json" "--reemit dropped the projects source label"
   assert_contains "$reemit" "sha256:" "--reemit manifest names no hash the model could verify"
   assert_contains "$reemit" "(present, empty)" "--reemit lost the empty-but-present distinction"
   assert_contains "$reemit" "only when this turn needs its content" "--reemit cue does not scope the manifest follow-up reads"
