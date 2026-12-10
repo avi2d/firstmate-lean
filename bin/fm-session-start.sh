@@ -1107,56 +1107,54 @@ remote_read() {  # <route> <fm-command> [args...]: fm-on.sh bounded by what is l
   fm_run_timed "$left" "$SCRIPT_DIR/fm-on.sh" "$@"
 }
 
-fm_session_start_remote_endpoint() {
-  local meta=$1 id=$2 window=$3 route state target gen remote_info remote_target remote_session remote_worktree remote_project remote_kind remote_harness expected_session lock tmp line read_rc=0
-  route=$(fm_meta_get "$meta" remote_route)
-  target=$(fm_meta_get "$meta" remote_target)
-  gen=$(fm_meta_get "$meta" spawn_gen)
+remote_batch_field() {  # <batch> <id> <field>: the field value in the id block, or empty
+  printf '%s\n' "$1" | awk -v want="id=$2" -v prefix="$3=" '
+    $0 == want { hit = 1; next }
+    hit && $0 == "" { exit }
+    hit && index($0, prefix) == 1 { print substr($0, length(prefix) + 1); exit }
+  '
+}
+
+fm_session_start_remote_verdict() {  # <meta> <id> <window> <route> <state> <route-info>: the endpoint line, recovering a pending launch
+  local meta=$1 id=$2 window=$3 route=$4 state=$5 info=$6 target gen endpoint
+  local remote_target remote_session remote_worktree remote_project remote_kind remote_harness expected_session lock tmp line
   endpoint="endpoint: launch unconfirmed (route=$route window=$window)"
-  [ "$READ_ONLY" -eq 0 ] && [ -n "$route" ] || return 0
-  state=$(remote_read "$route" fm-remote-worker-control.sh state "$id" 2>/dev/null) || read_rc=$?
+  target=$(fm_meta_get "$meta" remote_target)
   if [ "$target" != pending ]; then
-    if fm_timed_out "$read_rc"; then
-      endpoint="endpoint: unknown (backend=remote window=$window - $(remote_unanswered))"
-      return 0
-    fi
     case "$state" in
       alive) endpoint="endpoint: alive (backend=remote window=$window)" ;;
       dead|missing) endpoint="endpoint: dead (backend=remote window=$window)" ;;
       *) endpoint="endpoint: unknown (backend=remote window=$window)" ;;
     esac
+    printf '%s\n' "$endpoint"
     return 0
   fi
-  if fm_timed_out "$read_rc"; then
-    endpoint="endpoint: launch unconfirmed (route=$route window=$window - $(remote_unanswered))"
-    return 0
-  fi
-  [ "$read_rc" -eq 0 ] || return 0
-  [ "$state" = alive ] && [ -n "$gen" ] && [ "$(fm_meta_get "$meta" remote_backend)" = herdr ] || return 0
-  [ "$(fm_remote_registry_field "$DATA/remote-homes.md" "$route" root)" = "$(fm_meta_get "$meta" remote_root)" ] || return 0
-  remote_info=$(remote_read "$route" fm-remote-worker-control.sh route "$id" 2>/dev/null) || return 0
-  [ "$(printf '%s\n' "$remote_info" | sed -n 's/^backend=//p')" = herdr ] || return 0
-  remote_target=$(printf '%s\n' "$remote_info" | sed -n 's/^target=//p')
-  remote_session=$(printf '%s\n' "$remote_info" | sed -n 's/^herdr_session=//p')
-  remote_worktree=$(printf '%s\n' "$remote_info" | sed -n 's/^worktree=//p')
-  remote_project=$(printf '%s\n' "$remote_info" | sed -n 's/^project=//p')
-  remote_kind=$(printf '%s\n' "$remote_info" | sed -n 's/^kind=//p')
-  remote_harness=$(printf '%s\n' "$remote_info" | sed -n 's/^harness=//p')
-  expected_session=$(fm_remote_registry_field "$DATA/remote-homes.md" "$route" session) || return 0
+  gen=$(fm_meta_get "$meta" spawn_gen)
+  [ "$state" = alive ] && [ -n "$gen" ] && [ "$(fm_meta_get "$meta" remote_backend)" = herdr ] || { printf '%s\n' "$endpoint"; return 0; }
+  [ "$(fm_remote_registry_field "$DATA/remote-homes.md" "$route" root)" = "$(fm_meta_get "$meta" remote_root)" ] || { printf '%s\n' "$endpoint"; return 0; }
+  [ "$(printf '%s\n' "$info" | sed -n 's/^backend=//p')" = herdr ] || { printf '%s\n' "$endpoint"; return 0; }
+  remote_target=$(printf '%s\n' "$info" | sed -n 's/^target=//p')
+  remote_session=$(printf '%s\n' "$info" | sed -n 's/^herdr_session=//p')
+  remote_worktree=$(printf '%s\n' "$info" | sed -n 's/^worktree=//p')
+  remote_project=$(printf '%s\n' "$info" | sed -n 's/^project=//p')
+  remote_kind=$(printf '%s\n' "$info" | sed -n 's/^kind=//p')
+  remote_harness=$(printf '%s\n' "$info" | sed -n 's/^harness=//p')
+  expected_session=$(fm_remote_registry_field "$DATA/remote-homes.md" "$route" session) || { printf '%s\n' "$endpoint"; return 0; }
   [ "$remote_session" = "$expected_session" ] && [ "$remote_kind" = "$(fm_meta_get "$meta" kind)" ] &&
     [ "$remote_harness" = "$(fm_meta_get "$meta" harness)" ] &&
-    [ "$remote_project" = "$(fm_meta_get "$meta" project)" ] || return 0
-  case "$remote_target" in "$remote_session":?*) ;; *) return 0 ;; esac
-  case "$remote_worktree" in /*) ;; *) return 0 ;; esac
+    [ "$remote_project" = "$(fm_meta_get "$meta" project)" ] || { printf '%s\n' "$endpoint"; return 0; }
+  case "$remote_target" in "$remote_session":?*) ;; *) printf '%s\n' "$endpoint"; return 0 ;; esac
+  case "$remote_worktree" in /*) ;; *) printf '%s\n' "$endpoint"; return 0 ;; esac
   endpoint="endpoint: alive (backend=remote window=$window)"
-  lock=$(fm_meta_lock_path "$meta") || return 0
-  fm_lock_try_acquire "$lock" || return 0
+  lock=$(fm_meta_lock_path "$meta") || { printf '%s\n' "$endpoint"; return 0; }
+  fm_lock_try_acquire "$lock" || { printf '%s\n' "$endpoint"; return 0; }
   if [ "$(fm_meta_get "$meta" spawn_gen)" != "$gen" ] || [ "$(fm_meta_get "$meta" remote_target)" != pending ] ||
     [ "$(fm_meta_get "$meta" remote_route)" != "$route" ]; then
     fm_lock_release "$lock"
+    printf '%s\n' "$endpoint"
     return 0
   fi
-  tmp=$(mktemp "$STATE/.$id.remote-recovery.XXXXXX") || { fm_lock_release "$lock"; return 0; }
+  tmp=$(mktemp "$STATE/.$id.remote-recovery.XXXXXX") || { fm_lock_release "$lock"; printf '%s\n' "$endpoint"; return 0; }
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in worktree=*|project=*|remote_target=*|remote_herdr_session=*|remote_pending_reason=*) ;; *) printf '%s\n' "$line" >> "$tmp" ;; esac
   done < "$meta"
@@ -1165,6 +1163,50 @@ fm_session_start_remote_endpoint() {
     rm -f "$tmp"
   fi
   fm_lock_release "$lock"
+  printf '%s\n' "$endpoint"
+}
+
+remote_task_unanswered() {  # <meta> <id> <window>: the no-answer line for a task whose route never answered
+  if [ "$(fm_meta_get "$1" remote_target)" != pending ]; then
+    printf 'endpoint: unknown (backend=remote window=%s - %s)\n' "$3" "$(remote_unanswered)"
+  else
+    printf 'endpoint: launch unconfirmed (route=%s window=%s - %s)\n' "$(fm_meta_get "$1" remote_route)" "$3" "$(remote_unanswered)"
+  fi
+}
+remote_task_endpoint_for_row() {  # <meta> <id> <window>: the endpoint line from the route batch; fails when the route never answered
+  local meta=$1 id=$2 window=$3 route batch state target info
+  route=$(fm_meta_get "$meta" remote_route)
+  if [ "$READ_ONLY" -eq 0 ] && [ -n "$route" ]; then
+    batch=$(remote_probe_result "route-tasks:$route") || return 1
+    state=$(remote_batch_field "$batch" "$id" state)
+    target=$(fm_meta_get "$meta" remote_target)
+    case "$state" in
+      '') ;;
+      __timeout__)
+        if [ "$target" != pending ]; then
+          printf 'endpoint: unknown (backend=remote window=%s - %s)\n' "$window" "$(remote_unanswered)"
+        else
+          printf 'endpoint: launch unconfirmed (route=%s window=%s - %s)\n' "$route" "$window" "$(remote_unanswered)"
+        fi
+        return 0 ;;
+      __error__) ;;
+      *)
+        info=$(printf '%s\n' "$batch" | awk -v want="id=$id" '
+          $0 == want { hit = 1; next }
+          hit && $0 == "" { exit }
+          hit { print }
+        ')
+        fm_session_start_remote_verdict "$meta" "$id" "$window" "$route" "$state" "$info"
+        return 0 ;;
+    esac
+    if [ "$target" != pending ]; then
+      printf 'endpoint: unknown (backend=remote window=%s)\n' "$window"
+    else
+      printf 'endpoint: launch unconfirmed (route=%s window=%s)\n' "$route" "$window"
+    fi
+    return 0
+  fi
+  printf 'endpoint: launch unconfirmed (route=%s window=%s)\n' "$route" "$window"
 }
 
 # Stays under sshd's default MaxStartups of 10 unauthenticated connections.
@@ -1174,26 +1216,44 @@ REMOTE_PROBE_GRACE=3
 REMOTE_DEADLINE=0
 REMOTE_PROBE_DIR=
 REMOTE_PROBE_KEYS=()
-REMOTE_PROBE_METAS=()
-REMOTE_PROBE_WINDOWS=()
+REMOTE_ROUTE_IDS=()
+REMOTE_ROUTE_TASK_IDS=()
 REMOTE_PROBE_PIDS=()
 REMOTE_PROBE_LAUNCHED=0
 
 remote_probe_add_capacity() {  # <route>
-  REMOTE_PROBE_METAS[${#REMOTE_PROBE_KEYS[@]}]=
-  REMOTE_PROBE_WINDOWS[${#REMOTE_PROBE_KEYS[@]}]=
   REMOTE_PROBE_KEYS[${#REMOTE_PROBE_KEYS[@]}]="capacity:$1"
 }
+remote_route_task_ids() {  # <route>: the space-joined task ids registered for the route
+  local route=$1 n
+  for ((n = 0; n < ${#REMOTE_ROUTE_IDS[@]}; n++)); do
+    if [ "${REMOTE_ROUTE_IDS[n]}" = "$route" ]; then
+      printf '%s' "${REMOTE_ROUTE_TASK_IDS[n]}"
+      return 0
+    fi
+  done
+  return 1
+}
 remote_probe_add_task() {  # <meta> <id> <window>
-  REMOTE_PROBE_METAS[${#REMOTE_PROBE_KEYS[@]}]=$1
-  REMOTE_PROBE_WINDOWS[${#REMOTE_PROBE_KEYS[@]}]=$3
-  REMOTE_PROBE_KEYS[${#REMOTE_PROBE_KEYS[@]}]="task:$2"
+  local n route
+  route=$(fm_meta_get "$1" remote_route)
+  [ "$READ_ONLY" -eq 0 ] && [ -n "$route" ] || return 0
+  for ((n = 0; n < ${#REMOTE_ROUTE_IDS[@]}; n++)); do
+    if [ "${REMOTE_ROUTE_IDS[n]}" = "$route" ]; then
+      REMOTE_ROUTE_TASK_IDS[n]="${REMOTE_ROUTE_TASK_IDS[n]} $2"
+      return 0
+    fi
+  done
+  n=${#REMOTE_ROUTE_IDS[@]}
+  REMOTE_PROBE_KEYS[${#REMOTE_PROBE_KEYS[@]}]="route-tasks:$route"
+  REMOTE_ROUTE_IDS[n]=$route
+  REMOTE_ROUTE_TASK_IDS[n]=$2
 }
 remote_probe_run() {  # <index>
   local key=${REMOTE_PROBE_KEYS[$1]}
   case "$key" in
     capacity:*) remote_capacity_probe "${key#capacity:}" ;;
-    task:*) remote_task_probe "${REMOTE_PROBE_METAS[$1]}" "${key#task:}" "${REMOTE_PROBE_WINDOWS[$1]}" ;;
+    route-tasks:*) remote_route_batch_probe "${key#route-tasks:}" ;;
   esac
 }
 remote_probe_launch_next() {
@@ -1253,10 +1313,40 @@ remote_capacity_probe() {  # <route>
     printf '%s: heavy worker limit unavailable\n' "$route"
   fi
 }
-remote_task_probe() {  # <meta> <id> <window>: print the endpoint verdict
-  local endpoint
-  fm_session_start_remote_endpoint "$@"
-  printf '%s\n' "$endpoint"
+remote_route_batch_fallback() {  # <route> <id...>: per-task reads when the batch verb is missing
+  local route=$1 id st info rc
+  shift
+  for id in "$@"; do
+    rc=0
+    st=$(remote_read "$route" fm-remote-worker-control.sh state "$id" 2>/dev/null) || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      printf 'id=%s\nstate=%s\n' "$id" "$st"
+      if [ "$st" = alive ]; then
+        info=$(remote_read "$route" fm-remote-worker-control.sh route "$id" 2>/dev/null) || info=
+        [ -z "$info" ] || printf '%s\n' "$info" | sed -n '/^schema=/d; /^backend=/p; /^target=/p; /^kind=/p; /^harness=/p; /^worktree=/p; /^project=/p; /^herdr_session=/p'
+      fi
+      printf '\n'
+    elif fm_timed_out "$rc"; then
+      printf 'id=%s\nstate=__timeout__\n\n' "$id"
+    else
+      printf 'id=%s\nstate=__error__\n\n' "$id"
+    fi
+  done
+}
+remote_route_batch_probe() {  # <route>: one states hop for every task on the route
+  local route=$1 ids batch_out rc=0
+  ids=$(remote_route_task_ids "$route") || return 0
+  [ -n "$ids" ] || return 0
+  # shellcheck disable=SC2086
+  batch_out=$(remote_read "$route" fm-remote-worker-control.sh states $ids 2>/dev/null) || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    printf '%s\n' "$batch_out"
+  elif fm_timed_out "$rc"; then
+    return 0
+  else
+    # shellcheck disable=SC2086
+    remote_route_batch_fallback "$route" $ids
+  fi
 }
 
 # --- 6. fleet-state digest ---------------------------------------------
@@ -1333,8 +1423,8 @@ for meta in ${META_FILES[@]+"${META_FILES[@]}"}; do
   window=$(fm_meta_get "$meta" window)
   target=$(fm_backend_target_of_meta "$meta")
   if [ -n "$(fm_meta_get "$meta" remote_host)" ]; then
-    endpoint=$(remote_probe_result "task:$id") ||
-      endpoint="endpoint: unknown (backend=remote window=$window - $(remote_unanswered))"
+    endpoint=$(remote_task_endpoint_for_row "$meta" "$id" "$window") ||
+      endpoint=$(remote_task_unanswered "$meta" "$id" "$window")
     print_meta_line "$meta" "$id" "$endpoint"
     continue
   fi
