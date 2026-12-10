@@ -276,6 +276,43 @@ test_docker_daemon_not_running_proceeds() {
   pass "teardown proceeds with one note when the docker daemon is not running"
 }
 
+test_docker_daemon_api_unreachable_proceeds() {
+  local case_dir rc
+  case_dir=$(make_case docker-daemon-api-unreachable)
+  write_meta "$case_dir"
+  add_fake_unreachable_docker "$case_dir"
+  set +e
+  FM_FAKE_DOCKER_PS_ERROR="failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory" \
+    run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "docker-daemon-api-unreachable: teardown should proceed when the docker API socket is missing"
+  assert_no_grep "REFUSED" "$case_dir/stderr" "docker-daemon-api-unreachable: teardown refused a missing docker socket"
+  assert_grep "note:" "$case_dir/stderr" "docker-daemon-api-unreachable: teardown printed no note about the unreachable daemon"
+  assert_absent "$case_dir/tasktmp" "docker-daemon-api-unreachable: teardown left the tasktmp behind"
+  assert_absent "$case_dir/state/task-x1.meta" "docker-daemon-api-unreachable: teardown left the task record behind"
+  pass "teardown proceeds with one note when the docker API socket is missing"
+}
+
+test_docker_ps_unrelated_error_refuses() {
+  local case_dir rc
+  case_dir=$(make_case docker-ps-unrelated-refuses)
+  write_meta "$case_dir"
+  add_fake_unreachable_docker "$case_dir"
+  set +e
+  FM_FAKE_DOCKER_PS_ERROR="Error response from daemon: unexpected server failure while listing containers" \
+    run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 1 "$rc" "docker-ps-unrelated: teardown should refuse when docker ps fails for another reason"
+  assert_grep "REFUSED" "$case_dir/stderr" "docker-ps-unrelated: refusal is not labeled REFUSED"
+  assert_grep "cannot be listed" "$case_dir/stderr" "docker-ps-unrelated: refusal does not say containers cannot be listed"
+  assert_present "$case_dir/tasktmp" "docker-ps-unrelated: teardown removed the tasktmp it could not prove free"
+  assert_present "$case_dir/wt" "docker-ps-unrelated: teardown removed the worktree it could not prove free"
+  assert_present "$case_dir/state/task-x1.meta" "docker-ps-unrelated: teardown removed the task record it could not prove free"
+  pass "teardown refuses fail-closed when docker ps fails for another reason"
+}
+
 test_local_apps_owner_pid_refuses() {
   local case_dir rc sleeper
   case_dir=$(make_case local-apps-refuses)
@@ -376,6 +413,8 @@ fm_test_run test_docker_mount_under_tasktmp_refuses \
   test_docker_inspect_failure_refuses \
   test_docker_daemon_permission_denied_proceeds \
   test_docker_daemon_not_running_proceeds \
+  test_docker_daemon_api_unreachable_proceeds \
+  test_docker_ps_unrelated_error_refuses \
   test_local_apps_owner_pid_refuses \
   test_local_apps_unrelated_pid_allows \
   test_force_deletes_despite_live_dependent \
