@@ -718,7 +718,10 @@ Its full behavior suite runs on `main` only.
 Every ship and scout brief carries a `# Local tests` section saying that the repository's own tests never run on the worker machine, in any repository, including any `package.json` test script and any test runner.
 That section is the brief's only instruction about local tests.
 The section allows a throwaway check: a small script written in the worker's temporary folder outside the repository, run once to see one behavior, never committed, and finishing in about a minute without a browser, simulator, or App.
-Build, lint, and typecheck commands may still run.
+Tests, typechecks, and builds are all disabled.
+CI is the only proof.
+Lint commands may still run.
+The section also tells the worker to repeat that ban in every compaction summary.
 That section outranks a `config/brief-include.md` instruction about local tests, because the include defers to every other brief section.
 Every no-mistakes drive instruction also adds `test` to its skip list: `--skip test` on an ordinary run, `--skip test,pr,ci` under `pr=manual`, and `--skip test,push,pr,ci` on Gerrit.
 `bin/fm-dod-lib.sh` owns the section and the drive text.
