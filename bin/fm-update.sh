@@ -28,17 +28,31 @@ die() { printf '%s\n' "$1" >&2; exit 1; }
 
 # One-time rename migration: person-facing names moved away from the
 # captain/crew theme (person, worker). Copies old instance state to the new
-# name when the new name is absent; never overwrites the new name and never
-# deletes the old one. Old names are read only here and in new-first
-# fallbacks at each reader; nothing else keeps them.
+# name when the new name is absent and never overwrites the new name. A copy
+# that leaves both names byte identical removes the old name. Two names that
+# differ are both kept, with one warning naming the pair. Old names are read
+# only here and in new-first fallbacks at each reader; nothing else keeps them.
+fm_rename_migrate_pair() {  # <old> <new>
+  local old=$1 new=$2
+  if [ ! -f "$new" ] && [ -f "$old" ]; then
+    cp "$old" "$new" 2>/dev/null || return 0
+  fi
+  [ -f "$old" ] && [ -f "$new" ] || return 0
+  if cmp -s "$old" "$new"; then
+    rm -f "$old"
+  else
+    printf 'warning: rename left two different files, keeping both %s and %s\n' "$old" "$new" >&2
+  fi
+}
+
 fm_rename_migrate() {
   local home=${1:-$FM_HOME} data config
   data="${FM_DATA_OVERRIDE:-$home/data}"
   config="${FM_CONFIG_OVERRIDE:-$home/config}"
-  [ -f "$data/person.md" ] || [ ! -f "$data/captain.md" ] || cp "$data/captain.md" "$data/person.md" 2>/dev/null || true
-  [ -f "$config/worker-dispatch.json" ] || [ ! -f "$config/crew-dispatch.json" ] || cp "$config/crew-dispatch.json" "$config/worker-dispatch.json" 2>/dev/null || true
-  [ -f "$config/worker-harness" ] || [ ! -f "$config/crew-harness" ] || cp "$config/crew-harness" "$config/worker-harness" 2>/dev/null || true
-  [ -f "$config/worker-exclude-tools" ] || [ ! -f "$config/crew-exclude-tools" ] || cp "$config/crew-exclude-tools" "$config/worker-exclude-tools" 2>/dev/null || true
+  fm_rename_migrate_pair "$data/captain.md" "$data/person.md"
+  fm_rename_migrate_pair "$config/crew-dispatch.json" "$config/worker-dispatch.json"
+  fm_rename_migrate_pair "$config/crew-harness" "$config/worker-harness"
+  fm_rename_migrate_pair "$config/crew-exclude-tools" "$config/worker-exclude-tools"
 }
 
 remote_update_call() {

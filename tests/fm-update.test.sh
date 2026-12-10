@@ -625,6 +625,45 @@ test_idle_heartbeat_updates_a_home_without_a_supervisor_turn() {
   pass "the absorbed heartbeat still updates both home checkouts"
 }
 
+test_migrate_refuses_silent_deletion_of_a_differing_old_file() {
+  local home data config err old2 new2
+  home="$TMP_ROOT/migrate-rename/home"
+  data="$home/data"
+  config="$home/config"
+  mkdir -p "$data" "$config"
+
+  # Old name only: the copy lands on the new name and the old name goes.
+  printf 'same-person\n' > "$data/captain.md"
+  # Same content on both names: the old name goes, the new name stays.
+  printf 'same-harness\n' > "$config/crew-harness"
+  printf 'same-harness\n' > "$config/worker-harness"
+  # New name only: nothing happens and nothing warns.
+  printf 'only-new\n' > "$config/worker-exclude-tools"
+  # Different content on both names: both stay, the new name wins, and one
+  # warning names the pair.
+  old2="$config/crew-dispatch.json"
+  new2="$config/worker-dispatch.json"
+  printf '{"old":true}\n' > "$old2"
+  printf '{"new":true}\n' > "$new2"
+
+  err=$(FM_HOME="$home" "$UPDATE" --migrate-only 2>&1 >/dev/null) \
+    || fail "migrate-only refused a plain home: $err"
+
+  assert_equals 'same-person' "$(cat "$data/person.md")" "the old person file did not copy"
+  assert_absent "$data/captain.md" "a copied old name survived beside its identical copy"
+  assert_absent "$config/crew-harness" "an identical old name survived beside the new name"
+  assert_equals 'same-harness' "$(cat "$config/worker-harness")" "the identical new name changed"
+  assert_equals 'only-new' "$(cat "$config/worker-exclude-tools")" "the lone new name changed"
+  assert_not_contains "$err" "crew-exclude-tools" "a quiet pair still warned"
+  assert_equals '{"new":true}' "$(cat "$new2")" "the differing new name was overwritten"
+  assert_present "$old2" "a differing old file was deleted silently"
+  assert_contains "$err" "$old2" "the differing-pair warning omitted the old path"
+  assert_contains "$err" "$new2" "the differing-pair warning omitted the new path"
+  [ "$(printf '%s\n' "$err" | grep -c -- "$old2")" -eq 1 ] \
+    || fail "the differing pair warned more than once: $err"
+  pass "rename migration collapses identical names and keeps differing pairs with one warning"
+}
+
 test_automatic_update_visits_registered_execution_routes() {
   local w out tip
   w=$(new_remote_update_world route-auto)
@@ -637,6 +676,7 @@ test_automatic_update_visits_registered_execution_routes() {
   pass "the automatic sweep refreshes the registered remote root and execution checkout"
 }
 
+test_migrate_refuses_silent_deletion_of_a_differing_old_file
 test_startup_updates_all_listed_homes_but_does_not_replace_local_work
 test_idle_heartbeat_updates_a_home_without_a_supervisor_turn
 test_automatic_update_visits_registered_execution_routes
