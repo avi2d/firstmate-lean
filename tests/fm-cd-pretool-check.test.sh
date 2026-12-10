@@ -74,7 +74,6 @@ matrix_case B05 deny 'cd /abs/path'
 matrix_case B06 deny 'pushd projects/foo'
 matrix_case B07 deny 'popd'
 matrix_case B08 deny 'X=1 cd projects/foo'
-matrix_case B09 deny 'cd projects/foo && tasks-axi add x'
 matrix_case B10 deny 'echo before; cd projects/foo'
 matrix_case B11 deny 'true && cd projects/foo'
 matrix_case B12 deny 'tasks-axi done x || cd projects/foo'
@@ -93,6 +92,18 @@ matrix_case B24 deny 'command builtin cd projects/foo'
 matrix_case B25 deny 'builtin command cd projects/foo'
 matrix_case B26 deny 'command -p cd projects/foo'
 matrix_case B27 deny 'command -- cd projects/foo'
+matrix_case B28 deny 'cd projects/foo &&'
+
+# REWRITE: a leading persistent cd followed by && runs inside a subshell, so the
+# primary shell stays home; the whole command is wrapped, tail included.
+matrix_case R01 rewrite 'cd projects/foo && tasks-axi add x'
+matrix_case R02 rewrite 'VAR=1 cd projects/foo && make'
+matrix_case R03 rewrite 'command cd projects/foo && make'
+matrix_case R04 rewrite 'pushd projects/foo && make'
+matrix_case R05 rewrite 'cd projects/foo && a; cd projects/bar'
+matrix_case R06 rewrite 'cd projects/foo && (cd projects/bar && make)'
+matrix_case R07 rewrite 'cd projects/foo && make # keep this comment'
+matrix_case R08 rewrite 'cd projects/foo&&make'
 
 # ALLOW: not a persistent top-level cwd change (scoped, data, or non-cd).
 matrix_case A01 allow 'git -C projects/foo status'
@@ -173,6 +184,21 @@ run_matrix_entry() {
     return
   fi
 
+  if [ "$expected" = rewrite ]; then
+    [ "$rc" -eq 3 ] || fail "$id must rewrite, got exit $rc"
+    [ ! -s "$err_file" ] || fail "$id rewrite must leave stderr empty: $(cat "$err_file")"
+    rewrite_cmd=$(jq -r '.rewrite // empty' "$out_file") \
+      || fail "$id rewrite stdout must be a JSON rewrite object: $(cat "$out_file")"
+    [ -n "$rewrite_cmd" ] || fail "$id rewrite must carry the wrapped command: $(cat "$out_file")"
+    jq -e '.notice | test("\\[persistent-cd\\]")' "$out_file" >/dev/null 2>&1 \
+      || fail "$id rewrite must carry the persistent-cd notice: $(cat "$out_file")"
+    jq -e '.notice | test("cd-guard")' "$out_file" >/dev/null 2>&1 \
+      || fail "$id rewrite must name the rewriting seatbelt: $(cat "$out_file")"
+    expected_rewrite="(${cmd}"$'\n'")"
+    [ "$rewrite_cmd" = "$expected_rewrite" ] || fail "$id rewrite must wrap the whole command in a subshell"
+    return
+  fi
+
   [ "$rc" -eq 2 ] || fail "$id must deny, got exit $rc"
   [ ! -s "$out_file" ] || fail "$id deny must leave stdout empty: $(cat "$out_file")"
   jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.systemMessage | test("\\[persistent-cd\\]"))' "$err_file" >/dev/null 2>&1 \
@@ -184,7 +210,7 @@ test_full_acceptance_matrix() {
   for ((i = 0; i < ${#MATRIX_IDS[@]}; i++)); do
     run_matrix_entry "${MATRIX_IDS[$i]}" "${MATRIX_EXPECTED[$i]}" "${MATRIX_COMMANDS[$i]}"
   done
-  pass "cd-guard acceptance matrix: ${#MATRIX_IDS[@]} cases, block/allow all correct"
+  pass "cd-guard acceptance matrix: ${#MATRIX_IDS[@]} cases, block/allow/rewrite all correct"
 }
 
 # --- return-to-home allowance ---------------------------------------------
@@ -289,6 +315,33 @@ test_e2e_cwd_leak_regression() {
   pass "cd-guard: reproduces the cwd leak and denies the exact command that causes it"
 }
 
+test_e2e_rewrite_runs_in_target_and_keeps_home_cwd() {
+  local sandbox home cmd rc rewrite after
+  sandbox="$TMP_ROOT/e2e-rewrite"
+  home="$sandbox/home"
+  mkdir -p "$home/data" "$home/projects/clone/data"
+  cmd='cd projects/clone && printf built > data/rewrite-marker'
+  "$CHECK" --command "$cmd" >"$sandbox/rewrite.json" 2>"$sandbox/rewrite.err"; rc=$?
+  expect_code 3 "$rc" "guard must rewrite a leading cd joined by &&"
+  [ ! -s "$sandbox/rewrite.err" ] || fail "rewrite must leave stderr empty: $(cat "$sandbox/rewrite.err")"
+  jq -e '.notice | test("cd-guard")' "$sandbox/rewrite.json" >/dev/null 2>&1 \
+    || fail "rewrite notice must name the rewriting seatbelt: $(cat "$sandbox/rewrite.json")"
+  rewrite=$(jq -r '.rewrite // empty' "$sandbox/rewrite.json") \
+    || fail "rewrite stdout must be a JSON rewrite object: $(cat "$sandbox/rewrite.json")"
+  [ -n "$rewrite" ] || fail "rewrite object must carry the wrapped command"
+  ( cd "$home" && bash -c "$rewrite" && pwd > "$sandbox/after-cwd" ) \
+    || fail "rewritten command must run cleanly from the home"
+  [ -f "$home/projects/clone/data/rewrite-marker" ] \
+    || fail "rewritten command must run inside the target directory"
+  [ "$(cat "$home/projects/clone/data/rewrite-marker")" = built ] \
+    || fail "rewritten command must perform the intended write"
+  [ ! -e "$home/data/rewrite-marker" ] \
+    || fail "rewritten command must not write at the home level"
+  after=$(cat "$sandbox/after-cwd")
+  [ "$after" = "$home" ] || fail "rewritten command must leave the parent shell at home, left at: $after"
+  pass "cd-guard: rewrite runs the write in the clone and keeps the home cwd"
+}
+
 # --- fail-open transport behavior ------------------------------------------
 
 test_missing_command_is_a_usage_error() {
@@ -348,6 +401,10 @@ test_policy_cli_direct() {
     || fail "policy CLI must deny a bare top-level cd"
   [ "$(node "$policy" --command 'git -C projects/foo status')" = allow ] \
     || fail "policy CLI must allow git -C"
+  [ "$(node "$policy" --command 'cd projects/foo && make' | cut -f1)" = rewrite ] \
+    || fail "policy CLI must rewrite a leading cd joined by &&"
+  [ "$(node "$policy" --command 'pushd projects/foo && make' | cut -f1)" = rewrite ] \
+    || fail "policy CLI must rewrite a leading pushd joined by &&"
   [ "$(node "$policy" --command '(cd projects/foo && pwd)')" = allow ] \
     || fail "policy CLI must allow a subshell-local cd"
   [ "$(node "$policy")" = allow ] \
@@ -356,7 +413,22 @@ test_policy_cli_direct() {
     || fail "policy CLI must allow a cd whose single target is the passed --home root"
   [ "$(node "$policy" --command "cd $PRIMARY" | cut -f1)" = deny ] \
     || fail "policy CLI must keep today's deny for a rooted cd without --home"
-  pass "cd-guard: fm-cd-command-policy.mjs CLI honors the deny/allow output contract"
+  pass "cd-guard: fm-cd-command-policy.mjs CLI honors the deny/allow/rewrite output contract"
+}
+
+test_policy_cli_rewrite_output() {
+  local policy out fields
+  policy="$ROOT/bin/fm-cd-command-policy.mjs"
+  out=$(node "$policy" --command 'cd projects/foo && make')
+  [ "$(printf '%s' "$out" | cut -f1)" = rewrite ] \
+    || fail "policy CLI must answer rewrite for a leading cd joined by &&: $out"
+  [ "$(printf '%s' "$out" | cut -f2)" = persistent-cd ] \
+    || fail "rewrite must keep the persistent-cd reason code: $out"
+  fields=$(printf '%s' "$out" | awk -F'\t' '{print NF}')
+  [ "$fields" -eq 3 ] || fail "rewrite must carry exactly three tab fields: $out"
+  [ "$(printf '%s' "$out" | cut -f3-)" = "a leading persistent directory change followed by && runs in a subshell so the primary shell stays home; the directory change applies to this command only and does not persist." ] \
+    || fail "rewrite must carry the subshell notice: $out"
+  pass "cd-guard: policy CLI rewrite output carries code and notice"
 }
 
 # --- per-harness wiring -----------------------------------------------------
@@ -379,8 +451,10 @@ test_inert_in_child_worktree
 test_inert_when_not_firstmate_repo
 test_inert_when_not_a_git_repo
 test_e2e_cwd_leak_regression
+test_e2e_rewrite_runs_in_target_and_keeps_home_cwd
 test_missing_command_is_a_usage_error
 test_fail_open_missing_node
 test_prefilter_skips_node_without_cd_substring
 test_policy_cli_direct
+test_policy_cli_rewrite_output
 test_scripts_are_shellcheck_clean

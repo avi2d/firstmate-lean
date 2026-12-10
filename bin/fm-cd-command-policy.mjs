@@ -5,7 +5,7 @@
 // A stray persistent top-level `cd projects/<clone>` silently relocates the
 // primary shell, so the next firstmate-owned command (a backlog write, an
 // fm-* lifecycle call, tasks-axi) runs inside a project clone instead of the
-// home. This policy blocks exactly that class of command; the environmental
+// home. This policy denies that class of command, except a leading persistent cd followed by &&, which it marks for a subshell rewrite; the environmental
 // scoping to the real primary checkout lives in the bin/fm-cd-pretool-check.sh
 // transport, not here. See docs/cd-guard.md for the full contract.
 //
@@ -34,6 +34,12 @@ const REASONS = {
   "persistent-cd":
     "a persistent top-level directory change in the primary firstmate checkout is blocked; it would move the shell out of the home so a later firstmate-owned command runs inside a project clone. Reach the target without moving the shell - use git -C <dir> or an absolute path on the command itself - or scope the cd to a subshell like (cd <dir> && ...).",
 };
+
+// Notice attached when a leading persistent cd followed by && is wrapped in a
+// subshell instead of denied. The wrapped command runs the same steps in the
+// target directory while the primary shell stays home.
+const REWRITE_NOTICE =
+  "a leading persistent directory change followed by && runs in a subshell so the primary shell stays home; the directory change applies to this command only and does not persist.";
 
 // Directory-changing builtins that mutate the calling shell's own cwd.
 const CD_BUILTINS = new Set(["cd", "pushd", "popd"]);
@@ -131,6 +137,9 @@ function decision(command, home) {
     if (!CD_BUILTINS.has(commandWord.value)) continue;
     if (position.wrappers.some((wrapper) => FORKING_WRAPPERS.has(wrapper))) continue;
     if ((commandWord.value === "cd" || commandWord.value === "pushd") && isHomeTarget(position.words.slice(wordIndex + 1), homeReal)) continue;
+    if (index === 0 && separators[0] === "&&" && nodes.length > 1) {
+      return { decision: "rewrite", code: "persistent-cd", notice: REWRITE_NOTICE };
+    }
     return deny("persistent-cd");
   }
   return { decision: "allow" };
@@ -182,6 +191,8 @@ export function runCdPolicy(argv) {
       const result = decision(args.command, args.home);
       if (result.decision === "allow") {
         process.stdout.write("allow\n");
+      } else if (result.decision === "rewrite") {
+        process.stdout.write(`rewrite\t${result.code}\t${result.notice}\n`);
       } else {
         process.stdout.write(`deny\t${result.code}\t${result.reason}\n`);
       }

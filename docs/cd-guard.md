@@ -35,7 +35,12 @@ The checkout must also carry `AGENTS.md` and `bin/`, and any failure to confirm 
 The discriminator is persistence to the parent shell's cwd, not the mere presence of the token `cd`.
 
 The guard **blocks** a `cd`, `pushd`, or `popd` builtin that runs in an executed top-level position in the parent shell, because such a command persistently changes the primary shell's own working directory.
-This covers a bare `cd projects/foo`, `cd ..`, `cd`, `cd -`, an absolute `cd /some/path` to anywhere but the home root itself, still a persistent relocation of the parent shell, `pushd <dir>`, `popd`, a leading-assignment form such as `X=1 cd foo`, quoted or escaped command-word fragments that cook to a bare builtin, and any list form where the builtin runs in the parent shell, such as `cd x && cmd`, `cmd; cd x`, `cmd || cd x`, `command cd x`, `command -p cd x`, `command -- cd x`, `builtin cd x`, `command builtin cd x`, `cd x >/dev/null`, and newline-separated lists.
+This covers a bare `cd projects/foo`, `cd ..`, `cd`, `cd -`, an absolute `cd /some/path` to anywhere but the home root itself, still a persistent relocation of the parent shell, `pushd <dir>`, `popd`, a leading-assignment form such as `X=1 cd foo`, quoted or escaped command-word fragments that cook to a bare builtin, and any list form where the builtin runs in the parent shell, such as `cmd; cd x`, `cmd || cd x`, `command cd x`, `command -p cd x`, `command -- cd x`, `builtin cd x`, `command builtin cd x`, `cd x >/dev/null`, and newline-separated lists.
+
+The guard **rewrites** one shape instead of blocking it: a leading persistent `cd` joined to the rest of the command by `&&`, such as `cd x && cmd`.
+The transport wraps the whole command as `(cd x && cmd)` with the closing paren on its own line, so a trailing comment cannot swallow it.
+The steps still run in the target directory, and the primary shell stays home.
+The notice on the tool result names the rewriting seatbelt and says the directory change applies to this command only.
 
 The guard **allows** everything else, including these safe scoped forms that must never be blocked:
 
@@ -71,7 +76,7 @@ If a genuinely ambiguous command shape is found that risks a false block, the gu
 
 ## Stable reason code
 
-Every deny carries one stable code in square brackets before its prose reason.
+Every deny or rewrite carries one stable code in square brackets.
 
 | Code | Meaning |
 | --- | --- |
@@ -103,7 +108,8 @@ Identical in shape to `docs/arm-pretool-check.md`:
 
 - Allow (and inert-outside-primary) returns exit 0 with both streams empty.
 - Deny returns exit 2 and writes `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[persistent-cd] reason"}` to stderr, with stdout empty.
-- The Pi primary extension returns `{block: true}` only when the checker exits 2.
+- Rewrite returns exit 3 and writes `{"rewrite":"<wrapped command>","notice":"<notice>"}` to stdout, with stderr empty.
+- The Pi primary extension returns `{block: true}` only when the checker exits 2, and applies the wrapped command with its notice when the checker exits 3.
 
 ## Shared classifier ownership
 
@@ -114,16 +120,18 @@ The cd-guard never duplicates shell lexing; it adds only the cd-specific decisio
 
 ## Harness wiring
 
-`.pi/extensions/fm-primary-turnend-guard.ts` runs the cd-guard from its `tool_call` handler and returns `{block: true}` when the checker exits 2.
+`.pi/extensions/fm-primary-turnend-guard.ts` runs the cd-guard from its `tool_call` handler.
+It returns `{block: true}` when the checker exits 2.
+When the checker exits 3 it replaces the live command with the wrapped command and lands the notice on the tool result, so the agent sees what ran.
 It piggybacks on the already-loaded primary extension, so no extra `-e` flag is needed.
 The cd-guard runs alongside the watcher-arm seatbelt; the two are independent checks, and either deny blocks the command.
 
 ## Automated validation
 
 `tests/fm-cd-pretool-check.test.sh` owns the acceptance matrix.
-Every block and allow case runs through the `--command` entry form.
+Every block, allow, and rewrite case runs through the `--command` entry form.
 The suite also proves the home exemption: a literal absolute `cd` or `pushd` to the primary checkout, with and without a symlink, is allowed, and a child, sibling, parent, `popd`, option-bearing, unexpanded, or glob target is denied.
-It also proves the end-to-end cwd-leak regression, where a firstmate-owned backlog write leaks into a project clone and is then denied at the exact command, the checkout scoping, which fires in a primary checkout fixture and stays inert in a worker linked worktree, outside a firstmate checkout, and outside a git repo, the usage error without `--command`, the fail-open runtime behavior, the prefilter fast path, and the policy CLI output contract.
+It also proves the end-to-end cwd-leak regression, where a firstmate-owned backlog write leaks into a project clone and is then denied at the exact command, the rewrite round trip, where a leading `cd` joined by `&&` exits 3 with a wrapped command that performs its write in the target directory while the parent shell stays home, the checkout scoping, which fires in a primary checkout fixture and stays inert in a worker linked worktree, outside a firstmate checkout, and outside a git repo, the usage error without `--command`, the fail-open runtime behavior, the prefilter fast path, and the policy CLI output contract, which pins the three-field rewrite answer.
 
 Run:
 
