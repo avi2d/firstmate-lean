@@ -563,7 +563,7 @@ test_hand_written_pr_title_brief_without_merge_gate_rule_is_refused() {
   local home id brief rule
   home="$TMP_ROOT/title-gate-home"
   mkdir -p "$home/data"
-  rule="firstmate's merge step refuses a title that is a plain phrase: write it as \`<type>(<scope>): <lowercase subject>\`"
+  rule="the orchestrator's merge step refuses a title that is a plain phrase: write it as \`<type>(<scope>): <lowercase subject>\`"
   for id in direct-PR no-mistakes-manual forgejo no-mistakes local-only; do
     case "$id" in
       no-mistakes-manual) FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "brief-gate-$id" some-proj --mode no-mistakes --pr manual >/dev/null 2>&1 ;;
@@ -1068,9 +1068,9 @@ test_scout_completion_write_exception_is_task_scoped() {
       "scout did not receive the empty-inventory command for its own task and home"
     assert_grep 'This exception permits only that command, not direct metadata edits, another task, or any backlog write.' "$brief" \
       "scout completion exception granted broader write authority"
-    assert_grep 'If any person call remains, ask firstmate to register the inventory and attest completion before you report done.' "$brief" \
+    assert_grep 'If any person call remains, ask the orchestrator to register the inventory and attest completion before you report done.' "$brief" \
       "scout was instructed to write a non-empty inventory itself"
-    assert_grep 'If the command refuses, report the refusal to firstmate and stop rather than bypassing the completion gate.' "$brief" \
+    assert_grep 'If the command refuses, report the refusal to the orchestrator and stop rather than bypassing the completion gate.' "$brief" \
       "scout was allowed to bypass a refused completion"
   done
   pass "fm-brief.sh: scouts may attest only their own empty inventory through the guarded command"
@@ -1257,7 +1257,7 @@ test_workers_wait_without_spending_turns() {
       "$id: a CI wait does not name its run id"
     assert_grep "Keep driving the run with bounded waits" "$brief" \
       "$id: the pipeline is not driven through bounded waits"
-    assert_grep "Send any ask-user finding to firstmate" "$brief" \
+    assert_grep "Send any ask-user finding to the orchestrator" "$brief" \
       "$id: an ask-user finding is not escalated"
     assert_grep "Never send the same \`respond\` again" "$brief" \
       "$id: a returned respond may be resent"
