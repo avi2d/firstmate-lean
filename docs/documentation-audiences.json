@@ -83,6 +83,10 @@
       "audience": "agent-runtime"
     },
     {
+      "path": ".agents/skills/captain-hold-lifecycle/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/person-hold-lifecycle/SKILL.md",
       "audience": "agent-runtime"
     },
@@ -140,6 +144,10 @@
     },
     {
       "path": ".agents/skills/stow/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/stuck-crewmate-recovery/SKILL.md",
       "audience": "agent-runtime"
     },
     {
