@@ -171,7 +171,7 @@ done
 # missing or invalid value stops the scaffold rather than silently defaulting.
 if [ "$KIND" = ship ]; then
   [ "$MODE_SET" -eq 1 ] || {
-    echo "error: ship briefs require --mode <no-mistakes|direct-PR|local-only>; resolve it at intake from the person's instruction and the project's registered posture in the project registry" >&2
+    echo "error: worker briefs require --mode <no-mistakes|direct-PR|local-only>; resolve it at intake from the person's instruction and the project's registered posture in the project registry" >&2
     exit 1
   }
   case "$MODE" in
