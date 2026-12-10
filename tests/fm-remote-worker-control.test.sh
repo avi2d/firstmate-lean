@@ -215,8 +215,10 @@ pass "remote crew-state relays the execution-home state line"
 
 mkdir -p "$TMP_ROOT/ensure-origin"
 fm_git_init_commit "$TMP_ROOT/ensure-origin/gamma"
-ensure() {  # <project> <mode> <origin>
-  printf '%s\n- %s [direct-PR] - fixture (added 2026-01-01)\n' "$3" "$1" | FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" ensure-project "$1" "$2" 2>&1
+ensure() {  # <project> <mode> <origin>; ships the canonical JSON record a JSON-registry home sends
+  local rec
+  rec=$(jq -cn --arg n "$1" --arg m "$2" --arg r "$3" '{($n): {mode: $m, yolo: false, repo: $r}}') || return 1
+  printf '%s\n%s\n' "$3" "$rec" | FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" ensure-project "$1" "$2" 2>&1
 }
 out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma") || fail "ensure-project refused a project the host lacks: $out"
 printf '%s\n' "$out" | grep -Fx 'project=gamma clone=created' >/dev/null || fail "ensure-project did not report the new clone: $out"
@@ -225,7 +227,8 @@ if compgen -G "$HOME_DIR/projects/.clone-*" >/dev/null; then fail "ensure-projec
 pass "ensure_project_clones_a_missing_project_instead_of_leaving_it_for_a_manual_clone"
 out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma") || fail "a repeated ensure-project failed: $out"
 printf '%s\n' "$out" | grep -Fx 'project=gamma clone=present' >/dev/null || fail "a repeated ensure-project recloned: $out"
-[ "$(grep -c '^- gamma ' "$HOME_DIR/data/projects.md")" = 1 ] || fail "a repeated ensure-project duplicated the registry line"
+[ "$(jq -r 'keys | map(select(. == "gamma")) | length' "$HOME_DIR/data/projects.json")" = 1 ] || fail "a repeated ensure-project duplicated the registry record"
+[ "$(jq -r '.gamma.repo' "$HOME_DIR/data/projects.json")" = "$TMP_ROOT/ensure-origin/gamma" ] || fail "ensure-project recorded a different repository than it shipped"
 pass "ensure_project_registers_the_project_once_instead_of_duplicating_the_line_on_repeat"
 git -C "$HOME_DIR/projects/gamma" remote set-url origin "$TMP_ROOT/ensure-origin/gamma.git" || fail "the fixture could not retarget the clone origin"
 out=$(ensure gamma direct-PR "$TMP_ROOT/ensure-origin/gamma") || fail "ensure-project refused the same repository over a .git suffix: $out"
