@@ -107,4 +107,19 @@ refuses 'file:///srv/git/../../etc/app.git'
 refuses '/srv/git/..'
 pass "executable transports, option-shaped values, and unusable spellings are refused"
 
+same() {
+  fm_origin_same "$1" "$2" || fail "treated the same repository as different: $1 vs $2"
+}
+differs() {
+  ! fm_origin_same "$1" "$2" || fail "treated a different repository as the same: $1 vs $2"
+}
+same 'https://github.com/avi2d/skills' 'https://github.com/avi2d/skills.git'
+same 'https://github.com/avi2d/skills/' 'https://github.com/avi2d/skills.git'
+same 'https://GITHUB.COM/avi2d/skills.git' 'https://github.com/avi2d/skills'
+same 'git@github.com:avi2d/skills.git' 'git@GITHUB.com:avi2d/skills'
+differs 'https://github.com/avi2d/skills' 'https://github.com/avi2d/skills2'
+differs 'https://github.com/avi2d/other' 'https://github.com/avi2d/skills.git'
+differs 'https://github.com/avi2d/skills.git' 'git@github.com:avi2d/skills.git'
+pass "a trailing .git, a trailing slash, and host case never distinguish an origin"
+
 echo "ALL TESTS PASSED"

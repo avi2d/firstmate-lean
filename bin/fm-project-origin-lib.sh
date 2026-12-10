@@ -178,3 +178,114 @@ fm_project_origin_safe() { # <url>; 0 when the URL is an accepted clone URL
   esac
   return 0
 }
+
+# A trailing .git, trailing slashes, and host case never distinguish two origins.
+fm_origin_normalize() { # <url>; print the comparison form of an origin
+  local url=${1-} scheme rest authority userinfo hostport host port path norm lower
+  norm=$url
+  while [ "${norm%/}" != "$norm" ]; do
+    [ "$norm" = "/" ] && break
+    norm=${norm%/}
+    [ -n "$norm" ] || break
+  done
+  case $norm in
+    *.git) norm=${norm%.git} ;;
+  esac
+  while [ "${norm%/}" != "$norm" ]; do
+    [ "$norm" = "/" ] && break
+    norm=${norm%/}
+    [ -n "$norm" ] || break
+  done
+  case $norm in
+    https://?* | http://?* | ssh://?* | git://?*)
+      scheme=${norm%%://*}
+      rest=${norm#*://}
+      authority=$rest
+      path=
+      case $rest in
+        */*) authority=${rest%%/*}; path=/${rest#*/} ;;
+      esac
+      userinfo=
+      hostport=$authority
+      case $authority in
+        *@*) userinfo=${authority%@*}; hostport=${authority##*@} ;;
+      esac
+      host=$hostport
+      port=
+      case $hostport in
+        \[*)
+          host=${hostport%%']'*}
+          host=$host']'
+          port=${hostport#"$host"}
+          ;;
+        *:*)
+          host=${hostport%%:*}
+          port=:${hostport#*:}
+          ;;
+      esac
+      lower=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+      if [ -n "$userinfo" ]; then
+        printf '%s://%s@%s%s%s\n' "$scheme" "$userinfo" "$lower" "$port" "$path"
+      else
+        printf '%s://%s%s%s\n' "$scheme" "$lower" "$port" "$path"
+      fi
+      return 0
+      ;;
+    file://?* | /?*)
+      printf '%s\n' "$norm"
+      return 0
+      ;;
+  esac
+  rest=$norm
+  userinfo=
+  case $norm in
+    *@*)
+      case ${norm%%@*} in
+        *:* ) ;;
+        *) userinfo=${norm%%@*}; rest=${norm#*@} ;;
+      esac
+      ;;
+  esac
+  case $rest in
+    \[*)
+      host=${rest%%']'*}
+      case $host in
+        *']') ;;
+        *) printf '%s\n' "$norm"; return 0 ;;
+      esac
+      host=$host']'
+      path=${rest#"$host"}
+      lower=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+      if [ -n "$userinfo" ]; then
+        printf '%s@%s%s\n' "$userinfo" "$lower" "$path"
+      else
+        printf '%s%s\n' "$lower" "$path"
+      fi
+      return 0
+      ;;
+  esac
+  case $rest in
+    *:*)
+      host=${rest%%:*}
+      path=${rest#*:}
+      lower=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+      if [ -n "$userinfo" ]; then
+        printf '%s@%s:%s\n' "$userinfo" "$lower" "$path"
+      else
+        printf '%s:%s\n' "$lower" "$path"
+      fi
+      return 0
+      ;;
+    *)
+      printf '%s\n' "$norm"
+      return 0
+      ;;
+  esac
+}
+
+fm_origin_same() { # <a> <b>; 0 when both origins name the same repository
+  local a b
+  a=$(fm_origin_normalize "${1-}") || return 1
+  b=$(fm_origin_normalize "${2-}") || return 1
+  [ "$a" = "$b" ]
+}
