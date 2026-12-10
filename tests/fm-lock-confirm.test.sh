@@ -24,10 +24,12 @@ make_pi_fixture() {
 
 # Hold <state>/.lock.acquire the way the deferred network worker does: a live
 # holder behind a symlink. Echoes the sleeper pid; the caller kills it and
-# removes the link once the wait under test has been observed.
+# removes the link once the wait under test has been observed. The sleeper
+# must not inherit stdout: the caller reads this function through a command
+# substitution, which would otherwise block until the sleeper exits.
 hold_claim_lock() {
   local state=$1 sleeper owner
-  sleep 45 &
+  sleep 45 >/dev/null 2>&1 &
   sleeper=$!
   owner="$state/.lock.acquire.owner.manual"
   mkdir -p "$owner"
