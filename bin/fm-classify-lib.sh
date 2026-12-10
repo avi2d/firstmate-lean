@@ -1667,7 +1667,7 @@ wait_ci_blocked_message() {  # <kind> <repo> <pr> <head> <base> [lower] -> worke
       printf 'No CI runs exist for head %s on PR #%s in %s, so there is nothing to wait on. Rebase onto origin/%s and push, then wait on the new CI run. If CI should run on this head, check that pull_request workflows are enabled for the branch.' "$head" "$pr" "$repo" "$base"
       ;;
     stack)
-      printf 'PR #%s in %s waits on stacked PR #%s, which is CONFLICTING with base %s, so its CI cannot run. Rebase the stack onto origin/%s starting with #%s and push, then wait on the new CI runs.' "$pr" "$repo" "$lower" "$base" "$base" "$lower"
+      printf 'PR #%s in %s waits on stacked PR #%s, which is CONFLICTING with base %s, so its CI cannot run. Rebase onto origin/%s and push, starting with #%s, then wait on the new CI runs.' "$pr" "$repo" "$lower" "$base" "$base" "$lower"
       ;;
     *) return 1 ;;
   esac
@@ -1677,13 +1677,13 @@ wait_ci_blocked_reason() {  # <kind> <task> <repo> <pr> <head> <base> [lower] ->
   local kind=$1 task=$2 repo=$3 pr=$4 head=$5 base=$6 lower=${7:-}
   case "$kind" in
     conflict)
-      printf 'check: wait-ci: %s PR #%s in %s is CONFLICTING with %s; rebase onto origin/%s and push' "$task" "$pr" "$repo" "$base" "$base"
+      printf 'check: wait-ci: %s PR #%s in %s is CONFLICTING with %s; Rebase onto origin/%s and push' "$task" "$pr" "$repo" "$base" "$base"
       ;;
     no-runs)
-      printf 'check: wait-ci: %s PR #%s in %s has no CI runs for its head; rebase onto origin/%s and push' "$task" "$pr" "$repo" "$base"
+      printf 'check: wait-ci: %s PR #%s in %s has no CI runs for its head; Rebase onto origin/%s and push' "$task" "$pr" "$repo" "$base"
       ;;
     stack)
-      printf 'check: wait-ci: %s PR #%s in %s waits on stacked CONFLICTING PR #%s; rebase the stack onto origin/%s and push' "$task" "$pr" "$repo" "$lower" "$base"
+      printf 'check: wait-ci: %s PR #%s in %s waits on stacked CONFLICTING PR #%s; Rebase onto origin/%s and push, starting with #%s' "$task" "$pr" "$repo" "$lower" "$base" "$lower"
       ;;
     *) return 1 ;;
   esac
