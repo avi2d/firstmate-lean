@@ -2243,6 +2243,7 @@ EOF
   out=$(FM_FAKE_HARNESS=pi FM_SESSION_START_TIMEOUT=300 run_pi_session_start "$home" "$root" "$fakebin:$BASE_PATH")
   assert_contains "$out" "exceeds the Pi 90 s tool-call cap" "a budget above the Pi cap was not clamped with a note"
   assert_contains "$out" "NEXT STEP" "the clamped digest did not complete"
+  rm -f "$home/state/.lock" "$home/state/.lock-session"
 
   sleep 45 &
   holder=$!
