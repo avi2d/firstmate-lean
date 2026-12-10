@@ -1,7 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
@@ -556,6 +556,46 @@ function runChecker(script: string, command: string): Promise<{ code: number; st
 }
 
 
+// Code already loaded cannot be fixed on disk, so a self-update that changes
+// .pi/extensions leaves the session enforcing the old code until Pi reloads it.
+// Pi refuses to reload during a run, so the reload waits for agent_settled.
+const extensionReloadCommand = "fm-reload-extensions";
+
+function extensionTreeFingerprint(): string {
+  const hash = createHash("sha256");
+  const walk = (dir: string): void => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      hash.update(`unreadable:${dir}\n`);
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of entries) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(path);
+      } else if (entry.isFile()) {
+        hash.update(`file:${path}\n`);
+        try {
+          hash.update(readFileSync(path));
+        } catch {
+          hash.update("unreadable\n");
+        }
+      }
+    }
+  };
+  walk(extensionDir);
+  return hash.digest("hex");
+}
+
+// A task worker on this repository edits these files itself, and a reload
+// mid-task would run its unfinished extension code.
+function supervisorSession(): boolean {
+  return !process.env.FM_TASK_ID && !process.env.FM_TASK_INBOX;
+}
+
 function runPretoolCheck(command: string): Promise<{ code: number; stderr: string }> {
   return runChecker("fm-arm-pretool-check.sh", command);
 }
@@ -652,6 +692,30 @@ export default function (pi: ExtensionAPI) {
     }
   });
 
+  const loadedExtensionTree = supervisorSession() ? extensionTreeFingerprint() : "";
+
+  pi.registerCommand?.(extensionReloadCommand, {
+    description: "Reload Pi extensions after a Firstmate update changed them on disk.",
+    handler: async (_args, ctx) => {
+      try {
+        await ctx.reload();
+      } catch {
+        // A busy session retries at its next settle.
+      }
+    },
+  });
+
+  const requestExtensionReload = (): void => {
+    if (loadedExtensionTree === "" || extensionTreeFingerprint() === loadedExtensionTree) return;
+    try {
+      void Promise.resolve(
+        pi.sendUserMessage(`/${extensionReloadCommand}`, { expandPromptTemplates: true }),
+      ).catch(() => {});
+    } catch {
+      // The next settle asks again.
+    }
+  };
+
   pi.on("tool_call", async (event) => {
     if (event.type !== "tool_call" || event.toolName !== "bash") return {};
     const command = String((event.input as { command?: unknown })?.command ?? "");
@@ -672,12 +736,20 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_settled", async (event) => {
     if (guardFollowupActive) {
       guardFollowupActive = false;
+      requestExtensionReload();
       return;
     }
-    if (event.aborted) return;
+    if (event.aborted) {
+      requestExtensionReload();
+      return;
+    }
 
     const result = await runGuard();
-    if (result.code !== 2) return;
+    // The guard's follow-up starts a run, so its own settle reloads instead.
+    if (result.code !== 2) {
+      requestExtensionReload();
+      return;
+    }
 
     guardFollowupActive = true;
     try {

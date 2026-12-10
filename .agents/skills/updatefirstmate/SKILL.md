@@ -16,6 +16,7 @@ It skips a dirty checkout, a different branch, or a divergence it cannot safely 
 
 Read the result.
 If the updater prints `reread-firstmate: yes`, read `AGENTS.md` again before continuing.
-A re-read does not reload the current session's hooks or extensions.
+A re-read does not reload the current session's hooks.
+A Pi supervisor reloads its extensions itself once the run that changed them settles.
 
 Report what changed or why the update was skipped.
