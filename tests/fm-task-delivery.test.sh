@@ -812,7 +812,7 @@ EOF
   out=$(run_spawn "$home" "$fakebin" "$id" "$proj" pi --mode no-mistakes --yolo off)
   status=$?
   [ "$status" -ne 0 ] || fail "spawn of an unfilled ship brief should exit non-zero"
-  assert_contains "$out" "still contains {TASK} or {ORCHESTRATOR_SPEC}" \
+  assert_contains "$out" "still contains {TASK} or a spec placeholder" \
     "unfilled ship spawn did not name the leftover placeholders"
   assert_contains "$out" "## Person's intent" \
     "unfilled ship spawn did not name the intent subsection to fill"
@@ -991,7 +991,7 @@ EOF
   out=$(run_spawn "$home" "$fakebin" "$id" "$proj" pi --scout)
   status=$?
   [ "$status" -ne 0 ] || fail "spawn of an unfilled scout brief should exit non-zero"
-  assert_contains "$out" "still contains {TASK} or {ORCHESTRATOR_SPEC}" \
+  assert_contains "$out" "still contains {TASK} or a spec placeholder" \
     "unfilled scout spawn did not name the leftover placeholders"
   assert_absent "$home/state/$id.meta" "unfilled scout spawn wrote task metadata"
 
