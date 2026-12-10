@@ -1007,6 +1007,67 @@ JS
   pass "Pi retains a bounded digest prefix and loudly marks oversized preflight delivery"
 }
 
+test_pi_compact_does_not_fall_back_to_manual_nudge_when_path_node_lacks_ipc() {
+  local fixture fake_bin real_node out status=0
+  command -v node >/dev/null 2>&1 || {
+    echo "skip: node not found for PATH node without IPC test"
+    return 0
+  }
+  real_node=$(command -v node)
+  fixture="$TMP_ROOT/pi-compact-path-node-no-ipc"
+  fake_bin="$TMP_ROOT/pi-compact-fake-bin"
+  mkdir -p "$fixture/.pi/extensions/lib" "$fixture/bin" "$fixture/state" "$fake_bin"
+  cp "$ROOT/.pi/extensions/fm-primary-turnend-guard.ts" "$fixture/.pi/extensions/"
+  cp "$ROOT/.pi/extensions/lib/"fm-operational-input.ts \
+    "$ROOT/.pi/extensions/lib/fm-sessionstart-supervisor.mjs" "$fixture/.pi/extensions/lib/"
+  cp "$ROOT/bin/fm-operational-input.sh" "$fixture/bin/"
+  cat > "$fixture/bin/fm-turnend-guard.sh" <<'SH'
+#!/usr/bin/env bash
+exit 0
+SH
+  cat > "$fixture/bin/fm-sessionstart-run.sh" <<'SH'
+#!/usr/bin/env bash
+printf 'SESSION RESUME (AFTER COMPACT)\nWake queue: empty\n'
+SH
+  chmod +x "$fixture/bin/"*.sh
+  # A PATH node that runs the real node without passing the IPC channel.
+  cat > "$fake_bin/node" <<'SH'
+#!/usr/bin/env bash
+exec env -u NODE_CHANNEL_FD -u NODE_CHANNEL_SERIALIZATION_MODE "@REAL_NODE@" "$@"
+SH
+  sed -i "s|@REAL_NODE@|$real_node|" "$fake_bin/node"
+  chmod +x "$fake_bin/node"
+
+  out=$(EXT="$fixture/.pi/extensions/fm-primary-turnend-guard.ts" \
+    FM_HOME="$fixture" FM_ROOT_OVERRIDE="$fixture" PATH="$fake_bin:$PATH" \
+    "$real_node" --input-type=module 2>&1 <<'JS'
+import { pathToFileURL } from "node:url";
+const handlers = new Map();
+const sent = [];
+const pi = {
+  on(event, handler) { handlers.set(event, handler); },
+  sendMessage(message) { sent.push(message); },
+};
+const extension = await import(`${pathToFileURL(process.env.EXT).href}?pathnode=${Date.now()}`);
+extension.default(pi);
+const ctx = {
+  sessionManager: {
+    getHeader: () => ({ timestamp: new Date().toISOString() }),
+    getSessionId: () => "compact-path-node",
+  },
+};
+await handlers.get("session_compact")({}, ctx);
+if (sent.length !== 1) throw new Error(`expected one compact delivery, got ${sent.length}`);
+const content = sent[0].content;
+if (!content.includes("SESSION RESUME (AFTER COMPACT)")) throw new Error("compact did not deliver the SESSION RESUME block");
+if (content.includes("Run \`bin/fm-session-start.sh\`")) throw new Error("compact fell back to the manual nudge");
+JS
+  ) || status=$?
+  expect_code 0 "$status" "Pi compact delivery with a PATH node that lacks IPC"
+  [ -z "$out" ] || fail "Pi compact PATH-node delivery printed output: $out"
+  pass "Pi compact delivers the SESSION RESUME block instead of falling back to the manual nudge when PATH node lacks IPC"
+}
+
 test_run_resume_delegates_to_the_nudge() {
   local root="$TMP_ROOT/run-resume" out status=0
   make_run_primary "$root"
@@ -1134,3 +1195,4 @@ test_pi_sessionstart_generation_prerequisite
 test_pi_reload_releases_sessionstart_exit_listener
 test_pi_context_sends_only_the_newest_sessionstart_digest
 test_pi_large_sessionstart_digest_is_delivered_loudly
+test_pi_compact_does_not_fall_back_to_manual_nudge_when_path_node_lacks_ipc
