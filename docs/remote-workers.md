@@ -168,6 +168,21 @@ Every local record then stays as it was, and running the same teardown again rec
 A host whose record is already gone answers `teardown=absent`, so the rerun finishes the local side.
 A host refusal is relayed with its reason, and nothing local changes.
 
+### After a host reboot
+
+A reboot takes the execution home's Herdr session with it while the task records survive.
+Each poll asks the host whether that session still exists.
+When it is gone, the watcher wakes once naming the host, the session, and the live tasks that still record a remote target in it.
+Relaunch each one into its recorded worktree with an explicit note.
+
+```sh
+bin/fm-control.sh <id> relaunch --note reboot-recovery
+```
+
+The relaunch owner keeps uncommitted work in place.
+Finished or closed work never joins the list, so close it through ordinary teardown instead.
+An unreadable session probe stays silent, exactly as every other unknown does.
+
 ## Exit codes across the transport
 
 If the remote launch command exits nonzero, `fm-spawn.sh` prints its stderr, exit code, and a report path on the calling machine.

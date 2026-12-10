@@ -241,3 +241,38 @@ printf '%s\n' "$out" | grep -F 'no origin to clone it from' >/dev/null || fail "
 if out=$(ensure delta direct-PR 'ext::sh -c touch% /tmp/pwned'); then fail "ensure-project accepted an unsafe origin: $out"; fi
 [ ! -e "$HOME_DIR/projects/delta" ] || fail "an unsafe origin created a clone"
 pass "ensure_project_refuses_a_different_or_unsafe_origin_instead_of_cloning_it"
+cat > "$TMP_ROOT/fake-bin/herdr" <<'SH'
+#!/usr/bin/env bash
+set -eu
+case "${FM_TEST_HERDR_SESSIONS:-present}" in
+  broken) exit 1 ;;
+  absent) printf '{"sessions":[]}
+' ;;
+  *) printf '{"sessions":[{"name":"fm-remote","running":true,"socket_path":"/tmp/fake.sock"}]}
+' ;;
+esac
+SH
+cat > "$TMP_ROOT/fake-bin/df" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if [ "${FM_TEST_DF:-ok}" = fail ]; then exit 1; fi
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100000000 60000000 40000000 60%% /data\n'
+SH
+chmod +x "$TMP_ROOT/fake-bin/herdr" "$TMP_ROOT/fake-bin/df"
+out=$(FM_TEST_HERDR_SESSIONS=present PATH="$TMP_ROOT/fake-bin:$PATH" FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" session) || fail "remote session refused: $out"
+printf '%s\n' "$out" | grep -Fx 'session=fm-remote' >/dev/null || fail "remote session lost the execution session: $out"
+printf '%s\n' "$out" | grep -Fx 'exists=yes' >/dev/null || fail "remote session missed a running session: $out"
+pass "remote session reports a running execution session"
+out=$(FM_TEST_HERDR_SESSIONS=absent PATH="$TMP_ROOT/fake-bin:$PATH" FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" session) || fail "remote session refused an empty list: $out"
+printf '%s\n' "$out" | grep -Fx 'exists=no' >/dev/null || fail "remote session missed a gone session: $out"
+pass "remote session reports a gone execution session instead of guessing"
+out=$(FM_TEST_HERDR_SESSIONS=broken PATH="$TMP_ROOT/fake-bin:$PATH" FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" session) || fail "remote session refused a broken CLI: $out"
+printf '%s\n' "$out" | grep -Fx 'exists=unknown' >/dev/null || fail "remote session mistook a broken CLI for an answer: $out"
+pass "remote session answers unknown when the session list is unreadable"
+out=$(PATH="$TMP_ROOT/fake-bin:$PATH" FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" disk) || fail "remote disk refused: $out"
+printf '%s\n' "$out" | grep -Fx 'mount=/data' >/dev/null || fail "remote disk lost the mount: $out"
+printf '%s\n' "$out" | grep -Fx 'free_mb=39062' >/dev/null || fail "remote disk misread the free megabytes: $out"
+printf '%s\n' "$out" | grep -Fx 'free_pct=40' >/dev/null || fail "remote disk misread the free percent: $out"
+pass "remote disk reports mount and free space from the execution home filesystem"
+if FM_TEST_DF=fail PATH="$TMP_ROOT/fake-bin:$PATH" FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-remote-worker-control.sh" disk >/dev/null 2>&1; then fail "remote disk answered when df failed"; fi
+pass "remote disk refuses instead of reporting a guessed free space"
