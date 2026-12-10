@@ -266,20 +266,6 @@ PRIMARY_HARNESS=$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null || printf unknown)
 # shellcheck source=bin/fm-projects-lib.sh
 . "$SCRIPT_DIR/fm-projects-lib.sh"
 
-startup_memory_files_sentence() {
-  local i last=$((${#FM_STARTUP_MEMORY_FILES[@]} - 1)) out=
-  for i in "${!FM_STARTUP_MEMORY_FILES[@]}"; do
-    if [ "$i" -eq 0 ]; then
-      out=${FM_STARTUP_MEMORY_FILES[$i]}
-    elif [ "$i" -eq "$last" ]; then
-      out="$out, and ${FM_STARTUP_MEMORY_FILES[$i]}"
-    else
-      out="$out, ${FM_STARTUP_MEMORY_FILES[$i]}"
-    fi
-  done
-  printf '%s\n' "$out"
-}
-
 startup_memory_full_files_sentence() {
   local file out=
   for file in "${FM_STARTUP_MEMORY_FILES[@]}"; do
