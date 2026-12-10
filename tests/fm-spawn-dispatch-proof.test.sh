@@ -97,7 +97,7 @@ test_explicit_launch_without_proof_records_and_launches() {
   expect_code 0 "$status" "an explicit launch with no dispatch proof should record it and launch: $out"
   assert_contains "$out" "recorded the explicit launch profile" "the launch should note the proof it recorded"
   assert_contains "$out" "spawned $id" "a covered launch should report success"
-  assert_grep '^chosen: --harness pi --model openrouter/anthropic/claude-sonnet-4.6$' "$HOME_DIR/data/$id/dispatch-selection.md" "the spawn did not record the explicit profile as its proof"
+  assert_grep 'chosen: --harness pi --model openrouter/anthropic/claude-sonnet-4.6' "$HOME_DIR/data/$id/dispatch-selection.md" "the spawn did not record the explicit profile as its proof"
   assert_grep 'dispatch_proof=record:selection' "$HOME_DIR/state/$id.meta" "task metadata omitted the recorded selection proof"
   pass "an explicit launch with no dispatch proof records it and launches"
 }

@@ -687,24 +687,26 @@ spawn_ensure_dispatch_selection() {
 }
 
 # spawn_preflight_ensure <harness> <explicit-harness-0/1> <strict-harness-0/1>
-# Gap-fills dispatch records from an explicit profile or --dispatch-override,
-# defaults a missing backlog priority to p2, then refuses once listing every
-# precondition still missing. Skips dispatch items when no crew-dispatch.json
-# is active, so homes without one behave exactly as before. Strict harness
-# mode is the local flow, where crew-dispatch.json demands an explicit
-# harness; the remote flow keeps its standing leniency and only validates the
-# records against the resolved harness.
+# Gap-fills dispatch records from an explicit profile or --dispatch-override
+# and defaults a missing backlog priority to p2, then refuses once listing
+# every precondition still missing. Skips dispatch items and refusals when no
+# crew-dispatch.json is active, so homes without one keep the downstream
+# messages and only gain the priority default. Strict harness mode is the
+# local flow, where crew-dispatch.json demands an explicit harness; the remote
+# flow keeps its standing leniency and only validates the records against the
+# resolved harness.
 spawn_preflight_ensure() {
   local harness=$1 explicit=$2 strict=$3
   local dir=$DATA/$ID rules=$CONFIG/crew-dispatch.json
   local model effort account choice brief_ok=0 status='' sel_h='' sel_m='' sel_e='' sel_a=''
-  local gate=0 proof_text proof_rc proof_tmp joined i
+  local gate=0 proof_text proof_rc proof_tmp joined i refuse=0
   local -a problems=()
   SPAWN_PREFLIGHT_RULES_ERROR=
-  # Dispatch records apply only when the rules file is active; homes without
-  # one behave exactly as before. The priority default and the backlog checks
-  # below run for every home.
+  # Dispatch records apply only when the rules file is active, and only then
+  # does the preflight refuse: homes without one get the priority default as
+  # gap-fill, and every other refusal keeps the downstream text and order.
   if [ -f "$rules" ]; then
+    refuse=1
     model=$(spawn_preflight_axis "${MODEL:-}")
     effort=$(spawn_preflight_axis "${EFFORT:-}")
     account=${CLAUDE_ACCOUNT:-}
@@ -773,6 +775,15 @@ spawn_preflight_ensure() {
     fi
   fi
   gate=0
+  # Without the dispatch rules the preflight only fills the home default, so
+  # an identity or provisioning refusal downstream keeps its own message.
+  if [ "$refuse" -eq 0 ]; then
+    fm_backlog_item_gate "$CONFIG" "$DATA" "$ID" "$KIND" || gate=$?
+    if [ "$gate" -eq 0 ] && [ "$FM_BACKLOG_ITEM_TRACKED" = 1 ]; then
+      fm_backlog_row_ensure_priority "$DATA" "$ID" || true
+    fi
+    return 0
+  fi
   fm_backlog_item_gate "$CONFIG" "$DATA" "$ID" "$KIND" || gate=$?
   case "$gate" in
     0)

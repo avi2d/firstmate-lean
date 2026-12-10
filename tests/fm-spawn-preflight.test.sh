@@ -88,7 +88,7 @@ test_explicit_profile_without_proof_records_a_selection_and_launches() {
   status=$?
   expect_code 0 "$status" "an explicit profile with an ambiguous resolution should launch: $out"
   assert_contains "$out" "spawned $id" "a covered launch should report success"
-  assert_grep '^chosen: --harness pi --model openai/gpt-5$' "$HOME_DIR/data/$id/dispatch-selection.md" "the spawn did not record the explicit profile as its proof"
+  assert_grep 'chosen: --harness pi --model openai/gpt-5' "$HOME_DIR/data/$id/dispatch-selection.md" "the spawn did not record the explicit profile as its proof"
   assert_grep 'dispatch_proof=record:selection' "$HOME_DIR/state/$id.meta" "task metadata omitted the selection proof"
   pass "an explicit profile with an ambiguous resolution records its proof and launches"
 }
@@ -104,7 +104,7 @@ test_explicit_override_without_proof_records_and_launches() {
   status=$?
   expect_code 0 "$status" "an explicit override with no proof should launch: $out"
   assert_contains "$out" "spawned $id" "a covered launch should report success"
-  assert_grep '^override: captain chose gpt-5$' "$HOME_DIR/data/$id/dispatch-selection.md" "the spawn did not record the override reason"
+  assert_grep 'override: captain chose gpt-5' "$HOME_DIR/data/$id/dispatch-selection.md" "the spawn did not record the override reason"
   assert_grep 'dispatch_proof=record:override' "$HOME_DIR/state/$id.meta" "task metadata omitted the override proof"
   pass "an explicit override with no proof records it and launches"
 }

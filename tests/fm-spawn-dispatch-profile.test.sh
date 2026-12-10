@@ -762,7 +762,8 @@ test_active_dispatch_without_task_record_records_and_launches() {
   assert_contains "$out" "recorded the explicit launch profile" "the launch should note the records it wrote"
   assert_contains "$out" "spawned $id harness=pi" "the spawn did not report the explicit Pi launch"
   assert_grep '"status": "clear"' "$HOME_DIR/data/$id/dispatch-resolution.json" "the spawn did not record a clear dispatch resolution"
-  assert_grep '^chosen: --harness pi --model openai-codex/gpt-5.6-sol --effort high$' "$HOME_DIR/data/$id/dispatch-selection.md" "the spawn did not record the explicit profile as its proof"
+  assert_absent "$HOME_DIR/data/$id/dispatch-selection.md" "a clear dispatch selection needs no proof record"
+  assert_grep 'dispatch_proof=resolve:clear' "$HOME_DIR/state/$id.meta" "task metadata omitted the clear resolution proof"
   assert_meta_profile "$HOME_DIR/state/$id.meta" pi openai-codex/gpt-5.6-sol high
   pass "active dispatch records an explicit spawn profile and launches"
 }

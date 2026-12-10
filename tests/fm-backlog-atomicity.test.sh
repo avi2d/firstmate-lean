@@ -989,12 +989,12 @@ run_spawn_priority_twins() {
   mkdir -p "$mutant" || fail "could not create the mutant code root"
   cp -R "$ROOT/bin" "$mutant/bin" || fail "could not copy the spawn mutant"
   lib="$mutant/bin/fm-backlog-transition-lib.sh"
-  sed 's/^fm_backlog_row_require_priority() {$/fm_backlog_row_require_priority() { return 0;/' "$lib" > "$lib.mutant"
+  sed 's/^fm_backlog_row_ensure_priority() {.*/fm_backlog_row_ensure_priority() { return 0;/' "$lib" > "$lib.mutant"
   mv "$lib.mutant" "$lib"
   out=$(SPAWN="$mutant/bin/fm-spawn.sh" test_spawn_defaults_a_queued_item_without_priority_to_p2 "$case_dir" "$id" 2>&1) || rc=$?
   expect_code 1 "$rc" "negative control for missing spawn priority: $out"
-  assert_contains "$out" "not ok - spawn did not note the defaulted priority" "negative control failed for the wrong reason"
-  pass "negative control caught a spawn that starts an item without defaulting its priority"
+  assert_contains "$out" "not ok - spawn refused an item without priority" "negative control failed for the wrong reason"
+  pass "negative control caught a spawn that skips the p2 default"
   case_dir=$(make_home priority-guard "$id")
   test_spawn_defaults_a_queued_item_without_priority_to_p2 "$case_dir" "$id"
 }
