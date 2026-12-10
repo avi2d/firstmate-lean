@@ -32,6 +32,12 @@ The locked startup inactive-outcome scan joins that worker so a slow local curre
    A file that does not exist prints an explicit `ABSENT` marker, never confused with an empty-but-present file: absence is meaningful (`person.md` absent means use the firstmate repo's built-in defaults, `projects.md` absent means rebuild it from the clones under `projects/`, etc.).
    The closing reminder points back to the emitted supervision block and preserves only the lock and read-once reminders.
 
+Runtime bounds - Pi caps one tool call at 90 seconds whatever the caller asks for, and the digest budgets 65 seconds by default so the truncation banner still fits inside the call.
+Never set FM_SESSION_START_TIMEOUT above 90 on a Pi primary: the script clamps it back to 65.
+Lock acquisition is bounded (20 seconds by default via FM_SESSION_START_LOCK_TIMEOUT); when the bound fires the digest goes read-only and names the resume.
+A truncation banner means rerun bin/fm-session-start.sh, which resumes completed stages under the same lock owner instead of repeating their mutating work.
+Never sleep, poll, or wait inside a tool call to outlast a bound: end the turn and let the next wake resume the work.
+
 Bootstrap detects first, asks for consent, and installs or upgrades only after the user approves in the current session.
 Do not dispatch until the essential launch tools are present and GitHub authentication is good; a missing presentation tool does not block nonvisual work.
 Use `gh-axi` for GitHub, `chrome-devtools-axi` for browser work, and compatible `lavish-axi` for visual decisions or reports; consult current help rather than memorizing flags.
