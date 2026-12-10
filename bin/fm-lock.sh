@@ -215,16 +215,54 @@ publish_lock_session_or_die() {
 # process replaces the old id. A live line 1 outside the ancestry is re-anchored
 # as the header describes: REANCHOR records it and the caller keeps both locks
 # for the guarded write below.
-# A same-session confirmation waits for the claim lock so the sidecar refresh
-# completes. After the wait, the lock is re-read and the sidecar is refreshed
-# only when this session still owns it; otherwise the claim lock is released
-# and the caller continues with the ordinary live-owner or reclaim path. The
-# prior-session-sweep-is-finishing refusal is a takeover rule and does not
-# apply here.
+# When line 1 already names this session's anchor and the sidecar already
+# matches, confirming writes nothing, so the confirmation returns at once
+# even while a deferred network worker holds the claim lock; a free claim
+# lock is still taken, keeping the serialized path. Any other state waits for
+# the claim lock so the sidecar refresh completes. After the wait, the lock
+# is re-read and the sidecar is refreshed only when this session still owns
+# it; otherwise the claim lock is released and the caller continues with the
+# ordinary live-owner or reclaim path. The prior-session-sweep-is-finishing
+# refusal is a takeover rule and does not apply here.
+# True when confirming the lock would write nothing: the session identity
+# beside the lock already matches this process's session - a trusted id equal
+# to the recorded one, or no trusted id on either side. Any other state (a
+# sidecar a previous session left behind, a re-keyed id) still needs its
+# write under the claim lock.
+lock_session_already_current() {
+  local trusted recorded
+  if trusted=$(fm_session_lock_trusted_session_id); then
+    recorded=$(fm_session_lock_recorded_session_id "$STATE") || return 1
+    [ "$recorded" = "$trusted" ]
+  else
+    [ ! -e "$LOCK_SESSION" ] && [ ! -L "$LOCK_SESSION" ]
+  fi
+}
 confirm_own_lock() {  # <recorded-pid>
   local recorded pids waited=0
   if [ "$CLAIM_LOCK_HELD" -ne 1 ]; then
-    fm_lock_acquire_wait "$CLAIM_LOCK"
+    recorded=$(cat "$LOCK" 2>/dev/null || true)
+    if [ "$recorded" = "$me" ] && lock_session_already_current; then
+      # Already-current: line 1 and the sidecar already name this session.
+      # A free claim lock is taken for the serialized path below; a lock a
+      # live worker holds is no reason to wait. A different session never
+      # lands here - its pid or sidecar differs - so it still takes the
+      # full path and waits.
+      if fm_lock_try_acquire "$CLAIM_LOCK"; then
+        :
+      elif [ -z "${FM_LOCK_HELD_PID:-}" ]; then
+        fm_lock_acquire_wait "$CLAIM_LOCK"
+      else
+        recorded=$(cat "$LOCK" 2>/dev/null || true)
+        if [ "$recorded" = "$me" ] && lock_session_already_current; then
+          echo "lock acquired: harness pid $recorded"
+          exit 0
+        fi
+        fm_lock_acquire_wait "$CLAIM_LOCK"
+      fi
+    else
+      fm_lock_acquire_wait "$CLAIM_LOCK"
+    fi
     CLAIM_LOCK_HELD=1
     waited=1
   fi
