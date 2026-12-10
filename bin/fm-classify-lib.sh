@@ -1615,6 +1615,182 @@ scan_wait_ci_completions() {
   done
 }
 
+wait_ci_pr_grace_secs() {  # -> seconds a CI wait stands before missing runs end it
+  local secs=${FM_WAIT_CI_PR_GRACE_SECS:-300}
+  case "$secs" in ''|*[!0-9]*) secs=300 ;; esac
+  if [ "$secs" -lt 60 ]; then secs=60; fi
+  if [ "$secs" -gt 3600 ]; then secs=3600; fi
+  printf '%s' "$secs"
+}
+
+wait_ci_line_pr_url() {  # <paused line> -> first https://<host>/<owner>/<repo>/pull/<n> URL
+  local line=$1 token
+  token=$(printf '%s' "$line" | grep -oE 'https://[^[:space:]]+/pull/[0-9]+' | head -n 1) || token=
+  token=$(printf '%s' "$token" | sed "s/[).,;:'\">]*$//") || return 1
+  case "$token" in https://*/pull/[0-9]*) ;; *) return 1 ;; esac
+  printf '%s' "$token"
+}
+
+wait_ci_task_branch() {  # <state> <task> -> ship branch from task metadata
+  local branch
+  branch=$(sed -n 's/^branch=//p' "$1/$2.meta" 2>/dev/null | tail -1) || return 1
+  [ -n "$branch" ] || return 1
+  printf '%s' "$branch"
+}
+
+wait_ci_task_pr_url() {  # <state> <task> <paused line> -> PR URL from the line, else recorded pr=
+  local state=$1 task=$2 line=$3 url
+  if url=$(wait_ci_line_pr_url "$line"); then printf '%s' "$url"; return 0; fi
+  url=$(sed -n 's/^pr=//p' "$state/$task.meta" 2>/dev/null | tail -1) || url=
+  case "$url" in *'/pull/'*) printf '%s' "$url"; return 0 ;; esac
+  return 1
+}
+
+wait_ci_pr_answered() {  # <state> <key> <row-sum>
+  local recorded
+  [ -e "$1/.wait-ci-pr-$2" ] || return 1
+  recorded=$(cat "$1/.wait-ci-pr-$2" 2>/dev/null)
+  [ -z "$recorded" ] || [ "$recorded" = "$3" ]
+}
+
+wait_ci_pr_host() {  # <pr url> -> https host
+  printf '%s' "$1" | sed -n 's#^https://\([^/]*\)/.*#\1#p'
+}
+
+wait_ci_blocked_message() {  # <kind> <repo> <pr> <head> <base> <lower> -> worker steer text
+  local kind=$1 repo=$2 pr=$3 head=$4 base=$5 lower=$6
+  case "$kind" in
+    conflict)
+      printf 'PR #%s in %s is CONFLICTING with base %s, so GitHub creates no pull_request runs for head %s. Rebase onto origin/%s and push, then wait on the new CI run.' "$pr" "$repo" "$base" "$head" "$base"
+      ;;
+    no-runs)
+      printf 'No CI runs exist for head %s on PR #%s in %s, so there is nothing to wait on. Rebase onto origin/%s and push, then wait on the new CI run. If CI should run on this head, check that pull_request workflows are enabled for the branch.' "$head" "$pr" "$repo" "$base"
+      ;;
+    stack)
+      printf 'PR #%s in %s waits on stacked PR #%s, which is CONFLICTING with base %s, so its CI cannot run. Rebase the stack onto origin/%s starting with #%s and push, then wait on the new CI runs.' "$pr" "$repo" "$lower" "$base" "$base" "$lower"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+wait_ci_blocked_reason() {  # <kind> <task> <repo> <pr> <head> <base> <lower> -> wake text
+  local kind=$1 task=$2 repo=$3 pr=$4 head=$5 base=$6 lower=$7
+  case "$kind" in
+    conflict)
+      printf 'check: wait-ci: %s PR #%s in %s is CONFLICTING with %s; rebase onto origin/%s and push' "$task" "$pr" "$repo" "$base" "$base"
+      ;;
+    no-runs)
+      printf 'check: wait-ci: %s PR #%s in %s has no CI runs for its head; rebase onto origin/%s and push' "$task" "$pr" "$repo" "$base"
+      ;;
+    stack)
+      printf 'check: wait-ci: %s PR #%s in %s waits on stacked CONFLICTING PR #%s; rebase the stack onto origin/%s and push' "$task" "$pr" "$repo" "$lower" "$base"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+scan_wait_ci_pr_blocked() {  # <state> [now] -> TAB rows for CI waits whose PR blocks CI
+  local state=$1 now=${2:-} f task line note what owner recheck repo branch url num st mergeable mstate head href base
+  local view list resp count first age grace key sum kind extra rows conflicts cur lower lower_base n host
+  [ -n "$state" ] || return 0
+  [ -n "$now" ] || now=$(date +%s)
+  command -v gh >/dev/null 2>&1 || return 0
+  command -v gh-axi >/dev/null 2>&1 || return 0
+  grace=$(wait_ci_pr_grace_secs)
+  rows=
+  conflicts=
+  for f in "$state"/*.status; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    task=${f##*/}; task=${task%.status}
+    line=$(status_declared_wait_line "$f")
+    status_is_paused "$line" || continue
+    note=$(status_line_note "$line") || continue
+    _fm_wait_declaration_fields "$note" what owner recheck
+    wait_owner_is_ci "$owner" || continue
+    repo=$(wait_ci_task_repository "$state" "$task" 2>/dev/null) || continue
+    url=
+    if ! url=$(wait_ci_task_pr_url "$state" "$task" "$line"); then
+      branch=$(wait_ci_task_branch "$state" "$task") || continue
+      list=$(fm_run_timed 10 gh pr list --head "$branch" --repo "$repo" --json number,url --limit 1 \
+        -q '.[0] | "\(.number)\t\(.url // "")"' 2>/dev/null) || continue
+      [ -n "$list" ] || continue
+      IFS=$'\t' read -r num url <<EOF
+$list
+EOF
+      case "$num" in ''|*[!0-9]*) continue ;; esac
+      case "$url" in *'/pull/'*) ;; *) continue ;; esac
+    fi
+    host=$(wait_ci_pr_host "$url") || host=
+    case "$host" in ''|github.com) host= ;; esac
+    if [ -n "$host" ]; then
+      view=$(fm_run_timed 10 env "GH_HOST=$host" gh pr view "$url" --json number,state,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName \
+        -q '[.number, .state, (.mergeable // ""), (.mergeStateStatus // ""), (.headRefOid // ""), (.headRefName // ""), (.baseRefName // "")] | map(tostring) | join("\t")' 2>/dev/null) || continue
+    else
+      view=$(fm_run_timed 10 gh pr view "$url" --json number,state,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName \
+        -q '[.number, .state, (.mergeable // ""), (.mergeStateStatus // ""), (.headRefOid // ""), (.headRefName // ""), (.baseRefName // "")] | map(tostring) | join("\t")' 2>/dev/null) || continue
+    fi
+    [ -n "$view" ] || continue
+    IFS=$'\t' read -r num st mergeable mstate head href base <<EOF
+$view
+EOF
+    case "$num" in ''|*[!0-9]*) continue ;; esac
+    [ "$st" = OPEN ] || continue
+    case "$head" in ''|*[!0-9a-f]*) continue ;; esac
+    [ -n "$href" ] || continue
+    [ -n "$base" ] || continue
+    if [ "$mergeable" = CONFLICTING ] || [ "$mstate" = DIRTY ]; then
+      kind=conflict
+    else
+      first=$(wait_first_seen "$state" "$task" "$line" "$now") || first=$now
+      case "$first" in ''|*[!0-9]*) first=$now ;; esac
+      age=$((now - first))
+      if [ "$age" -lt "$grace" ]; then continue; fi
+      if [ -n "$host" ]; then
+        resp=$(fm_run_timed 5 env "GH_HOST=$host" gh-axi api "repos/$repo/actions/runs?head_sha=$head&per_page=1" --jq .total_count 2>/dev/null) || continue
+      else
+        resp=$(fm_run_timed 5 gh-axi api "repos/$repo/actions/runs?head_sha=$head&per_page=1" --jq .total_count 2>/dev/null) || continue
+      fi
+      count=$(printf '%s\n' "$resp" | sed -n 's/^[[:space:]]*body:[[:space:]]*"\{0,1\}\([0-9]\{1,\}\)"\{0,1\}[[:space:]]*$/\1/p')
+      [ -n "$count" ] || continue
+      [ "$count" = 0 ] || continue
+      kind=no-runs
+    fi
+    [ "$(status_declared_wait_line "$f")" = "$line" ] || continue
+    key=$(printf '%s' "$repo#$num" | cksum); key=${key%% *}
+    rows=$(printf '%s%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$rows" "$task" "$repo" "$num" "$kind" "$head" "$base" "$key")
+    if [ "$kind" = conflict ]; then
+      conflicts=$(printf '%s%s\t%s\t%s\n' "$conflicts" "$href" "$num" "$base")
+    fi
+  done
+  [ -n "$rows" ] || return 0
+  while IFS=$'\t' read -r task repo num kind head base key; do
+    [ -n "$task" ] && [ -n "$repo" ] && [ -n "$num" ] && [ -n "$kind" ] && [ -n "$head" ] && [ -n "$base" ] && [ -n "$key" ] || continue
+    extra=
+    if [ "$kind" = no-runs ] && [ -n "$conflicts" ]; then
+      cur=$base
+      n=0
+      while [ "$n" -lt 10 ] && [ -n "$cur" ]; do
+        lower=$(printf '%s' "$conflicts" | awk -F'\t' -v want="$cur" '$1 == want { print $2; exit }')
+        if [ -n "$lower" ]; then
+          lower_base=$(printf '%s' "$conflicts" | awk -F'\t' -v want="$cur" '$1 == want { print $3; exit }')
+          kind=stack
+          extra=$lower
+          base=$lower_base
+          break
+        fi
+        cur=$(printf '%s\n' "$rows" | awk -F'\t' -v want="$cur" '$5 == want { print $6; exit }')
+        n=$((n + 1))
+      done
+      [ -n "$base" ] || continue
+    fi
+    sum=$(printf '%s' "$task|$repo|$num|$kind|$head|$base|$extra" | cksum); sum=${sum%% *}
+    wait_ci_pr_answered "$state" "$key" "$sum" && continue
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$task" "$repo" "$num" "$kind" "$head" "$base" "$key" "$sum" "$extra"
+  done <<EOF
+$rows
+EOF
+}
+
 wait_declaration_item_bounded_task() {  # <scan item> -> task; 0 when the agent recheck bound raised it
   local type task name sig verb f6 f7 f8 f9 rest
   IFS=$'\t' read -r type task name sig verb f6 f7 f8 f9 rest <<EOF
