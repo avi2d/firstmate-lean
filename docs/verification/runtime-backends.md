@@ -7,24 +7,6 @@ The backend guides own current setup, safety boundaries, and limitations.
 Exact task chronology, branch names, temporary homes, local paths, process ids, thread ids, and delivery transcripts remain in private reports or PR evidence.
 In the output below, `<user>` replaces a local account name.
 
-## Pi merge guard
-
-Verified on 2026-12-01 with the Pi 1.6.0 SDK on Linux, using a synthetic response and a Bash tool that records commands without running them.
-The response calls Code Mode with a denied merge and an allowed merge.
-The test checks that both calls reach the Bash hook as children, but only the allowed merge reaches Bash.
-The worker case uses the same guard as the generated Pi and Pi-signed extensions, not the Pi-signed executable.
-
-To repeat the check with an installed Pi SDK:
-
-```sh
-FM_MERGE_GUARD_LIVE=1 bash tests/fm-merge-guard-live.test.sh
-```
-
-```text
-Pi SDK 1.6.0 supervisor: nested denied merge refused; allowed control reached Bash
-Pi SDK 1.6.0 worker: nested denied merge refused; allowed control reached Bash
-```
-
 ## Remote-only worker commands
 
 Verified on 2026-12-07 on Linux with Pi 1.8.0 and Claude Code 2.1.309.

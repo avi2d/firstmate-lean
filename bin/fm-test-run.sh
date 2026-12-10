@@ -290,7 +290,7 @@ cpu_count() {
 family_for_basename() {
   case "$1" in
     fm-arm-pretool-check.test.sh|fm-ask-user-authority.test.sh|\
-    fm-brief.test.sh|fm-dod-lib.test.sh|fm-merge-local.test.sh|fm-merge-pretool-check.test.sh|\
+    fm-brief.test.sh|fm-dod-lib.test.sh|fm-merge-local.test.sh|\
     fm-calm-pi-extension.test.sh|fm-cd-pretool-check.test.sh|\
     fm-classify-decision-key.test.sh|\
     fm-composer-lib.test.sh|\
@@ -370,7 +370,7 @@ family_for_basename() {
     fm-quota-array-dispatch-live-e2e.test.sh|\
     fm-herdr-submit-confirm-live-e2e.test.sh|\
     fm-agent-sandbox-live-e2e.test.sh|\
-    fm-read-repetition-live.test.sh|fm-merge-guard-live.test.sh|fm-remote-only-tests-live.test.sh)
+    fm-read-repetition-live.test.sh|fm-remote-only-tests-live.test.sh)
       printf '%s\n' live-harness-optin
       ;;
     fm-backend-herdr.test.sh|fm-backend.test.sh|\
@@ -1537,20 +1537,9 @@ families_for_changed_path() {
       printf '%s\n' __script__:fm-read-repetition-live.test.sh
       printf '%s\n' __script__:fm-pi-primary-types.test.sh
       ;;
-    .pi/extensions/lib/fm-merge-guard.ts|tests/fixtures/fm-merge-guard-sdk.mjs|bin/fm-merge-command-policy.mjs|bin/fm-merge-pretool-check.sh)
-      printf '%s\n' __script__:fm-merge-pretool-check.test.sh
-      printf '%s\n' __script__:fm-merge-guard-live.test.sh
-      printf '%s\n' __script__:fm-spawn-dispatch-profile.test.sh
-      ;;
     bin/fm-arm-command-policy.mjs)
       printf '%s\n' __script__:fm-arm-pretool-check.test.sh __script__:fm-cd-pretool-check.test.sh
-      printf '%s\n' __script__:fm-merge-pretool-check.test.sh __script__:fm-remote-only-tests.test.sh
-      ;;
-    bin/fm-merge-denied-owners-lib.sh)
-      printf '%s\n' __script__:fm-merge-local.test.sh
-      printf '%s\n' __script__:fm-pr-merge.test.sh
-      printf '%s\n' __script__:fm-merge-pretool-check.test.sh
-      printf '%s\n' __script__:fm-merge-guard-live.test.sh
+      printf '%s\n' __script__:fm-remote-only-tests.test.sh
       ;;
     .pi/extensions/fm-primary-tool-time-cap.ts)
       printf '%s\n' __script__:fm-tool-time-cap.test.sh
@@ -1748,6 +1737,10 @@ families_for_changed_path() {
         families_for_test_reference "captures/$capture_ref" \
           || printf '%s\n' "__unmapped__:$path"
       fi
+      ;;
+    tests/fixtures/fm-merge-guard-sdk.mjs)
+      # Retired with the merge-denied owners guard: the fixture and every
+      # suite that read it are gone, so a change here selects nothing.
       ;;
     tests/lib.sh|tests/*-helpers.sh|tests/fixtures.sh|tests/*-fixture.sh)
       # Shared top-level test files, selected by the suites that name them.

@@ -52,7 +52,7 @@ make_guard_fixture() {  # <name>
   local fixture=$1
   mkdir -p "$fixture/proj/.pi/extensions/lib" "$fixture/proj/bin" "$fixture/home"
   cp "$ROOT/.pi/extensions/fm-primary-turnend-guard.ts" "$fixture/proj/.pi/extensions/"
-  cp "$ROOT/.pi/extensions/lib/"{fm-operational-input.ts,fm-merge-guard.ts} "$fixture/proj/.pi/extensions/lib/"
+  cp "$ROOT/.pi/extensions/lib/"fm-operational-input.ts "$fixture/proj/.pi/extensions/lib/"
   printf '%s\n' '{"type":"module"}' > "$fixture/proj/package.json"
   cat > "$fixture/proj/bin/fm-turnend-guard.sh" <<'SH'
 #!/usr/bin/env bash

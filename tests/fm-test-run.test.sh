@@ -469,6 +469,24 @@ test_changed_dependency_selection_and_unmapped_failure() {
   pass "changed selection covers dependents, fails closed for live unmapped source, and selects only the selector core for retired unconsumed source"
 }
 
+test_changed_retired_guard_fixture_selects_only_selector_core() {
+  local tmp repo listed expected_core
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-retired-fixture.XXXXXX")
+  repo="$tmp/repo"
+  init_changed_fixture_repo "$repo"
+  mkdir -p "$repo/tests/fixtures"
+  : >"$repo/tests/fixtures/fm-merge-guard-sdk.mjs"
+  git -C "$repo" add tests/fixtures/fm-merge-guard-sdk.mjs
+  git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm guard-fixture-baseline
+  rm -- "$repo/tests/fixtures/fm-merge-guard-sdk.mjs"
+  listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD)
+  expected_core=$(printf 'tests/fm-test-run.test.sh\ntests/fm-test-fixtures.test.sh')
+  [ "$listed" = "$expected_core" ] \
+    || fail "a retired guard fixture must select only the selector contract core, got: $listed"
+  rm -rf "$tmp"
+  pass "a retired guard fixture selects only the selector contract core"
+}
+
 test_changed_refuses_without_merge_base() {
   local tmp repo base out rc
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-changed-merge-base.XXXXXX")
@@ -2074,6 +2092,7 @@ test_changed_runner_surfaces_select_their_family
 test_changed_workflow_selects_readers_not_invoked_families
 test_shell_line_ending_policy_selects_runner_contract
 test_changed_dependency_selection_and_unmapped_failure
+test_changed_retired_guard_fixture_selects_only_selector_core
 test_changed_bin_reference_selects_per_script_not_per_family
 test_changed_entry_point_selects_help_flag_suite_but_a_library_does_not
 test_changed_uses_bounded_automatic_concurrency

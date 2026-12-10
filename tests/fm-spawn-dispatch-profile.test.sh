@@ -1216,51 +1216,6 @@ test_pi_exclude_tools_reach_ship_and_scout_launches() {
   pass "Pi and pi-signed ship and scout launches carry the configured tool exclusions"
 }
 
-test_worker_hooks_refuse_nested_merges_without_home_config_access() {
-  local harness id rec out
-  for harness in pi pi-signed; do
-    id="deny-merge-$harness"
-    rec=$(make_spawn_case "$id" "$harness" "$id")
-    read_case_record "$rec"
-    printf 'QutraDev\n' > "$HOME_DIR/config/merge-denied-owners"
-    out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness "$harness")
-    expect_code 0 "$?" "$harness should launch with its owner policy: $out"
-    rm -- "$HOME_DIR/config/merge-denied-owners"
-    if ! EXT_PATH="$HOME_DIR/state/$id.pi-ext.ts" WORKER_CWD="$WT_DIR" node --input-type=module <<'JS'
-import assert from "node:assert/strict";
-import { pathToFileURL } from "node:url";
-const extension = await import(pathToFileURL(process.env.EXT_PATH));
-const hooks = new Map();
-await extension.default({
-  on: (event, handler) => hooks.set(event, [...(hooks.get(event) ?? []), handler]),
-  events: { on() {} },
-});
-const call = async (event, context) => {
-  for (const handler of hooks.get("tool_call") ?? []) {
-    const result = await handler(event, context);
-    if (result?.block) return result;
-  }
-};
-const context = { cwd: process.env.WORKER_CWD };
-const bash = (command) => ({
-  type: "tool_call",
-  toolName: "bash",
-  toolCallId: "child",
-  parentToolCallId: "codemode-parent",
-  input: { command },
-});
-const denied = await call(bash("gh pr merge -R qutraDev/x 1"), context);
-assert.equal(denied?.block, true);
-assert.match(denied.reason, /refused for owner qutraDev/);
-assert.equal(await call(bash("gh pr merge -R allowed-owner/x 1"), context), undefined);
-JS
-    then
-      fail "$harness worker nested merge guard did not enforce the launch policy"
-    fi
-    pass "$harness worker cannot merge a denied owner through nested Bash"
-  done
-}
-
 test_worker_hooks_refuse_repository_tests_unless_the_home_allows_them() {
   local id rec out allowed
   for allowed in 0 1; do
@@ -1857,7 +1812,6 @@ test_pi_signed_missing_binary_refuses_before_endpoint_or_metadata
 test_pi_worker_launch_preapproves_project_trust
 test_pi_approve_probe_omits_unsupported_flag
 test_pi_exclude_tools_reach_ship_and_scout_launches
-test_worker_hooks_refuse_nested_merges_without_home_config_access
 test_worker_hooks_refuse_repository_tests_unless_the_home_allows_them
 test_pi_exclude_tools_worker_registry_reports
 test_pi_exclude_tools_absent_and_empty_lists
