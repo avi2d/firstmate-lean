@@ -72,7 +72,14 @@ case "$SOURCE" in
   resume|reload|fork)
     exec "$SCRIPT_DIR/fm-sessionstart-nudge.sh"
     ;;
-  clear|compact)
+  compact)
+    if session_start_completed; then
+      "$SCRIPT_DIR/fm-session-resume.sh" --source "$SOURCE" || true
+    else
+      "$SCRIPT_DIR/fm-session-start.sh" --source "$SOURCE" || true
+    fi
+    ;;
+  clear)
     if session_start_completed; then
       "$SCRIPT_DIR/fm-session-start.sh" --reemit --source "$SOURCE" || true
     else
