@@ -39,6 +39,7 @@ if [ -e "$JSON" ] || [ -L "$JSON" ]; then
   echo "refused: $JSON already exists; migration refuses to overwrite" >&2
   exit 3
 fi
+md_text=$(cat -- "$MD") || exit 3
 line_no=0
 count=0
 all='{}'
@@ -127,7 +128,7 @@ while IFS= read -r line || [ -n "$line" ]; do
   if [ "$has_host" = 0 ]; then
     notes="$notes$name: had no host= list; its placement now comes from config/host-order"$'\n'
   fi
-done < "$MD"
+done <<< "$md_text"
 [ "$count" -gt 0 ] || { echo "refused: $MD holds no project heads" >&2; exit 3; }
 scan=$(awk '
   substr($0, 1, 2) != "- " { next }
@@ -180,7 +181,9 @@ tmp=$(mktemp "${TMPDIR:-/tmp}/fm-projects-migrate.XXXXXX") || exit 3
 jq '.' <<< "$all" > "$tmp" || { rm -f -- "$tmp"; exit 3; }
 fm_projects_validate "$tmp" || { rm -f -- "$tmp"; exit 3; }
 mv -f -- "$tmp" "$JSON" || { rm -f -- "$tmp"; exit 3; }
+rm -f -- "$MD" || exit 3
 printf 'migrated %s projects to %s\n' "$count" "$JSON"
+printf 'removed %s; %s is now the registry\n' "$MD" "$JSON"
 printf '%s' "$prose_report"
 printf '%s' "$notes"
 if [ ! -e "$CONFIG/host-order" ] && [ ! -L "$CONFIG/host-order" ]; then

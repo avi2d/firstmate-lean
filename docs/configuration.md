@@ -1168,6 +1168,7 @@ It lives at `data/projects.json` and stays out of git.
 `bin/fm-projects-lib.sh` owns its parse, and every reader uses that parse.
 A home without the file keeps reading the legacy `data/projects.md` heads.
 `bin/fm-projects-migrate.sh` converts one home and refuses to overwrite.
+A successful run removes the superseded `data/projects.md`.
 
 Each key is a project name.
 Each record holds `mode`, `yolo`, and `repo`, with optional `own`, `branch`, `forge`, `pr`, and `hosts`.

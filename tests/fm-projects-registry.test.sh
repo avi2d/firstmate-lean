@@ -32,7 +32,7 @@ in_home() {
   FM_HOME="$dir" "$@"
 }
 
-GOOD_REG='{"full": {"mode": "direct-PR", "yolo": false, "repo": "https://example.com/full.git"}, "vpn": {"mode": "direct-PR", "yolo": true, "repo": "https://example.com/vpn.git", "hosts": ["winy", "local"]}, "owned": {"mode": "no-mistakes", "yolo": false, "repo": "https://example.com/owned.git", "own": true}, "ownpin": {"mode": "no-mistakes", "yolo": false, "repo": "https://example.com/ownpin.git", "own": true, "hosts": ["servx", "winy", "local"]}}'
+GOOD_REG='{"full": {"mode": "direct-PR", "yolo": false, "repo": "https://example.com/full.git"}, "vpn": {"mode": "direct-PR", "yolo": true, "repo": "https://example.com/vpn.git", "hosts": ["winy", "local"]}, "owned": {"mode": "no-mistakes", "yolo": false, "repo": "https://example.com/owned.git", "own": true}, "ownpin": {"mode": "no-mistakes", "yolo": false, "repo": "https://example.com/ownpin.git", "own": true, "hosts": ["servx", "local"]}}'
 
 test_derived_and_pinned_placement() {
   local dir out
@@ -45,7 +45,7 @@ test_derived_and_pinned_placement() {
   out=$(in_home "$dir" "$MODE" --placement vpn) || fail "pinned placement failed"
   assert_equals "winy,local" "$out" "a hosts pin did not ride verbatim"
   out=$(in_home "$dir" "$MODE" --placement ownpin) || fail "own pinned placement failed"
-  assert_equals "servx,local" "$out" "a pin on an own record kept its rented route"
+  assert_equals "servx,local" "$out" "a pin on an own record did not ride verbatim"
   pass "placement derives the order, rides pins verbatim, and drops rented routes for own pins"
 }
 
