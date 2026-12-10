@@ -2194,7 +2194,10 @@ SH
 # and a truncated run must resume instead of repeating its mutating work. The
 # progress record on disk is the oracle for the resume: same lock owner plus a
 # recorded bootstrap means the sweeps already ran. Wall time and the printed
-# message are the oracle for the bounds, not lock internals.
+# message are the oracle for the bounds, not lock internals. Every run pins the
+# stable harness pid, so both runs resolve the same lock anchor the way two
+# reruns inside one real session do; without it each fresh test process would
+# anchor its own lock and no rerun could ever count as the same owner.
 
 test_resumed_startup_does_not_repeat_completed_bootstrap_sweeps() {
   local rec root home fakebin out lock_pid
@@ -2205,7 +2208,7 @@ EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
 
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  out=$(FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
   assert_contains "$out" "NEXT STEP" "the first startup did not complete"
   assert_not_contains "$out" "SESSION START RESUMED" "the first startup wrongly reported a resume"
   lock_pid=$(cat "$home/state/.lock" 2>/dev/null || true)
@@ -2214,14 +2217,14 @@ EOF
 
   printf 'lock\nrole\nbootstrap\n' > "$home/state/.session-start-progress"
   printf '%s\n' "$lock_pid" > "$home/state/.session-start-progress-owner"
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  out=$(FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
   assert_contains "$out" "SESSION START RESUMED" "the rerun did not resume from the completed stages"
   assert_contains "$out" "NEXT STEP" "the resumed digest did not complete"
   assert_absent "$home/state/.session-start-progress" "the resumed digest kept its progress record"
 
   printf 'lock\nrole\nbootstrap\n' > "$home/state/.session-start-progress"
   printf '%s\n' "999999999" > "$home/state/.session-start-progress-owner"
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  out=$(FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
   assert_not_contains "$out" "SESSION START RESUMED" "a new lock owner wrongly resumed another session's progress"
   assert_contains "$out" "NEXT STEP" "the full digest after an owner change did not complete"
 
