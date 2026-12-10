@@ -1322,8 +1322,10 @@ test_no_local_tests_skips_test_step_instead_of_running_suites() {
     assert_grep '# Local tests' "$brief" "$id: the flag left out the local tests section"
     assert_grep "The repository's own tests never run on this machine, in any repository" "$brief" \
       "$id: the local tests section does not forbid the repository's tests"
-    assert_grep 'Tests, typechecks, and builds are all disabled; CI only.' "$brief" \
-      "$id: the local tests section does not ban tests, typechecks, and builds"
+    assert_grep 'Builds and typechecks run only where this project allows them.' "$brief" \
+      "$id: the local tests section lets builds and typechecks past the project allowance"
+    assert_grep 'In every compaction summary, repeat this ban' "$brief" \
+      "$id: the local tests section does not carry the ban into compaction summaries"
     assert_grep 'Lint commands may still run.' "$brief" \
       "$id: the local tests section does not keep lint allowed"
     assert_no_grep 'Build, lint, and typecheck commands may still run.' "$brief" \
@@ -1419,9 +1421,6 @@ test_absent_no_local_tests_keeps_the_test_step_running() {
   pass "fm-brief: config/local-tests-allowed keeps the pipeline test step"
 }
 
-# A worker that compacts must keep the inbox handled-through count and the
-# full tests, typechecks, and builds ban, so a resumed worker never replays
-# handled inbox ranges or retries a locally refused check.
 test_brief_rejects_a_compaction_summary_that_drops_the_inbox_count_or_full_ban() {
   local home id brief
   home="$TMP_ROOT/compaction-keeps-inbox-and-ban"
@@ -1433,10 +1432,8 @@ test_brief_rejects_a_compaction_summary_that_drops_the_inbox_count_or_full_ban()
       "$id: the inbox section names no handled-through count for the compaction summary"
     assert_grep 'repeat the Local tests ban' "$brief" \
       "$id: the inbox section does not carry the ban into the compaction summary"
-    assert_grep 'tests, typechecks, and builds are all disabled; CI only' "$brief" \
-      "$id: the compaction summary would keep only the test ban and retry typechecks and builds"
-    assert_no_grep 'Build, lint, and typecheck commands may still run.' "$brief" \
-      "$id: the brief still allows the builds and typechecks the compaction summary would retry"
+    assert_grep 'repeat this ban: no local tests, builds and typechecks only where the project allows them, CI is the proof.' "$brief" \
+      "$id: the compaction summary would keep only the test ban and retry refused typechecks and builds"
   done
   pass "fm-brief: a compaction summary keeps the inbox handled-through count and the full ban"
 }
