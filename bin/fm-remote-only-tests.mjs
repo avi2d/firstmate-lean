@@ -374,7 +374,32 @@ const testHit = { kind: "test" };
 function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), depth = 0) {
   if (depth > maxDepth) return null;
   const { tests } = scan.scope;
-  if (project && matchesDeny(command, scan.scope)) return { kind: "heavy", project };
+  // A package script counts as an allowed lane only when every expanded step
+  // stays in an allowed lane. Collect heavy lanes across the whole command so
+  // an early build step cannot hide a later test step; a test anywhere denies
+  // the whole command.
+  let deferred = null;
+  const note = (kind, owner) => {
+    if (!owner) return;
+    if (!deferred) deferred = { project: owner, lanes: new Set() };
+    if (!deferred.project) deferred.project = owner;
+    deferred.lanes.add(kind);
+  };
+  const absorb = (match) => {
+    if (!match) return false;
+    if (match.kind === "test") return true;
+    for (const lane of match.lanes ?? [match.kind]) note(lane, match.project);
+    return false;
+  };
+  const finish = () => {
+    if (!deferred) return null;
+    const lanes = [...deferred.lanes];
+    if (lanes.length === 1 && (lanes[0] === "build" || lanes[0] === "typecheck")) {
+      return { kind: lanes[0], project: deferred.project, lanes };
+    }
+    return { kind: "heavy", project: deferred.project, lanes };
+  };
+  if (project && matchesDeny(command, scan.scope)) note("heavy", project);
   const { tokens } = new Lexer(command).tokenize();
   let before;
   for (const { tokens: node, after, next } of shellNodes(tokens)) {
@@ -394,12 +419,12 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
       const body = call && scan.sources?.packageScript(call.cwd, call.name);
       if (body) {
         const match = sourceMatch(body, scan, project, depth + 1);
-        if (match) return match;
+        if (absorb(match)) return testHit;
       } else {
         if (tests && testCommand(name, args)) return testHit;
         const lane = heavy && heavyKind(name, args);
-        if (lane === "build" || lane === "typecheck") return { kind: lane, project };
-        if (lane) return heavy;
+        if (lane === "build" || lane === "typecheck") note(lane, project);
+        else if (lane) note("heavy", project);
       }
       if (name === "make" || name === "gmake") {
         const make = makeCall(words, cwd);
@@ -408,12 +433,12 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
           const recipe = scan.sources?.makeRecipes(make.cwd, make.file, goal);
           for (const entry of recipe ?? []) {
             const match = sourceMatch(entry, scan, project, depth + 1);
-            if (match) return match;
+            if (absorb(match)) return testHit;
           }
           if (!recipe && heavy && goal && heavyScript.test(goal)) {
-            if (buildScript.test(goal)) return { kind: "build", project };
-            if (typecheckScript.test(goal)) return { kind: "typecheck", project };
-            return heavy;
+            if (buildScript.test(goal)) note("build", project);
+            else if (typecheckScript.test(goal)) note("typecheck", project);
+            else note("heavy", project);
           }
         }
       }
@@ -425,19 +450,22 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
       if (shellFile?.literal && !checkOnly && scan.sources) {
         for (const entry of scan.sources.shellFiles(cwd, shellFile, shell?.kind === "script")) {
           const match = sourceMatch(entry, scan, project, depth + 1);
-          if (match) return match;
+          if (absorb(match)) return testHit;
         }
       }
 
       const container = containerOperation(name, args);
-      if (container?.test) return tests ? testHit : heavy;
+      if (container?.test) {
+        if (tests) return testHit;
+        if (heavy) note("heavy", project);
+      }
       if (container?.heavy && heavy) {
-        if (container.heavy === "build") return { kind: "build", project };
-        return heavy;
+        if (container.heavy === "build") note("build", project);
+        else note("heavy", project);
       }
       if (container?.command) {
         const match = classify(container.command, { ...scan, sources: null }, cwd, project, depth + 1);
-        if (match) return match;
+        if (absorb(match)) return testHit;
       }
     }
 
@@ -452,7 +480,7 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
     for (const payload of payloads) {
       if (!payload) continue;
       const match = classify(payload, scan, cwd, project, depth + 1);
-      if (match) return match;
+      if (absorb(match)) return testHit;
     }
     if (["cd", "pushd"].includes(name) && !query && !pipeOrBackground.has(after) && !pipeOrBackground.has(before)) {
       const target = words.find((word) => !word.value.startsWith("-"));
@@ -460,13 +488,13 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
         cwd = physical(path.resolve(cwd, target.value));
         if (!project) {
           project = projectAt(scan.scope, cwd);
-          if (project && next !== undefined && matchesDeny(command.slice(next), scan.scope)) return { kind: "heavy", project };
+          if (project && next !== undefined && matchesDeny(command.slice(next), scan.scope)) note("heavy", project);
         }
       }
     }
     before = after;
   }
-  return null;
+  return finish();
 }
 
 function projectAllows(scope, project, kind) {
@@ -513,7 +541,8 @@ export function refusal(command, cwd, scope) {
     return `Firstmate: The repository's own tests run only in CI, never on this machine. ${guidance}`;
   }
   if (hit) {
-    if ((hit.kind === "build" || hit.kind === "typecheck") && projectAllows(scope, hit.project, hit.kind)) return;
+    const lanes = hit.lanes ?? [hit.kind];
+    if (lanes.length > 0 && lanes.every((lane) => projectAllows(scope, hit.project, lane))) return;
     if (consumeGrant(scope, command, false)) return;
     const guidance = scope.message ?? "Use the remote runner or wait for the PR check.";
     return "Firstmate: Local tests, project typechecks, and builds are disabled for " + hit.project + ". " + guidance + " Ask firstmate for a one-time grant to run this command.";

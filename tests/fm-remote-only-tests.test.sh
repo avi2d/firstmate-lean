@@ -214,6 +214,16 @@ result=$(hook "$tmp/projects/listed" 'npx tsc --noEmit' "$scope")
 assert_contains "$result" '"permissionDecision":"deny"' "a build-only allow opened typecheck"
 pass "a build-only allow does not open typecheck"
 
+cat > "$tmp/projects/listed/package.json" <<'JSON'
+{"scripts": {"test": "npm run build:test && npm run test:contract && npm run test:integration", "build:test": "tsc -p tsconfig.build.json", "test:contract": "vitest run", "test:integration": "vitest run"}}
+JSON
+printf 'listed allow=build,typecheck\n' > "$tmp/remote-only-tests"
+scope=$(node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed "$tests_guard_off")
+result=$(hook "$tmp/projects/listed" 'bun run test' "$scope")
+assert_contains "$result" '"permissionDecision":"deny"' "a build allow opened a test script that starts with a build step"
+[ -z "$(hook "$tmp/projects/listed" 'npm run build:test' "$scope")" ] || fail "a build allow refused the pure build step inside a mixed test script"
+pass "a build allow does not open a test script that mixes a build step with test steps"
+
 printf 'listed allow=test\n' > "$tmp/remote-only-tests"
 if node "$policy" scope "$tmp/remote-only-tests" "$tmp/projects" listed >/dev/null 2>&1; then
   fail "an allow token naming tests was accepted"

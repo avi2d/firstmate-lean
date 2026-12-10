@@ -1273,6 +1273,8 @@ Put each project to restrict on its own line using its exact registry name.
 Names start with a letter, digit, or underscore and use only letters, digits, underscores, dots, and hyphens.
 A line can carry `allow=build`, `allow=typecheck`, or `allow=build,typecheck` after the name.
 The named lanes run locally while tests stay refused.
+A package script counts as a named lane only when every command it expands to stays in a named lane.
+A test step denies the whole script.
 A line without the token refuses builds and typechecks.
 To tell workers how to run checks remotely, add one optional `message=` line with nonempty text and no control characters.
 For a runner the built-in rules cannot recognize, add a `deny=` line, such as `deny=scripts/opaque-checks.mjs`.
