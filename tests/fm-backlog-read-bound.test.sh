@@ -181,7 +181,7 @@ pass "a padded-zero bound falls back to the default instead of disabling the dea
 # --- a bound hit is not absence ---------------------------------------------
 #
 # Turning a hang into a fast 124 reaches every caller that reads a non-zero row
-# status as "this row does not exist". bin/fm-captain-hold.sh's hold path is the
+# status as "this row does not exist". bin/fm-person-hold.sh's hold path is the
 # one where that misreading corrupts: it would create a task that already
 # exists. The bound must stop the command instead.
 
@@ -199,7 +199,7 @@ PATH="$CAPTAIN_FAKEBIN:$BASE_PATH" FM_HOME="$CAPTAIN" \
   FM_STATE_OVERRIDE="$CAPTAIN/state" FM_DATA_OVERRIDE="$CAPTAIN/data" \
   FM_CONFIG_OVERRIDE="$CAPTAIN/config" FM_BACKLOG_ROW_TIMEOUT_SECS="$BOUND_SECS" \
   FM_TEST_TASKS_AXI_ADD_LOG="$ADD_LOG" \
-  "$ROOT/bin/fm-captain-hold.sh" hold wedged-hold --title 'Wedged hold' --reason 'backend wedged' \
+  "$ROOT/bin/fm-person-hold.sh" hold wedged-hold --title 'Wedged hold' --reason 'backend wedged' \
   > "$HOLD_OUT" 2>&1 || HOLD_STATUS=$?
 
 [ "$HOLD_STATUS" -ne 0 ] \
@@ -210,7 +210,7 @@ case "$(cat "$HOLD_OUT")" in
   *wedged-hold*bound*) ;;
   *) fail "the refusal must name the item and the bound it hit, got: $(cat "$HOLD_OUT")" ;;
 esac
-pass "a bound hit stops a captain hold loudly instead of being read as a missing task"
+pass "a bound hit stops a person hold loudly instead of being read as a missing task"
 
 # The teardown gate reaches a row read through the same resolver, so the bound
 # hit has to survive the command substitution that carries the resolved id.
@@ -227,7 +227,7 @@ VERIFY_STATUS=0
 PATH="$CAPTAIN_FAKEBIN:$BASE_PATH" FM_HOME="$CAPTAIN" \
   FM_STATE_OVERRIDE="$CAPTAIN/state" FM_DATA_OVERRIDE="$CAPTAIN/data" \
   FM_CONFIG_OVERRIDE="$CAPTAIN/config" FM_BACKLOG_ROW_TIMEOUT_SECS="$BOUND_SECS" \
-  "$ROOT/bin/fm-captain-hold.sh" verify wedged-origin > "$VERIFY_OUT" 2>&1 || VERIFY_STATUS=$?
+  "$ROOT/bin/fm-person-hold.sh" verify wedged-origin > "$VERIFY_OUT" 2>&1 || VERIFY_STATUS=$?
 
 [ "$VERIFY_STATUS" -ne 0 ] \
   || fail "verify must not attest an inventory it could not read: $(cat "$VERIFY_OUT")"
@@ -259,7 +259,7 @@ printf 'wedged-req\n' \
   | PATH="$REQ_FAKEBIN:$BASE_PATH" FM_HOME="$REQ" \
     FM_STATE_OVERRIDE="$REQ/state" FM_DATA_OVERRIDE="$REQ/data" \
     FM_CONFIG_OVERRIDE="$REQ/config" FM_BACKLOG_ROW_TIMEOUT_SECS="$BOUND_SECS" \
-    "$ROOT/bin/fm-captain-hold.sh" reconcile-requests --source-id probe --source 'test capture' \
+    "$ROOT/bin/fm-person-hold.sh" reconcile-requests --source-id probe --source 'test capture' \
     > "$REQ_OUT" 2>&1 || REQ_STATUS=$?
 
 [ "$REQ_STATUS" -ne 0 ] \
@@ -347,7 +347,7 @@ PATH="$MIG_FAKEBIN:$BASE_PATH" FM_HOME="$MIG" \
   FM_STATE_OVERRIDE="$MIG/state" FM_DATA_OVERRIDE="$MIG/data" \
   FM_CONFIG_OVERRIDE="$MIG/config" FM_BACKLOG_ROW_TIMEOUT_SECS="$BOUND_SECS" \
   FM_TEST_PREFIXED_GLOB='bd-*' \
-  "$ROOT/bin/fm-captain-hold.sh" verify wedged-origin > "$VERIFY_MIG_OUT" 2>&1 || VERIFY_MIG_STATUS=$?
+  "$ROOT/bin/fm-person-hold.sh" verify wedged-origin > "$VERIFY_MIG_OUT" 2>&1 || VERIFY_MIG_STATUS=$?
 
 [ "$VERIFY_MIG_STATUS" -ne 0 ] \
   || fail "verify must not attest an inventory whose migrated-prefix read wedged: $(cat "$VERIFY_MIG_OUT")"

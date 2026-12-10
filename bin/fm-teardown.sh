@@ -18,8 +18,8 @@
 # None of this loosens the landed-work gates below: the transition runs only on
 # the paths that already proceed to remove the record.
 # The close - and only the close - is replaced by `tasks-axi reopen` with the
-# deliverable recorded while the backlog item is still an open captain call
-# (bin/fm-captain-hold.sh `open` owns that predicate), because the policy holds
+# deliverable recorded while the backlog item is still an open person call
+# (bin/fm-person-hold.sh `open` owns that predicate), because the policy holds
 # the very work item a question gates and cleanup must never retire the
 # captain's own question.
 # NOTE: this uses `open`'s silent default and depends only on its unchanged
@@ -29,7 +29,7 @@
 # `mode=retain`, so an interrupted cleanup replays the retention rather than a
 # close. "Cannot tell" refuses before any destructive step, --force does not
 # lift the deferral (it authorizes discarding unlanded WORK, never the
-# captain's question), and bin/fm-captain-hold.sh answer stays the only act
+# captain's question), and bin/fm-person-hold.sh answer stays the only act
 # that closes the call.
 # REFUSES if the worktree holds work that has not LANDED, because cleanup
 # hard-resets/removes the worktree and kills its processes. Work has landed when it is
@@ -694,19 +694,19 @@ if [ "$TEARDOWN_BACKLOG_APPLIES" = 1 ]; then
   fi
   [ "$TEARDOWN_LEGACY_PENDING" = 1 ] || TEARDOWN_META_SPAWN_GEN=$FM_BACKLOG_META_SPAWN_GEN
 fi
-# Cleanup never closes a captain call (see the header). Asked here, before any
+# Cleanup never closes a person call (see the header). Asked here, before any
 # destructive step, so "cannot tell" can refuse while everything is intact.
 TEARDOWN_BACKLOG_TRANSITION=close
 if [ "$TEARDOWN_BACKLOG_APPLIES" = 1 ]; then
   TEARDOWN_CAPTAIN_OPEN_STATUS=0
   TEARDOWN_CAPTAIN_OPEN_OUT=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
     FM_DATA_OVERRIDE="$DATA" FM_CONFIG_OVERRIDE="$CONFIG" \
-    "$SCRIPT_DIR/fm-captain-hold.sh" open "$ID" 2>&1) || TEARDOWN_CAPTAIN_OPEN_STATUS=$?
+    "$SCRIPT_DIR/fm-person-hold.sh" open "$ID" 2>&1) || TEARDOWN_CAPTAIN_OPEN_STATUS=$?
   case "$TEARDOWN_CAPTAIN_OPEN_STATUS" in
     0) TEARDOWN_BACKLOG_TRANSITION=retain ;;
     1) ;;
     *)
-      echo "error: task $ID cannot be torn down because whether its backlog item is still held for the captain could not be read; fix that read and retry rather than risk closing a captain call with no recorded answer" >&2
+      echo "error: task $ID cannot be torn down because whether its backlog item is still held for the person could not be read; fix that read and retry rather than risk closing a person call with no recorded answer" >&2
       [ -z "$TEARDOWN_CAPTAIN_OPEN_OUT" ] || printf '%s\n' "$TEARDOWN_CAPTAIN_OPEN_OUT" >&2
       exit 1
       ;;
@@ -767,11 +767,11 @@ remove_pr_poll_artifacts() {
     "$state_dir/$id.merge-authority" "$state_dir/$id.check-trust" || return 1
 }
 
-scout_captain_gate_verify() {
+research_user_gate_verify() {
   FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_DATA_OVERRIDE="$DATA" \
-    FM_CONFIG_OVERRIDE="$CONFIG" "$SCRIPT_DIR/fm-captain-hold.sh" verify "$ID" >/dev/null && return 0
-  echo "REFUSED: scout task $ID has not passed the captain-call completion gate." >&2
-  echo "Inventory its report and any visual review through bin/fm-captain-hold.sh before teardown." >&2
+    FM_CONFIG_OVERRIDE="$CONFIG" "$SCRIPT_DIR/fm-person-hold.sh" verify "$ID" >/dev/null && return 0
+  echo "REFUSED: scout task $ID has not passed the person-call completion gate." >&2
+  echo "Inventory its report and any visual review through bin/fm-person-hold.sh before teardown." >&2
   return 1
 }
 
@@ -786,7 +786,7 @@ remote_worker_teardown() {
   kind=$TEARDOWN_META_KIND
   [ -n "$route" ] && [ -n "$host" ] || { echo "REFUSED: remote worker metadata is incomplete" >&2; return 1; }
   [ "$(fm_remote_registry_field "$DATA/remote-homes.md" "$route" host 2>/dev/null || true)" = "$host" ] \
-    || { echo "REFUSED: remote worker $ID's execution home $route is not registered for host $host" >&2; return 1; }
+    || { echo "REFUSED: remote worker $ID's machine $route is not registered for host $host" >&2; return 1; }
   [ "$TEARDOWN_LEGACY_PENDING" != 1 ] \
     || { echo "REFUSED: remote worker $ID's record has no spawn_gen; relaunch it to publish an incarnation, then retry" >&2; return 1; }
   mode=$(fm_meta_get "$META" mode)
@@ -805,10 +805,10 @@ remote_worker_teardown() {
     elif [ "$FORCE" = --force ]; then
       [ "$TEARDOWN_BACKLOG_TRANSITION" = retain ] || done_args=(--note discarded)
     else
-      echo "REFUSED: scout task $ID's report has not reached this home at $DATA/$ID/report.md; wait for its status feed, or use --force after explicit discard approval" >&2
+      echo "REFUSED: scout task $ID's report has not reached this instance at $DATA/$ID/report.md; wait for its status feed, or use --force after explicit discard approval" >&2
       return 1
     fi
-    [ "$FORCE" = --force ] || scout_captain_gate_verify || return 1
+    [ "$FORCE" = --force ] || research_user_gate_verify || return 1
   elif [ "$mode" = local-only ]; then
     done_args=(--note "local main")
   elif [ -n "$pr_url" ]; then
@@ -1007,7 +1007,7 @@ if [ "$TEARDOWN_LEGACY_PENDING" = 1 ]; then
     dead|missing) ;;
     *)
       echo "REFUSED: task $ID's record predates spawn_gen and its recorded endpoint reads '$TEARDOWN_LEGACY_ENDPOINT', not confidently dead or agent-less; --legacy-record teardown is refused while an agent may still be bound to it. Nothing was changed." >&2
-      echo "Reconcile the endpoint first (bin/fm-crew-state.sh $ID), or relaunch the task to publish an unambiguous incarnation, then retry teardown." >&2
+      echo "Reconcile the endpoint first (bin/fm-worker-state.sh $ID), or relaunch the task to publish an unambiguous incarnation, then retry teardown." >&2
       exit 1
       ;;
   esac
@@ -1304,7 +1304,7 @@ backlog_refresh_reminder() {
     backlog_display="${DATA%/}/backlog.md"
   fi
   if [ "$BACKLOG_CLOSED" = 1 ] && [ "$BACKLOG_TRANSITION" = retain ]; then
-    printf '%s\n' "Backlog: $ID stays open in $backlog_display, still held for the captain with its deliverable recorded. Relay the question and close it only with bin/fm-captain-hold.sh answer."
+    printf '%s\n' "Backlog: $ID stays open in $backlog_display, still held for the person with its deliverable recorded. Relay the question and close it only with bin/fm-person-hold.sh answer."
   elif [ "$BACKLOG_CLOSED" = 1 ]; then
     printf '%s\n' "Backlog: $ID is closed in $backlog_display."
   else
@@ -1572,7 +1572,7 @@ read_worktree_dirt() {
       return "$TEARDOWN_WORKTREE_SAFETY_LOCK_BLOCKED"
     fi
     echo "REFUSED: cannot inspect worktree $WT for uncommitted changes." >&2
-    echo "Restore the git index state, or get the captain's explicit OK to discard, then --force." >&2
+    echo "Restore the git index state, or get the person's explicit OK to discard, then --force." >&2
     return 1
   fi
 }
@@ -1592,7 +1592,7 @@ validate_worktree_teardown_safety() {
       return "$TEARDOWN_WORKTREE_SAFETY_LOCK_BLOCKED"
     fi
     echo "REFUSED: cannot inspect worktree $WT for commits not on a remote." >&2
-    echo "Restore the git index state, or get the captain's explicit OK to discard, then --force." >&2
+    echo "Restore the git index state, or get the person's explicit OK to discard, then --force." >&2
     return 1
   fi
   # Dirty work refuses either way, so only a clean copy is worth the network.
@@ -1606,7 +1606,7 @@ validate_worktree_teardown_safety() {
         return "$TEARDOWN_WORKTREE_SAFETY_LOCK_BLOCKED"
       fi
       echo "REFUSED: cannot inspect worktree $WT for commits not on a remote." >&2
-      echo "Restore the git index state, or get the captain's explicit OK to discard, then --force." >&2
+      echo "Restore the git index state, or get the person's explicit OK to discard, then --force." >&2
       return 1
     fi
   fi
@@ -1619,7 +1619,7 @@ validate_worktree_teardown_safety() {
         return "$TEARDOWN_WORKTREE_SAFETY_LOCK_BLOCKED"
       fi
       echo "REFUSED: cannot inspect worktree $WT for commits not on $DEFAULT." >&2
-      echo "Restore the git index state, or get the captain's explicit OK to discard, then --force." >&2
+      echo "Restore the git index state, or get the person's explicit OK to discard, then --force." >&2
       return 1
     fi
     unmerged=$(printf '%s\n' "$unmerged_raw" | head -5)
@@ -1628,13 +1628,13 @@ validate_worktree_teardown_safety() {
       [ -n "$dirty" ] && report_worktree_dirt "$dirty"
       [ -n "$unmerged" ] && printf 'commits not yet on %s:\n%s\n' "$DEFAULT" "$unmerged" >&2
       report_remote_refresh_failure
-      echo "Merge the branch into local $DEFAULT first (bin/fm-merge-local.sh after the captain approves), or push to a fork/remote, or get the captain's explicit OK to discard, then --force." >&2
+      echo "Merge the branch into local $DEFAULT first (bin/fm-merge-local.sh after the person approves), or push to a fork/remote, or get the person's explicit OK to discard, then --force." >&2
       return 1
     fi
   elif [ -n "$dirty" ]; then
     echo "REFUSED: worktree $WT has uncommitted changes." >&2
     report_worktree_dirt "$dirty"
-    echo "Commit them (or get the captain's explicit OK to discard, then --force)." >&2
+    echo "Commit them (or get the person's explicit OK to discard, then --force)." >&2
     return 1
   elif [ -n "$unpushed" ]; then
     branch=${TEARDOWN_WORKTREE_BRANCH_FOR_SAFETY:-}
@@ -1654,7 +1654,7 @@ validate_worktree_teardown_safety() {
         fi
       else
         echo "REFUSED: worktree $WT has work not on any remote and not landed." >&2
-        echo "Push the branch, land its PR, or get the captain's explicit OK to discard, then --force." >&2
+        echo "Push the branch, land its PR, or get the person's explicit OK to discard, then --force." >&2
       fi
       printf 'unpushed commits:\n%s\n' "$unpushed" >&2
       report_remote_refresh_failure
@@ -1710,7 +1710,7 @@ validate_worktree_teardown_safety() {
 NM_TEARDOWN_TIMEOUT=${FM_TEARDOWN_NM_TIMEOUT:-10}
 case "$NM_TEARDOWN_TIMEOUT" in ''|*[!0-9]*) NM_TEARDOWN_TIMEOUT=10 ;; esac
 # How many of the most recent `no-mistakes runs` rows the parked-run
-# continuation proof may scan, mirroring bin/fm-crew-state.sh's limit posture
+# continuation proof may scan, mirroring bin/fm-worker-state.sh's limit posture
 # (generous: rows of other branches interleave freely in the real ledger).
 NM_TEARDOWN_RUNS_LIMIT=${FM_TEARDOWN_NM_RUNS_LIMIT:-200}
 case "$NM_TEARDOWN_RUNS_LIMIT" in ''|*[!0-9]*) NM_TEARDOWN_RUNS_LIMIT=200 ;; esac
@@ -1792,7 +1792,7 @@ task_status_is_run_not_found() {  # <status-error> <run-id>
 # Abort THIS task's own parked no-mistakes run before the worker that would
 # have answered its gate is removed, so no run is left orphaned holding a
 # fleet slot. Only KIND=ship drives a no-mistakes validation of its own
-# worktree (scouts never do, mirroring bin/fm-crew-state.sh);
+# worktree (scouts never do, mirroring bin/fm-worker-state.sh);
 # a run not attributed to this exact branch+head is left completely alone.
 conclude_task_no_mistakes_run() {  # <worktree>
   local wt=$1 out run_id
@@ -2147,13 +2147,13 @@ require_exclusive_worktree_slot_record() {
     0) ;;
     1) return 0 ;;
     *)
-      echo "REFUSED: cannot resolve the Firstmate home; nothing was changed" >&2
+      echo "REFUSED: cannot resolve the Firstmate instance; nothing was changed" >&2
       return 1
       ;;
   esac
   echo "REFUSED: task $record_id's recorded worktree $slot is also task $FM_WORKTREE_OTHER_ID's recorded $FM_WORKTREE_OTHER_FIELD." >&2
   echo "Returning that pool slot would kill $FM_WORKTREE_OTHER_ID's processes and reset its copy, so nothing was changed - not even with --force." >&2
-  echo "Reconcile whichever record is wrong (bin/fm-crew-state.sh $record_id; bin/fm-crew-state.sh $FM_WORKTREE_OTHER_ID), then re-run teardown." >&2
+  echo "Reconcile whichever record is wrong (bin/fm-worker-state.sh $record_id; bin/fm-worker-state.sh $FM_WORKTREE_OTHER_ID), then re-run teardown." >&2
   return 1
 }
 
@@ -2366,7 +2366,7 @@ if [ "$KIND" = scout ] && [ "$FORCE" != "--force" ]; then
   REPORT="$DATA/$ID/report.md"
   if [ ! -f "$REPORT" ]; then
     echo "REFUSED: scout task $ID has no report at $REPORT." >&2
-    echo "The report is the work product. Have the crewmate write it, or use --force after explicit discard approval." >&2
+    echo "The report is the work product. Have the worker write it, or use --force after explicit discard approval." >&2
     exit 1
   fi
   if ! grep -Eq '^#{1,6}[[:space:]]+References[[:space:]]*$' "$REPORT"; then
@@ -2374,7 +2374,7 @@ if [ "$KIND" = scout ] && [ "$FORCE" != "--force" ]; then
     echo "Add a \"## References\" heading listing the sources the findings rely on, then run teardown again." >&2
     exit 1
   fi
-  fm_home_is_execution_home || scout_captain_gate_verify || exit 1
+  fm_home_is_execution_home || research_user_gate_verify || exit 1
 fi
 
 TEARDOWN_PR_RESULT=
@@ -2628,7 +2628,7 @@ elif [ -d "$WT" ]; then
   # Kills remaining processes in the worktree (including the agent), resets, returns
   # to pool. treehouse resolves the pool from the working directory, so run it from
   # the project. teardown_treehouse_return tolerates transient and stale git locks
-  # left by a killed crew process; see the script header for retry and stale-lock proof.
+  # left by a killed worker process; see the script header for retry and stale-lock proof.
   post_lock_cleanup_check=
   if [ "$FORCE" != "--force" ] && [ "$KIND" != scout ]; then
     post_lock_cleanup_check=validate_worktree_teardown_safety

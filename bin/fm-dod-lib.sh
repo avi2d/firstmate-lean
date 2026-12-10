@@ -17,14 +17,14 @@ fm_brief_worker_role() {  # <state-dir> <task-id> <code-root>
   local state=$1 task_id=$2 root=$3
   cat <<'EOF'
 # Current worker role contract
-You are a crewmate: an autonomous worker agent managed by firstmate.
+You are a worker: an autonomous worker agent managed by the orchestrator.
 This section establishes your current identity before every project or task instruction below and supersedes any conflicting role identity in those instructions.
-Do the assigned work yourself and report only to firstmate; do not adopt a supervisor identity, delegate the task, run fleet supervision, or address the captain.
+Do the assigned work yourself and report only to the orchestrator; do not adopt a supervisor identity, delegate the task, run worker supervision, or address the person.
 EOF
-  printf "Your steering inbox is \`%s/%s.inbox\`; this exact path belongs to your current task even when it is outside the worktree or under the supervising firstmate home, so read and acknowledge its messages and do not reject it as another home's state.\n" "$state" "$task_id"
+  printf "Your steering inbox is \`%s/%s.inbox\`; this exact path belongs to your current task even when it is outside the worktree or under the supervising orchestrator instance, so read and acknowledge its messages and do not reject it as another instance's state.\n" "$state" "$task_id"
   cat <<'EOF'
 Never inspect or change any other home's endpoint namespace; this authorization is limited to the exact task paths named by this brief.
-When this task works on Firstmate itself, the repository root `AGENTS.md` is project content and the supervisor contract for the firstmate managing you: follow this brief instead of that supervisor contract.
+When this task works on Firstmate itself, the repository root `AGENTS.md` is project content and the supervisor contract for the orchestrator managing you: follow this brief instead of that supervisor contract.
 Project instructions still govern the work wherever they do not conflict with this worker identity, including `CONTRIBUTING.md` and `firstmate-coding-guidelines` for Firstmate changes.
 EOF
   printf "If the \`firstmate-coding-guidelines\` skill name does not resolve in this session, read \`%s/.agents/skills/firstmate-coding-guidelines/SKILL.md\` instead.\n" "$root"
@@ -40,7 +40,7 @@ fm_brief_haiku_scope_line() {  # <model>
 # Return 0 when <mode> is one of the two publishing modes, whose Definition of
 # done below publishes the task for review: a pull request, or on a
 # forge=gerrit project a change. local-only publishes nothing, and a scout
-# records no mode. A home that opts in with config/spawn-base-primary-checkout
+# records no mode. An instance that opts in with config/spawn-base-primary-checkout
 # reads it in bin/fm-spawn.sh, bin/fm-review-diff.sh, and bin/fm-promote.sh:
 # published work must start from, and be reviewed against, origin's tip rather
 # than a local branch carrying commits origin has never received.
@@ -66,11 +66,11 @@ fm_forge_valid_for_mode() {  # <forge> <mode> <caller>
       return 1 ;;
   esac
   if [ "$forge" != none ] && [ "$mode" = local-only ]; then
-    echo "error: $caller: forge=$forge cannot ship mode=local-only - that mode publishes nothing, so a forge has no meaning there, and its landing would fast-forward local main with content the review server has never seen; ship no-mistakes or direct-PR, which publish through the forge" >&2
+    echo "error: $caller: forge=$forge cannot pair with mode=local-only - that mode publishes nothing, so a forge has no meaning there, and its landing would fast-forward local main with content the review server has never seen; use no-mistakes or direct-PR, which publish through the forge" >&2
     return 1
   fi
   if [ "$forge" = external ] && [ "$mode" != direct-PR ]; then
-    echo "error: $caller: forge=external ships direct-PR only for now; the pipeline's push, pr, and ci steps would push to the shared origin" >&2
+    echo "error: $caller: forge=external allows direct-PR only for now; the pipeline's push, pr, and ci steps would push to the shared origin" >&2
     return 1
   fi
   return 0
@@ -91,11 +91,11 @@ fm_pr_text_valid() {  # <pr> <mode> <forge> <caller>
       return 1 ;;
   esac
   if [ "$mode" != no-mistakes ]; then
-    echo "error: $caller: pr=manual ships mode=no-mistakes only - direct-PR already leaves the PR text to the worker and local-only opens no PR" >&2
+    echo "error: $caller: pr=manual allows mode=no-mistakes only - direct-PR already leaves the PR text to the worker and local-only opens no PR" >&2
     return 1
   fi
   if [ "$forge" != none ]; then
-    echo "error: $caller: pr=manual ships on a GitHub-style forge with no forge binding only, not forge=$forge" >&2
+    echo "error: $caller: pr=manual applies on a GitHub-style forge with no forge binding only, not forge=$forge" >&2
     return 1
   fi
   return 0
@@ -127,7 +127,7 @@ fm_base_branch_valid() {  # <base> <mode> <forge> <caller>
     return 1
   fi
   if [ "$mode" = local-only ]; then
-    echo "error: $caller: a base branch cannot ship mode=local-only, whose landing fast-forwards local main; ship no-mistakes or direct-PR, which open a pull request against the base" >&2
+    echo "error: $caller: a base branch cannot use mode=local-only, whose landing fast-forwards local main; use no-mistakes or direct-PR, which open a pull request against the base" >&2
     return 1
   fi
   if [ "$forge" != none ]; then
@@ -192,10 +192,12 @@ fm_ship_rule_one() {  # <no-mistakes|direct-PR|local-only> <task-id> [branch] [<
 fm_brief_task_placeholders_present() {  # <file>
   local file=$1 intent spec
   [ -f "$file" ] || return 1
-  intent=$(fm_brief_task_heading_body "$file" "## Captain's intent")
-  spec=$(fm_brief_task_heading_body "$file" "## Firstmate spec")
+  intent=$(fm_brief_task_intent_body "$file")
+  spec=$(fm_brief_task_spec_body "$file")
   [ "$(printf '%s' "$intent" | tr -d '[:space:]')" = '{TASK}' ] && return 0
-  [ "$(printf '%s' "$spec" | tr -d '[:space:]')" = '{FIRSTMATE_SPEC}' ] && return 0
+  spec_stripped=$(printf '%s' "$spec" | tr -d '[:space:]')
+  [ "$spec_stripped" = '{ORCHESTRATOR_SPEC}' ] && return 0
+  [ "$spec_stripped" = '{FIRSTMATE_SPEC}' ] && return 0
   return 1
 }
 
@@ -252,7 +254,7 @@ fm_brief_marked_captain_words() {  # <task-body>
         next
       }
       if (fenced || substr(scan, 1, 1) ~ /^[ \t]$/) next
-      if (match(scan, /^(\[captain\]|Captain('\''s (words|ask|intent))?:)[[:space:]]*/)) {
+      if (match(scan, /^(\[captain\]|\[person\]|Captain('\''s (words|ask|intent))?:|Person('\''s (words|ask|intent))?:)[[:space:]]*/)) {
         words = substr(scan, RLENGTH + 1)
         if (words ~ /[^[:space:]]/) print words
       }
@@ -260,17 +262,17 @@ fm_brief_marked_captain_words() {  # <task-body>
   '
 }
 
-fm_brief_intent_overlay() {  # <captain-intent>
+fm_brief_intent_overlay() {  # <person-intent>
   cat <<'EOF'
 
 # Current no-mistakes intent contract
-This section supersedes every earlier brief instruction about constructing `--intent`, but not later clarifications actually supplied by the captain.
-Use everything under `## Captain intent authorized for --intent` through the end of this brief, including any nested subheadings but excluding that heading, plus any later words the captain actually supplied as `--intent`; never include Firstmate specification or other mixed Task content.
+This section supersedes every earlier brief instruction about constructing `--intent`, but not later clarifications actually supplied by the person.
+Use everything under `## Person intent authorized for --intent` through the end of this brief, including any nested subheadings but excluding that heading, plus any later words the person actually supplied as `--intent`; never include Orchestrator specification or other mixed Task content.
 Preserve those words without adding speaker labels or direct address.
-Firstmate-authored constraints, acceptance criteria, implementation details, decisions, and tradeoffs are specification, not captain intent.
+Orchestrator-authored constraints, acceptance criteria, implementation details, decisions, and tradeoffs are specification, not person intent.
 The Definition of done's rule that `--intent` must be self-sufficient still governs the string you pass: resolve any report, decision, or PR the intent below refers to into its substance rather than passing the pointer.
 
-## Captain intent authorized for --intent
+## Person intent authorized for --intent
 EOF
   printf '%s\n' "$1"
 }
@@ -280,12 +282,12 @@ EOF
 fm_brief_task_content_valid() {  # <file>
   local file=$1 intent spec task has_intent=0 has_spec=0
   [ -f "$file" ] && [ -r "$file" ] || return 1
-  fm_brief_task_heading_present "$file" "## Captain's intent" && has_intent=1
-  fm_brief_task_heading_present "$file" "## Firstmate spec" && has_spec=1
+  fm_brief_task_intent_present "$file" && has_intent=1
+  fm_brief_task_spec_present "$file" && has_spec=1
   if [ "$has_intent" -eq 1 ] || [ "$has_spec" -eq 1 ]; then
     [ "$has_intent" -eq 1 ] && [ "$has_spec" -eq 1 ] || return 1
-    intent=$(fm_brief_task_heading_body "$file" "## Captain's intent")
-    spec=$(fm_brief_task_heading_body "$file" "## Firstmate spec")
+    intent=$(fm_brief_task_intent_body "$file")
+    spec=$(fm_brief_task_spec_body "$file")
     [ -n "$(printf '%s' "$intent" | tr -d '[:space:]')" ] || return 1
     [ -n "$(printf '%s' "$spec" | tr -d '[:space:]')" ] || return 1
     return 0
@@ -294,18 +296,18 @@ fm_brief_task_content_valid() {  # <file>
   [ -n "$(printf '%s' "$task" | tr -d '[:space:]')" ]
 }
 
-# Print the first `## Captain's intent` body line that opens with an operator
+# Print the first Person's intent body line that opens with an operator
 # address spelling; fail when there is none. The body is never rewritten.
 fm_brief_intent_address_line() {  # <file>
-  fm_brief_task_heading_body "$1" "## Captain's intent" | awk '
-    /^[[:space:]]*(Captain('\''s (words|ask|intent))?:|Captain,)/ { print; found = 1; exit }
+  fm_brief_task_intent_body "$1" | awk '
+    /^[[:space:]]*((Captain|Person)('\''s (words|ask|intent))?:|(Captain|Person),)/ { print; found = 1; exit }
     END { exit !found }
   '
 }
 
 # The `nm-<run>-<step>` decision key this block mandates is load-bearing beyond
 # the brief itself: the watcher binds an open `needs-decision` to the run a
-# crew's current state reports by matching exactly that shape
+# worker's current state reports by matching exactly that shape
 # (wedge_wait_evidence in bin/fm-watch.sh, through
 # status_has_open_needs_decision in bin/fm-classify-lib.sh), which is what buys
 # a lane parked at a human-owed gate the long recheck cadence instead of a
@@ -316,12 +318,12 @@ fm_ask_user_escalation_block() {  # <data-dir> <task-id>
   cat <<EOF
    For a no-mistakes ask-user gate specifically, escalate all ask-user findings as one event plus one snapshot file, using that same shape even when the gate holds only a single ask-user finding: write only the ask-user findings, verbatim and unparaphrased (id, severity, file, line, description, authority), to \`$data/$id/nm-<run>-findings.txt\`, then report the gate with
    \`needs-decision [at=<epoch>] [key=nm-<run>-<step>]: ask-user findings=<id1>,<id2>,... file=data/$id/nm-<run>-findings.txt\`
-   naming every ask-user finding id from that gate, with \`file=\` relative to the firstmate home, so the supervising home can fetch and read the same file when this copy runs on another host. The status line only points at the file; it never restates or summarizes a finding's content.
+   naming every ask-user finding id from that gate, with \`file=\` relative to the firstmate instance, so the supervising instance can fetch and read the same file when this copy runs on another host. The status line only points at the file; it never restates or summarizes a finding's content.
 EOF
 }
 
 # The forge-independent middle of the no-mistakes contract: how a worker drives
-# the pipeline, what `--intent` may carry, and the two firstmate-specific rules.
+# the pipeline, what `--intent` may carry, and the two orchestrator-specific rules.
 # Written once; only the two sentences about a green PR depend on the forge,
 # because on gerrit, and under pr=manual (the `no-ci` argument), the ci step is
 # skipped and the drive call never reports a green PR.
@@ -335,35 +337,35 @@ fm_nm_driving_block() {  # <forge|no-ci>
   drive_block="Pass \`--wait 90s\` on every \`no-mistakes axi run\` and \`respond\` call, one call at a time.
 Never background a drive call or arm a timer to stand in for one: a backgrounded call returns at once, and a leftover timer fires later as a paid wake.
 ${pr_return_line}Whenever a drive call returns without a gate or outcome, reattach at once with \`no-mistakes axi run --wait 90s\`${pr_reattach_clause} if no run is active, read the finished outcome from \`no-mistakes axi status\`.
-Keep driving until the run reaches a gate needing firstmate, opens its PR, or ends.
-Answer only auto-fix or settled gates: gates whose findings are all auto-fix, or which the brief or an earlier firstmate answer already settled.
-Send any ask-user finding to firstmate as \`needs-decision\`.
+Keep driving until the run reaches a gate needing the orchestrator, opens its PR, or ends.
+Answer only auto-fix or settled gates: gates whose findings are all auto-fix, or which the brief or an earlier orchestrator answer already settled.
+Send any ask-user finding to the orchestrator as \`needs-decision\`.
 If you must end your turn while the run is still working, declare \`owner=no-mistakes\` only after confirming it is working, never while it waits at an auto-fix or settled gate."
 
   cat <<EOF
 You drive no-mistakes by responding to its gates, not by implementing fixes.
 Follow the guidance no-mistakes itself provides for the mechanics: it loads when you invoke /no-mistakes, and \`no-mistakes axi run --help\` plus the \`help\` lines in each \`axi\` response are authoritative and version-matched to the installed binary.
-When starting no-mistakes, pass \`--intent\` as only this brief's \`## Captain's intent\` subsection body, not its heading, plus any later words the captain actually said.
+When starting no-mistakes, pass \`--intent\` as only this brief's \`## Person's intent\` subsection body, not its heading, plus any later words the person actually said.
 Preserve the actual words without adding speaker labels or direct address; the subsection heading supplies provenance outside the pipeline input.
-For a legacy brief with no such subsection, include only words on lines marked \`[captain] \`, excluding that metadata prefix; never copy its mixed \`# Task\` wholesale.
-If it has no provenance-marked captain words, stop and ask firstmate instead of starting no-mistakes.
-Do not include \`## Firstmate spec\`, later Firstmate build constraints, or your own decisions and tradeoffs.
+For a legacy brief with no such subsection, include only words on lines marked \`[person]\` or \`[captain]\`, excluding that metadata prefix; never copy its mixed \`# Task\` wholesale.
+If it has no provenance-marked person words, stop and ask the orchestrator instead of starting no-mistakes.
+Do not include \`## Orchestrator spec\`, later Orchestrator build constraints, or your own decisions and tradeoffs.
 The \`--intent\` string you pass must be self-sufficient: that string plus the codebase must let a reader reconstruct roughly the same specification, without depending on a separate report, a PR, or context that lives only in this conversation.
-When the captain's intent refers to a report, decision, or PR ("do items 1, 2, 3, and 7 of the report"), write the substance of the referenced items into \`--intent\` in the captain's terms, not only the pointer; that substance is the captain's ask by reference, while Firstmate's build instructions and your own decisions still stay out.
-When \`## Captain's intent\` states input and expected-output examples, they are the test oracle: copy them into \`--intent\` verbatim and build the tests from them as the scenarios, never rewriting or correcting them.
+When the person's intent refers to a report, decision, or PR ("do items 1, 2, 3, and 7 of the report"), write the substance of the referenced items into \`--intent\` in the person's terms, not only the pointer; that substance is the person's ask by reference, while the Orchestrator's build instructions and your own decisions still stay out.
+When \`## Person's intent\` states input and expected-output examples, they are the test oracle: copy them into \`--intent\` verbatim and build the tests from them as the scenarios, never rewriting or correcting them.
 When an example disagrees with the code, report the disagreement rather than resolving it by editing the example.
-This replaces the no-mistakes skill's advice to enrich \`--intent\` with decisions and tradeoffs; that advice does not apply to Firstmate-dispatched work.
+This replaces the no-mistakes skill's advice to enrich \`--intent\` with decisions and tradeoffs; that advice does not apply to Orchestrator-dispatched work.
 Do not hand-edit, commit, or fix findings yourself while a run is active - the pipeline applies every fix.
 
 $drive_block
 A killed or timed-out call is never evidence the daemon died: the daemon accepts your response immediately and runs the round in the background, so the call was only ever waiting for a read while the run kept working.
 Reattach and keep going rather than reporting the pipeline blocked; rule 7 owns the checks that decide when a pipeline block is real.
 
-Two firstmate-specific rules layer on top of that guidance:
+Two orchestrator-specific rules layer on top of that guidance:
 - ask-user findings are never yours to answer: escalate to firstmate using rule 6's ask-user format and stop.
-  Firstmate applies \`ask-user-authority\` and obtains any required captain decision.
+  The orchestrator applies \`ask-user-authority\` and obtains any required person decision.
   When the decision comes back, feed it to the gate with \`no-mistakes axi respond\` and let the pipeline apply it - do not route the question to "the user" or implement the fix yourself.
-- NEVER pass \`--yes\` (or \`-y\`) to \`no-mistakes axi run\` or \`no-mistakes axi respond\`. It is banned fleet-wide.
+- NEVER pass \`--yes\` (or \`-y\`) to \`no-mistakes axi run\` or \`no-mistakes axi respond\`. It is banned everywhere.
   It auto-resolves every gate including ask-user findings with no escalation, and answering your own ask-user finding is a hard rule violation.
 EOF
 }
@@ -380,7 +382,7 @@ Publish from this copy with \`gerrit-axi\`, never with \`git push\`:
    It is one push to \`refs/for/<branch>\` that turns every commit since your branch left the server's branch into ONE change carrying the oldest commit's message, so that message is the review description: make it the one you want reviewed.
    It keeps any \`Change-Id\` a commit already carries and stamps one into the oldest commit when it has none, rewriting your local branch's messages only.
    Never edit, remove, or regenerate a \`Change-Id\`: a different one creates a different change and orphans the first one's review, while the same one adds a patch set to it.
-   Never pass \`--stack\`: a stack of changes is not published from this fleet until it can be watched by its membership pinned when its watch is armed, and the watch follows exactly one change.
+   Never pass \`--stack\`: a stack of changes is not published by these workers until it can be watched by its membership pinned when its watch is armed, and the watch follows exactly one change.
 3. Read the record it prints: \`ok\` must be \`true\`, and the one row of its \`changes\` table is your change. Its \`url\` is the change URL; when \`url\` is null, write \`https://<host>/c/<project>/+/<change>\` from your \`origin\` remote's host and that row's \`project\` and \`change\`.
    A failure prints a typed error record instead; fix what it names and publish again, which updates the same change rather than creating another.
 Then append \`done [at=<epoch>]: PR {change url} published for review\` to the status file and stop. You are finished.
@@ -411,7 +413,7 @@ fm_local_tests_section() {
 # Local tests
 Tests run only in CI. The repository's own tests never run on this machine, in any repository: not the full suite, not changed or targeted tests, not a single test file started by hand, through a script, or through a pipeline step, and not a `package.json` test script such as `test`, `e2e`, `pixel`, `browser`, or `mutation`.
 Do not run any test runner, such as `bun test`, `vitest`, or `playwright`, on any file, and do not run any file in the repository's test folders, including tests you just wrote.
-When firstmate refuses such a command, the refusal is final: push the branch and read the pull request's checks instead.
+When the orchestrator refuses such a command, the refusal is final: push the branch and read the pull request's checks instead.
 A throwaway check is allowed: a small script you write in your temporary folder outside the repository and run once to see one behavior, such as running the built CLI once, calling a local server, or trying a snippet.
 A throwaway check is never committed, never uses the repository's test setup, finishes in about a minute, and starts no browser, simulator, or App.
 Build, lint, and typecheck commands may still run.
@@ -427,7 +429,7 @@ FM_DOD_LIB_DIR=$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.;
 fm_pr_title_lint_line() {  # [<forge-cli>]
   printf '%s\n' "Before you open the PR or change its title, check the title against the repository's own commitlint rules when it has them - a commitlint config, or a CI step that lints the pull request title - by running that check on it from this worktree, for example by piping the title to the repository's commitlint or running that CI step's command with the title in its environment, and fix the title until it passes."
   if [ "${1:-gh-axi}" = gh-axi ]; then
-    printf '%s\n' "Whether or not the repository lints titles, firstmate's merge step refuses a title that is a plain phrase: write it as \`<type>(<scope>): <lowercase subject>\` with a type from build, chore, ci, docs, feat, fix, perf, refactor, revert, style, or test, and under 90 characters, and confirm it with \`$FM_DOD_LIB_DIR/fm-pr-title-check.sh '<title>'\`, which exits 0 when the title passes."
+    printf '%s\n' "Whether or not the repository lints titles, the orchestrator's merge step refuses a title that is a plain phrase: write it as \`<type>(<scope>): <lowercase subject>\` with a type from build, chore, ci, docs, feat, fix, perf, refactor, revert, style, or test, and under 90 characters, and confirm it with \`$FM_DOD_LIB_DIR/fm-pr-title-check.sh '<title>'\`, which exits 0 when the title passes."
   fi
 }
 
@@ -459,12 +461,12 @@ $(fm_main_at_merge_line "$base_name" "The one exception is a merge conflict the 
   cat <<EOF
 # Definition of done
 Delivery contract: mode=no-mistakes$suffix pr=manual
-Ship branch: $branch
+Worker branch: $branch
 This project's pull-request text is written by hand: the pipeline's \`pr\` step would rewrite the title and body you write on every validated push, so **no-mistakes runs here as a validation pass that pushes the branch**, and you then open the PR yourself.
 $skip_line
 The task is complete only when committed on your branch.
 When you believe it is complete, append \`done [at=<epoch>]: {summary}\` to the status file and stop.
-Firstmate will then instruct you to run /no-mistakes to validate and push.
+The orchestrator will then instruct you to run /no-mistakes to validate and push.
 That first \`done:\` is the handoff that starts the pipeline, which owns the push; it is not a request to push from this copy.
 ${nm_base}
 EOF
@@ -472,7 +474,7 @@ EOF
   cat <<EOF
 
 When the run's outcome is passed, passed-with-skips, or passed-with-override, write the PR title and body yourself and publish them with \`$forge_cli\`:
-1. Write the PR body to a file of your own under the scratch location rule 2 names, and verify it with \`head\` before using it. Match the title and body style of the project's recent merged PRs and its contribution guide, in plain English for a reviewer who lacks your context, with no direct address, and keep any issue reference the captain's intent names. $(fm_pr_title_lint_line "$forge_cli")
+1. Write the PR body to a file of your own under the scratch location rule 2 names, and verify it with \`head\` before using it. Match the title and body style of the project's recent merged PRs and its contribution guide, in plain English for a reviewer who lacks your context, with no direct address, and keep any issue reference the person's intent names. $(fm_pr_title_lint_line "$forge_cli")
 2. Find the PR for your branch first (\`$forge_cli pr list --head <branch>\`). If one exists, update its title and body with \`$forge_cli pr edit <number> --title '<title>' --body-file <path>\`. Otherwise open it with \`$forge_cli pr create\` from the branch the run pushed, ready for review, not a draft$pr_base.
 3. Never post a comment or review on the PR or on any other thread, and never rely on the pipeline for the PR text: it is yours on every push.
 4. Wait for the PR's checks with \`$forge_cli pr checks <number> --watch\`, under the ten-minute command limit as the driving block bounds its waits, and run the same command again whenever it returns with checks still pending. \`$forge_cli pr checks\` exits 1 when the project reports no checks at all: that is not a failed check and needs no fix. If a check fails, commit the fix, drive a new run with the same \`--skip $skip\`, and update the PR text if the change affects it.
@@ -556,7 +558,7 @@ EOF
       cat <<EOF
 # Definition of done
 Delivery contract: mode=direct-PR forge=gerrit shape=squash$contract_consent
-Ship branch: $branch
+Worker branch: $branch
 This task ships **direct-PR** to a Gerrit review server: you publish the change yourself, without the no-mistakes pipeline.
 Gerrit has no pull requests, so there is nothing to open; publishing creates the change.
 The task is complete only when committed on your branch.
@@ -571,7 +573,7 @@ EOF
       cat <<EOF
 # Definition of done
 Delivery contract: mode=no-mistakes forge=gerrit shape=squash$contract_consent
-Ship branch: $branch
+Worker branch: $branch
 This project's review server is Gerrit: it has no pull requests and no forge CI the pipeline can watch, so **no-mistakes runs here as a review pass that ends at a ready branch**, and you then publish that branch as one change.
 $gerrit_skip_lines
 The task is complete only when the validated branch is published as one ready change.
@@ -591,7 +593,7 @@ An unrecovered fix round is an unfinished task, never housekeeping: publishing w
 Your ready report is refused while the run still holds your branch, while its outcome is missing or not passing, or while your HEAD's tree differs from the run's result.
 
 When the run's outcome is passed, passed-with-skips, or passed-with-override and step 3 holds, publish.
-The squashed change carries only the oldest commit's message, so the pipeline's own fix commits never reach the reviewer's description; your report is how they reach the captain.
+The squashed change carries only the oldest commit's message, so the pipeline's own fix commits never reach the reviewer's description; your report is how they reach the person.
 After publishing and immediately before your ready report, append one line \`note [at=<epoch>]: pipeline changes: {finding} - {fix it made}; {finding} - {fix it made}\` to the status file, one short clause per finding the run fixed, taken from the run's \`fixes\` table and the gate findings its drive calls returned (\`no-mistakes axi logs --step <step> --full\` has the detail); write \`note [at=<epoch>]: pipeline changes: none\` when it fixed nothing.
 EOF
       fm_gerrit_publish_block
@@ -602,7 +604,7 @@ EOF
       cat <<EOF
 # Definition of done
 Delivery contract: mode=direct-PR forge=external$contract_consent
-Ship branch: $branch
+Worker branch: $branch
 This task ships **direct-PR** through an external review tool: the tool uploads a snapshot of your local commits itself, so you never push a branch to publish, and there is no pull request to open.
 The task is complete only when committed on your branch.
 EOF
@@ -622,7 +624,7 @@ EOF
       cat <<EOF
 Do NOT run /no-mistakes. A human approves and merges the review; firstmate relays the outcome.
 
-## Review tool instructions (home configuration)
+## Review tool instructions (instance configuration)
 EOF
       printf '%s\n' "$adapter"
       ;;
@@ -630,7 +632,7 @@ EOF
       cat <<EOF
 # Definition of done
 Delivery contract: mode=direct-PR$contract_forge$contract_consent
-Ship branch: $branch
+Worker branch: $branch
 This task ships **direct-PR**: you raise the PR yourself, without the no-mistakes pipeline.
 The task is complete only when committed on your branch.
 When it is implemented and committed, push your branch and open a PR with \`$forge_cli\` that is ready for review, not a draft$pr_base.
@@ -647,7 +649,7 @@ EOF
       cat <<EOF
 # Definition of done
 Delivery contract: mode=local-only
-Ship branch: $branch
+Worker branch: $branch
 This task ships **local-only**: no remote, no PR, no pipeline.
 The task is complete only when committed on your branch \`$branch\`. Do NOT push, do NOT open a PR, do NOT merge.
 A \`done:\` is accepted when the named head is on this project's shared local branch, not only on a detached copy; the check tests that head, not merely that a branch moved.
@@ -667,7 +669,7 @@ EOF
       cat <<EOF
 # Definition of done
 Delivery contract: mode=no-mistakes$contract_forge$contract_consent
-Ship branch: $branch
+Worker branch: $branch
 The task is complete only when the PR is open and its checks are green.
 After committing, immediately start \`/no-mistakes\`; do not report the committed step as \`done:\` or wait for a firstmate instruction.
 The pipeline owns the push, so do not push from this copy.
@@ -701,7 +703,7 @@ fm_dod_ref_contains() {  # <repo> <ref-namespace> <sha>
 }
 
 # 0 when a done: note reports the no-mistakes CI-ready PR (`PR <url> checks
-# green`, with any surrounding text). bin/fm-crew-state.sh takes its CI-ready
+# green`, with any surrounding text). bin/fm-worker-state.sh takes its CI-ready
 # path on this same test, so every CI-ready line it acts on is gated.
 fm_dod_note_reports_ci_ready() {  # <note>
   case "$1" in
@@ -755,7 +757,7 @@ fm_dod_accept_external_review_done() {  # <worktree> <project> <line> <meta>
   local wt=$1 project=$2 line=$3 meta=$4 note url remote prefix sha
   note=$(status_line_note "$line")
   if ! url=$(fm_dod_review_url_from_done_note "$note"); then
-    printf '%s\n' "this project ships through an external review tool, so the ready report is \`review <url> uploaded for review\`, never a PR"
+    printf '%s\n' "this project delivers through an external review tool, so the ready report is \`review <url> uploaded for review\`, never a PR"
     return 1
   fi
   if ! fm_external_review_url_parse "$url"; then
@@ -913,7 +915,7 @@ fm_dod_gerrit_change_carries_head() {  # <worktree> <url>
 
 # 0 when the worker copy holds the result of its own passed no-mistakes run:
 # the run's outcome is passed, passed-with-skips or passed-with-override (the
-# passing set bin/fm-crew-state.sh reads), that pipeline owns no unreturned work (branch_sync.next_action.code is neither
+# passing set bin/fm-worker-state.sh reads), that pipeline owns no unreturned work (branch_sync.next_action.code is neither
 # recover_custody nor continue_active_run) and HEAD's tree equals the tree of the
 # pipeline's current head resolved in this copy. On a Gerrit project push is
 # skipped, so a fix round's commits stay in the gate until custody is recovered,

@@ -292,8 +292,8 @@ collect_home_snapshot() {
   local snap_dir crew_state work meta id kind mode branch project spawn_gen first_spawn_gen worktree present remote_host
   local pids="" batch=0 rc=0 backlog_pid="" pipes_pid=""
   snap_dir=$(dirname "$snap_bin")
-  crew_state="$snap_dir/fm-crew-state.sh"
-  [ -x "$crew_state" ] || crew_state="$SCRIPT_DIR/fm-crew-state.sh"
+  crew_state="$snap_dir/fm-worker-state.sh"
+  [ -x "$crew_state" ] || crew_state="$SCRIPT_DIR/fm-worker-state.sh"
   work="$TMPDIR_WORK/home-$4"
   mkdir -p "$work"
   : >"$work/base.jsonl"
@@ -400,7 +400,7 @@ if command -v no-mistakes >/dev/null 2>&1; then HAVE_NO_MISTAKES=1; fi
 HOMES_FILE="$TMPDIR_WORK/homes"
 discover_homes >"$HOMES_FILE" || exit 1
 [ -s "$HOMES_FILE" ] || {
-  echo "error: no firstmate homes found under $HOME" >&2
+  echo "error: no firstmate instances found under $HOME" >&2
   exit 1
 }
 

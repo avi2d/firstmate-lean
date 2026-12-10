@@ -21,7 +21,7 @@ make_world() {
   printf '#!/usr/bin/env bash\nexit 0\n' > "$root/bin/fm-supervision-instructions.sh"
   printf '7500\n' > "$home/config/startup-memory-budget"
   printf 'projects\n' > "$home/data/projects.md"
-  printf 'captain\n' > "$home/data/captain.md"
+  printf 'captain\n' > "$home/data/person.md"
   printf 'learnings\n' > "$home/data/learnings.md"
   printf '%s|%s\n' "$root" "$home"
 }
@@ -196,7 +196,7 @@ test_budget_overrun_reports_and_separates_prompt_cost() {
   root=${rec%%|*}
   home=${rec#*|}
   printf '10\n' > "$home/config/startup-memory-budget"
-  add_bytes "$home/data/captain.md" 90
+  add_bytes "$home/data/person.md" 90
   add_bytes "$root/bin/fm-bootstrap.sh" 3000
   result=$(run_check "$root" "$home" 1000)
   [ "$(status_part "$result")" = 0 ] || fail "overrun check failed: $(output_part "$result")"
@@ -251,7 +251,7 @@ test_due_unsafe_inputs_are_reported_but_absent_optional_memory_is_not() {
   home=${rec#*|}
   run_check "$root" "$home" 1000 >/dev/null
   rm -f "$home/data/projects.md" "$home/data/learnings.md"
-  ln -s "$home/data/captain.md" "$home/data/learnings.md"
+  ln -s "$home/data/person.md" "$home/data/learnings.md"
   result=$(run_check "$root" "$home" 87401)
   [ "$(status_part "$result")" = 0 ] || fail "unsafe check failed: $(output_part "$result")"
   out=$(output_part "$result")
@@ -281,7 +281,7 @@ test_over_long_finding_set_is_capped_with_the_shared_marker() {
     deep="$deep/$seg"
   done
   mkdir -p "$deep"
-  ln -s "$home/data/captain.md" "$deep/learnings.md"
+  ln -s "$home/data/person.md" "$deep/learnings.md"
   out=$(FM_ROOT_OVERRIDE="$root" FM_HOME="$home" FM_DATA_OVERRIDE="$deep" FM_STARTUP_GROWTH_NOW=1000 \
     "$CHECK" check 2>/dev/null) || fail "capped check failed"
   assert_contains "$out" 'unsafe memory data/learnings.md' "the leading finding was lost"

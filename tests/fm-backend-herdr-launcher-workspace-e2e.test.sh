@@ -172,10 +172,10 @@ mkdir -p "$PRES_HOME/state" "$PRES_HOME/config"
 write_ship_brief() {  # <file> <id>
   cat > "$1" <<EOF
 # Task
-## Captain's intent
+## Person's intent
 Exercise Herdr launcher placement for $2.
 
-## Firstmate spec
+## Orchestrator spec
 Verify the worker is placed in the correct workspace.
 EOF
 }
@@ -213,7 +213,7 @@ WS_PRIMARY=$(workspace_of_pane "$UNIQA_PANE")
 [ -n "$WS_PRIMARY" ] || fail "could not read uniqA's workspace"
 [ "$(label_of_workspace "$WS_PRIMARY")" = firstmate ] || fail "uniqA did not land in a 'firstmate' workspace"
 [ "$(focused_workspace)" = "$WS_OTHER" ] || fail "the spawn stole focus from the captain's workspace"
-pass "real herdr E2E: with one 'firstmate' workspace and no herdr parent, a crewmate still lands in this home's own workspace without stealing focus"
+pass "real herdr E2E: with one 'firstmate' workspace and no herdr parent, a worker still lands in this home's own workspace without stealing focus"
 
 # --- 2. unique label, WITH a launcher pane: same workspace, now by identity --
 

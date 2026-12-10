@@ -1342,7 +1342,7 @@ EOF
   esac
   assert_contains "$(FM_HOME="$home" "$ROOT/bin/fm-branch-outcome.sh" unread)" \
     "https://example.com/pr/b" "second start consumed the captain row without a Pi entry"
-  pass "locked Pi session start replays leading routine outcomes, preserves the captain barrier, and sweeps only dead leases"
+  pass "locked Pi session start replays leading routine outcomes, preserves the person barrier, and sweeps only dead leases"
 }
 
 test_non_pi_session_start_leaves_branch_state_untouched() {
@@ -1748,7 +1748,7 @@ EOF
   assert_contains "$out" "(shown 3 of 5 blocked queued item(s); 2 more - bin/fm-tasks-axi.sh list --state queued --blocked)" \
     "the blocked bound did not disclose what it showed, an exact remainder, and how to see it"
   assert_contains "$out" "held-5,queued,ship,firstmate,Held item 5,none,captain,pick one" \
-    "the bound cut a held row, which is a decision waiting on the captain"
+    "the bound cut a held row, which is a decision waiting on the person"
 
   pass "the blocked queue bound discloses its remainder while held rows stay whole"
 }
@@ -1837,7 +1837,7 @@ EOF
 
   out=$(FM_PROJECT_OWNERS_FILE="${home%/home}/absent" FM_FAKE_TASKS_AXI_READY_ROWS=$rows \
     run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-  assert_not_contains "$out" "Other Firstmate homes" "with no ownership record the digest still printed an other-homes block"
+  assert_not_contains "$out" "Other Firstmate instances" "with no ownership record the digest still printed an other-homes block"
   assert_equals "site-1 tool-1 docs-1" "$(printf '%s\n' "$out" | ready_ids)" "with no ownership record the digest dropped ready work"
 
   printf 'shared-site\n' > "${home%/home}/owners"

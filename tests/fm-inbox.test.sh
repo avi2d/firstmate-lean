@@ -92,7 +92,7 @@ home=$(make_home human)
 out=$(run_inbox "$home" note "hello from the terminal") \
   || fail "plain note should succeed"
 assert_contains "$out" "queued " "plain note should print queued <id>"
-assert_contains "$out" "firstmate will pick this up at its next check." \
+assert_contains "$out" "the orchestrator will pick this up at its next check." \
   "plain note should keep its human announcement line"
 assert_equals "1" "$(count_notes "$home")" "plain note should write one record"
 assert_equals "1" "$(count_wakes "$home")" "plain note should append one wake"

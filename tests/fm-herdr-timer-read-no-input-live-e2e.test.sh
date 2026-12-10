@@ -123,7 +123,7 @@ test_timer_reads_do_not_wheel_scroll_an_idle_fullscreen_pi() {
   assert_contains "$out" LAB_LONG_LINE_120 "fm-peek did not return the pane's last transcript line"
   expect_no_stdin "fm-peek"
 
-  out=$(in_lab_home bash "$ROOT/bin/fm-crew-state.sh" "$TASK" 2>"$SCRATCH/stderr") || version_fail "fm-crew-state failed: $out $(cat "$SCRATCH/stderr")"
+  out=$(in_lab_home bash "$ROOT/bin/fm-worker-state.sh" "$TASK" 2>"$SCRATCH/stderr") || version_fail "fm-crew-state failed: $out $(cat "$SCRATCH/stderr")"
   assert_contains "$out" 'source: pane' "fm-crew-state did not judge the task from its pane"
   expect_no_stdin "fm-crew-state"
 

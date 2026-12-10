@@ -179,7 +179,7 @@ lavish-axi "$BOARD" \
 SOURCE_ID=$("$SCRIPT_DIR/fm-procevent-lavish.sh" source-id "$BOARD") \
   || fail "cannot derive the board source id: $BOARD"
 
-"$SCRIPT_DIR/fm-captain-hold.sh" bind "$SOURCE_ID" \
+"$SCRIPT_DIR/fm-person-hold.sh" bind "$SOURCE_ID" \
   || fail "cannot bind the board source: $SOURCE_ID"
 
 "$SCRIPT_DIR/fm-procevent-lavish.sh" arm "$BOARD" --for "$TASK" \

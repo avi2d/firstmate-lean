@@ -61,7 +61,7 @@ mkdir -p "$PARENT/data" "$PARENT/state" "$PARENT/config" "$PARENT/projects/alpha
 mkdir -p "$EXEC_HOME/data" "$EXEC_HOME/projects/alpha" "$EXEC_HOME/state" "$EXEC_HOME/config"
 chmod 700 "$PARENT/state" "$EXEC_HOME/state"
 touch "$EXEC_HOME/state/.last-watcher-beat"
-printf 'pi\n' > "$EXEC_HOME/config/crew-harness"
+printf 'pi\n' > "$EXEC_HOME/config/worker-harness"
 printf 'exec-one\n' > "$EXEC_HOME/.fm-exec-home"
 printf 'manual\n' > "$EXEC_HOME/config/backlog-backend"
 # The header holds projected rows; CI's pinned herdr is below the default floor.
@@ -127,7 +127,7 @@ launch() {  # <task-id>
   parent tasks-axi add "$id" 'Research alpha' --kind scout --priority 2 --file "$PARENT/data/backlog.md" >/dev/null \
     || fail "could not file backlog item $id"
   mkdir -p "$PARENT/data/$id"
-  printf "# Task\n## Captain's intent\nResearch the project.\n\n## Firstmate spec\nReport evidence.\n" \
+  printf "# Task\n## Person's intent\nResearch the project.\n\n## Orchestrator spec\nReport evidence.\n" \
     > "$PARENT/data/$id/brief.md"
   out=$(parent "$ROOT/bin/fm-spawn.sh" "$id" "$PARENT/projects/alpha" --scout --harness pi 2>&1) \
     || fail "remote launch of $id failed"$'\n'"$out"
@@ -140,7 +140,7 @@ clean_up() {  # <task-id>
     printf '# report\n\nFinding.\n\n## References\n\n- README.md\n' > "$home/data/$id/report.md"
   done
   for home in "$PARENT" "$EXEC_HOME"; do
-    env FM_HOME="$home" "$ROOT/bin/fm-captain-hold.sh" complete "$id" --none >/dev/null 2>&1 || true
+    env FM_HOME="$home" "$ROOT/bin/fm-person-hold.sh" complete "$id" --none >/dev/null 2>&1 || true
   done
   out=$(parent "$ROOT/bin/fm-teardown.sh" "$id" 2>&1) || fail "cleanup of $id failed"$'\n'"$out"
 }

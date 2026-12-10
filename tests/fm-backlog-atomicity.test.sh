@@ -65,7 +65,7 @@ make_home() {  # <name> [task-id...]
   home="$case_dir/home"
   mkdir -p "$home/state" "$home/config" "$home/data" "$home/projects"
   touch "$home/state/.last-watcher-beat"
-  printf '%s\n' pi > "$home/config/crew-harness"
+  printf '%s\n' pi > "$home/config/worker-harness"
   printf 'off\n' > "$home/config/herdr-presentation-spaces"
   printf '%s\n' '# Backlog' '' '## In flight' '' '## Queued' '' '## Done' \
     > "$home/data/backlog.md"
@@ -82,10 +82,10 @@ EOF
     mkdir -p "$home/data/$id"
     cat > "$home/data/$id/brief.md" <<EOF
 # Task
-## Captain's intent
+## Person's intent
 Exercise backlog dispatch for $id.
 
-## Firstmate spec
+## Orchestrator spec
 Verify the atomic backlog transition.
 
 # Definition of done
@@ -717,7 +717,7 @@ test_captain_hold_preserves_relocated_backlog_on_backend_error() {
     esac
     rc=0
     out=$(env -u TASKS_AXI_BACKEND HOME="$case_dir/user-home" FM_HOME="$home" \
-      FM_DATA_OVERRIDE="$data" "$ROOT/bin/fm-captain-hold.sh" hold "$id" \
+      FM_DATA_OVERRIDE="$data" "$ROOT/bin/fm-person-hold.sh" hold "$id" \
       --title "Hold regression" --reason "Captain must choose" 2>&1) || rc=$?
     if [ "$config_state" = dangling ]; then
       [ "$rc" -ne 0 ] || fail "captain hold accepted an unresolved backend and changed the wrong backlog"
@@ -1520,13 +1520,13 @@ test_completion_closes_a_scout_with_its_report() {
   start_item "$case_dir" "$id"
   write_task_meta "$case_dir" "$id" scout '' "spawn_gen=spawn-close-scout"
   # A scout's deliverable is its report, and teardown also enforces the shared
-  # captain-call completion gate; satisfy both the way a real scout does.
+  # person-call completion gate; satisfy both the way a real scout does.
   mkdir -p "$(home_of "$case_dir")/data/$id"
   printf '# Findings\n\n## References\n\n- fixture source\n' > "$(home_of "$case_dir")/data/$id/report.md"
   FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$(home_of "$case_dir")" \
     PATH="$case_dir/fakebin:$PATH" \
-    "$ROOT/bin/fm-captain-hold.sh" complete "$id" --none >/dev/null \
-    || fail "could not record the scout's completed captain-call inventory"
+    "$ROOT/bin/fm-person-hold.sh" complete "$id" --none >/dev/null \
+    || fail "could not record the scout's completed person-call inventory"
 
   out=$(run_teardown "$case_dir" "$id") || fail "teardown failed: $out"
   [ "$(row_state "$case_dir" "$id")" = "done" ] \
@@ -1621,8 +1621,8 @@ test_completion_records_a_relative_report_for_relocated_data() {
   printf '# Findings\n\n## References\n\n- fixture source\n' > "$relocated/$id/report.md"
   FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$(home_of "$case_dir")" \
     FM_DATA_OVERRIDE="$relocated////" PATH="$case_dir/fakebin:$PATH" \
-    "$ROOT/bin/fm-captain-hold.sh" complete "$id" --none >/dev/null \
-    || fail "could not record the relocated scout's captain-call inventory"
+    "$ROOT/bin/fm-person-hold.sh" complete "$id" --none >/dev/null \
+    || fail "could not record the relocated scout's person-call inventory"
 
   out=$(FM_DATA_OVERRIDE="$relocated////" run_teardown "$case_dir" "$id") \
     || fail "relocated scout teardown failed: $out"
@@ -1649,8 +1649,8 @@ test_space_containing_scout_report_marker_replays() {
   printf '# Findings\n\n## References\n\n- fixture source\n' > "$data/$id/report.md"
   FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$(home_of "$case_dir")" \
     FM_DATA_OVERRIDE="$data" PATH="$case_dir/fakebin:$PATH" \
-    "$ROOT/bin/fm-captain-hold.sh" complete "$id" --none >/dev/null \
-    || fail "could not record the space-path scout's captain-call inventory"
+    "$ROOT/bin/fm-person-hold.sh" complete "$id" --none >/dev/null \
+    || fail "could not record the space-path scout's person-call inventory"
   break_verb "$case_dir" "done"
   marker="$(home_of "$case_dir")/state/$id.backlog-close"
 
@@ -2633,7 +2633,7 @@ test_recovery_leaves_a_captain_held_item_alone() {
   out=$(run_bootstrap "$case_dir")
   [ "$(row_state "$case_dir" "$id")" = queued ] \
     || fail "session start moved a captain-held item to $(row_state "$case_dir" "$id"): $out"
-  pass "session start leaves a captain-held item where the captain put it"
+  pass "session start leaves a captain-held item where the person put it"
 }
 
 # --- backend selection ---------------------------------

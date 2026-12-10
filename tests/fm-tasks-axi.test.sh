@@ -143,7 +143,7 @@ test_wrapper_writes_through_to_home() {
     wrapper_from_code "$dir" start "ship-$i" >/dev/null || fail "start ship-$i failed"
     wrapper_from_code "$dir" "done" "ship-$i" >/dev/null || fail "done ship-$i failed"
   done
-  wrapper_from_code "$dir" add call-1 "captain call" >/dev/null || fail "add call-1 failed"
+  wrapper_from_code "$dir" add call-1 "person call" >/dev/null || fail "add call-1 failed"
   wrapper_from_code "$dir" hold call-1 --reason "awaiting the captain" --kind captain >/dev/null \
     || fail "hold call-1 failed"
   printf 'RELATIVE-BODY-MARKER\n' > "$dir/code/body.md"
@@ -551,7 +551,7 @@ test_numbered_ticket_does_not_ship_on_legacy_slug_or_number_only() {
 
   FM_HOME="$home" bash "$ROOT/bin/fm-brief.sh" "$id" example-site --mode local-only --branch-prefix work/ >/dev/null \
     || fail "could not scaffold the numbered task"
-  branch=$(sed -n 's/^Ship branch: //p' "$home/data/$id/brief.md")
+  branch=$(sed -n 's/^Worker branch: //p' "$home/data/$id/brief.md")
   [ "$branch" = work/example-site-2-blog-reading-page ] || fail "wrong ship branch: $branch"
   fm_git_init_commit "$project" || fail "could not initialize disposable repository"
   git -C "$project" worktree add -q --detach "$wt" HEAD || fail "could not create disposable worktree"
@@ -611,13 +611,13 @@ backlog_md_lifecycle_steps() {  # <home>, with FM_HOME naming the same home
   fm_backlog_atomic_transition dispatch "$home/state/transition-task.meta" "$home/data" transition-task "$home/state" || exit 1
   out=$(bash "$WRAPPER" list --state in_flight) || exit 1
   printf '%s\n' "$out" | grep -q 'transition-task,in_flight,' || exit 1
-  bash "$ROOT/bin/fm-captain-hold.sh" hold transition-task --reason "Decision needed" >/dev/null || exit 1
+  bash "$ROOT/bin/fm-person-hold.sh" hold transition-task --reason "Decision needed" >/dev/null || exit 1
   fm_backlog_retain "$home/data" transition-task || exit 1
   out=$(bash "$WRAPPER" show transition-task) || exit 1
   printf '%s\n' "$out" | grep -q '^  state: queued$' || exit 1
   printf '%s\n' "$out" | grep -q '^  held: yes$' || exit 1
   printf '%s\n' approved > "$home/decision"
-  bash "$ROOT/bin/fm-captain-hold.sh" answer transition-task --decision-file "$home/decision" --release >/dev/null || exit 1
+  bash "$ROOT/bin/fm-person-hold.sh" answer transition-task --decision-file "$home/decision" --release >/dev/null || exit 1
   fm_backlog_atomic_transition dispatch "$home/state/transition-task.meta" "$home/data" transition-task "$home/state" || exit 1
   : > "$home/state/transition-task.backlog-close"
   fm_backlog_atomic_transition close "$home/state/transition-task.meta" "$home/state/transition-task.backlog-close" "$home/data" transition-task "$home/state" || exit 1

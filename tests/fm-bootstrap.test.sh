@@ -707,13 +707,13 @@ make_routine_bootstrap_fixture() {
   home="$case_dir/home"
   fm_git_identity
   mkdir -p "$home/config" "$home/state" "$home/data"
-  printf '%s\n' pi > "$home/config/crew-harness"
+  printf '%s\n' pi > "$home/config/worker-harness"
   printf '%s\n' '{"rules":[{"when":"normal work","use":{"harness":"pi-signed"}}],"default":{"harness":"pi","effort":"low"}}' \
-    > "$home/config/crew-dispatch.json"
+    > "$home/config/worker-dispatch.json"
   git init -q -b main "$root"
   {
-    printf '%s\n' 'config/crew-harness'
-    printf '%s\n' 'config/crew-dispatch.json'
+    printf '%s\n' 'config/worker-harness'
+    printf '%s\n' 'config/worker-dispatch.json'
     printf '%s\n' 'config/startup-memory-budget'
   } > "$root/.gitignore"
   printf '%s\n' 'instructions' > "$root/AGENTS.md"
@@ -1007,7 +1007,7 @@ test_crew_dispatch_active_rules_are_verbose_bootstrap_info() {
   case_dir="$TMP_ROOT/dispatch-active"
   mkdir -p "$case_dir/home/config"
   printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
-  printf '%s\n' '{"rules":[{"when":"fresh news","use":{"harness":"pi-signed"},"why":"current context"},{"when":"big feature","use":[{"harness":"pi","model":"claude-sonnet-5","effort":"high"},{"harness":"pi-signed","model":"openai-codex/gpt-5.5","effort":"high"}]},{"when":"legacy feature","use":[{"harness":"pi"},{"harness":"pi-signed"}],"select":"quota-balanced"}],"default":[{"harness":"pi","model":"anthropic/claude-sonnet-5","effort":"high"},{"harness":"pi-signed","model":"openai-codex/gpt-5.6-sol","effort":"high"}]}' > "$case_dir/home/config/crew-dispatch.json"
+  printf '%s\n' '{"rules":[{"when":"fresh news","use":{"harness":"pi-signed"},"why":"current context"},{"when":"big feature","use":[{"harness":"pi","model":"claude-sonnet-5","effort":"high"},{"harness":"pi-signed","model":"openai-codex/gpt-5.5","effort":"high"}]},{"when":"legacy feature","use":[{"harness":"pi"},{"harness":"pi-signed"}],"select":"quota-balanced"}],"default":[{"harness":"pi","model":"anthropic/claude-sonnet-5","effort":"high"},{"harness":"pi-signed","model":"openai-codex/gpt-5.6-sol","effort":"high"}]}' > "$case_dir/home/config/worker-dispatch.json"
   fakebin=$(make_fake_toolchain "$case_dir")
   add_real_jq "$fakebin"
 
@@ -1018,15 +1018,15 @@ test_crew_dispatch_active_rules_are_verbose_bootstrap_info() {
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_BOOTSTRAP_VERBOSE_FACTS=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
 
-  expect=$'BOOTSTRAP_INFO: crew dispatch active config/crew-dispatch.json\nBOOTSTRAP_INFO: crew dispatch rule: fresh news -> pi-signed\nBOOTSTRAP_INFO: crew dispatch rule: big feature -> quota-balanced[pi/claude-sonnet-5/high, pi-signed/openai-codex/gpt-5.5/high]\nBOOTSTRAP_INFO: crew dispatch rule: legacy feature -> quota-balanced[pi, pi-signed]\nBOOTSTRAP_INFO: crew dispatch default: quota-balanced[pi/anthropic/claude-sonnet-5/high, pi-signed/openai-codex/gpt-5.6-sol/high]'
+  expect=$'BOOTSTRAP_INFO: worker dispatch active config/worker-dispatch.json\nBOOTSTRAP_INFO: worker dispatch rule: fresh news -> pi-signed\nBOOTSTRAP_INFO: worker dispatch rule: big feature -> quota-balanced[pi/claude-sonnet-5/high, pi-signed/openai-codex/gpt-5.5/high]\nBOOTSTRAP_INFO: worker dispatch rule: legacy feature -> quota-balanced[pi, pi-signed]\nBOOTSTRAP_INFO: worker dispatch default: quota-balanced[pi/anthropic/claude-sonnet-5/high, pi-signed/openai-codex/gpt-5.6-sol/high]'
   [ "$out" = "$expect" ] || fail "active dispatch verbose info block mismatch"$'\n'"expected: $expect"$'\n'"actual:   $out"
 
-  printf '%s\n' '{"array_order":"preference","rules":[{"when":"workhorse","use":[{"harness":"pi"},{"harness":"pi-signed","model":"codex-native/gpt-5.6-luna"}]},{"when":"fresh news","use":{"harness":"pi-signed"}}],"default":[{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"claude","claude_account":"main"},{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"claude","claude_account":"second"},{"harness":"pi-signed"}]}' > "$case_dir/home/config/crew-dispatch.json"
+  printf '%s\n' '{"array_order":"preference","rules":[{"when":"workhorse","use":[{"harness":"pi"},{"harness":"pi-signed","model":"codex-native/gpt-5.6-luna"}]},{"when":"fresh news","use":{"harness":"pi-signed"}}],"default":[{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"claude","claude_account":"main"},{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"claude","claude_account":"second"},{"harness":"pi-signed"}]}' > "$case_dir/home/config/worker-dispatch.json"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_BOOTSTRAP_VERBOSE_FACTS=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-  expect=$'BOOTSTRAP_INFO: crew dispatch active config/crew-dispatch.json\nBOOTSTRAP_INFO: crew dispatch rule: workhorse -> preference[pi, pi-signed/codex-native/gpt-5.6-luna]\nBOOTSTRAP_INFO: crew dispatch rule: fresh news -> pi-signed\nBOOTSTRAP_INFO: crew dispatch default: preference[pi/claude-bridge/claude-opus-5-5@main, pi/claude-bridge/claude-opus-5-5@second, pi-signed]'
+  expect=$'BOOTSTRAP_INFO: worker dispatch active config/worker-dispatch.json\nBOOTSTRAP_INFO: worker dispatch rule: workhorse -> preference[pi, pi-signed/codex-native/gpt-5.6-luna]\nBOOTSTRAP_INFO: worker dispatch rule: fresh news -> pi-signed\nBOOTSTRAP_INFO: worker dispatch default: preference[pi/claude-bridge/claude-opus-5-5@main, pi/claude-bridge/claude-opus-5-5@second, pi-signed]'
   [ "$out" = "$expect" ] || fail "preference dispatch verbose info block mismatch"$'\n'"expected: $expect"$'\n'"actual:   $out"
-  pass "bootstrap surfaces active crew-dispatch rules only as verbose BOOTSTRAP_INFO"
+  pass "bootstrap surfaces active worker-dispatch rules only as verbose BOOTSTRAP_INFO"
 }
 
 test_preferred_provider_validation() {
@@ -1038,14 +1038,14 @@ test_preferred_provider_validation() {
   add_real_jq "$fakebin"
   for key in '' test-key; do
     for value in null false 42 '[]' '{}' '""' '"Codex"' '"codex\\n"' '" codex"'; do
-      printf '{"preferred_provider":%s}\n' "$value" > "$case_dir/home/config/crew-dispatch.json"
+      printf '{"preferred_provider":%s}\n' "$value" > "$case_dir/home/config/worker-dispatch.json"
       out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
         TYPESAFE_API_KEY="$key" FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-      assert_contains "$out" 'CREW_DISPATCH: invalid config/crew-dispatch.json - preferred_provider must be a lowercase provider ID (for example codex)' \
+      assert_contains "$out" 'WORKER_DISPATCH: invalid config/worker-dispatch.json - preferred_provider must be a lowercase provider ID (for example codex)' \
         "invalid preference $value is diagnosed with or without resolver opt-in"
     done
     for value in codex claude future-provider; do
-      printf '{"preferred_provider":"%s"}\n' "$value" > "$case_dir/home/config/crew-dispatch.json"
+      printf '{"preferred_provider":"%s"}\n' "$value" > "$case_dir/home/config/worker-dispatch.json"
       out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
         TYPESAFE_API_KEY="$key" FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
       assert_equals '' "$out" 'valid preferred provider IDs remain silent'
@@ -1063,7 +1063,7 @@ test_crew_dispatch_validation() {
     case_dir="$TMP_ROOT/dispatch-$n"
     mkdir -p "$case_dir/home/config"
     printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
-    printf '%s\n' "$body" > "$case_dir/home/config/crew-dispatch.json"
+    printf '%s\n' "$body" > "$case_dir/home/config/worker-dispatch.json"
     printf '%s\n' test-secret-id > "$case_dir/home/config/bws-typesafe-secret-id"
     fakebin=$(make_fake_toolchain "$case_dir")
     add_real_jq "$fakebin"
@@ -1078,53 +1078,53 @@ test_crew_dispatch_validation() {
         printf '%s\n' "$out" | grep -Fx "$expect" >/dev/null || fail "$label: missing '$expect' (got: $out)" ;;
     esac
   done <<'ROWS'
-malformed dispatch config is flagged^{"rules":[^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - malformed JSON
-unverified dispatch harness is flagged^{"rules":[{"when":"anything","use":{"harness":"spaceship"}}],"default":{"harness":"pi-signed"}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - unverified harness: spaceship
+malformed dispatch config is flagged^{"rules":[^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - malformed JSON
+unverified dispatch harness is flagged^{"rules":[{"when":"anything","use":{"harness":"spaceship"}}],"default":{"harness":"pi-signed"}}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - unverified harness: spaceship
 native pi ultra is accepted^{"rules":[],"default":{"harness":"pi","model":"codex-native/gpt-6-astra","effort":"ultra","provider":"codex"}}^empty^
 native signed pi ultra is accepted^{"rules":[{"when":"native reasoning","use":{"harness":"pi-signed","model":"codex-native/gpt-6-astra","effort":"ultra","provider":"codex"}}]}^empty^
-ordinary pi ultra is refused^{"default":{"harness":"pi","model":"openai-codex/gpt-6-astra","effort":"ultra","provider":"codex"}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - invalid effort: pi:ultra
-missing native model ultra is refused^{"default":{"harness":"pi","effort":"ultra","provider":"codex"}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - invalid effort: pi:ultra
-empty native model ultra is refused^{"default":{"harness":"pi","model":"codex-native/","effort":"ultra","provider":"codex"}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - invalid effort: pi:ultra
+ordinary pi ultra is refused^{"default":{"harness":"pi","model":"openai-codex/gpt-6-astra","effort":"ultra","provider":"codex"}}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - invalid effort: pi:ultra
+missing native model ultra is refused^{"default":{"harness":"pi","effort":"ultra","provider":"codex"}}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - invalid effort: pi:ultra
+empty native model ultra is refused^{"default":{"harness":"pi","model":"codex-native/","effort":"ultra","provider":"codex"}}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - invalid effort: pi:ultra
 pi max effort is accepted^{"rules":[{"when":"deep coding","use":{"harness":"pi","model":"openai-codex/gpt-5.6-sol","effort":"max","provider":"codex"}}]}^empty^
 pi-signed max effort is accepted^{"rules":[{"when":"signed coding","use":{"harness":"pi-signed","model":"openai-codex/gpt-5.6-sol","effort":"max","provider":"codex"}}]}^empty^
 array use with quota-balanced is accepted^{"rules":[{"when":"big feature","use":[{"harness":"pi","model":"claude-sonnet-5","effort":"high"},{"harness":"pi-signed","model":"gpt-5.5","effort":"high"}],"select":"quota-balanced"}]}^empty^
 top-level shared_quota true is accepted^{"shared_quota":true,"rules":[{"when":"big feature","use":{"harness":"pi"}}]}^empty^
 top-level shared_quota false is accepted^{"shared_quota":false,"rules":[{"when":"big feature","use":{"harness":"pi"}}]}^empty^
-non-boolean shared_quota is flagged^{"shared_quota":"yes","rules":[{"when":"big feature","use":{"harness":"pi"}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - shared_quota must be true or false when present
+non-boolean shared_quota is flagged^{"shared_quota":"yes","rules":[{"when":"big feature","use":{"harness":"pi"}}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - shared_quota must be true or false when present
 array use without select is accepted^{"rules":[{"when":"big feature","use":[{"harness":"pi"},{"harness":"pi-signed"}]}]}^empty^
 one-element array use is accepted^{"rules":[{"when":"focused feature","use":[{"harness":"pi"}]}]}^empty^
 default array is accepted^{"default":[{"harness":"pi","model":"anthropic/claude-sonnet-5"},{"harness":"pi-signed"}]}^empty^
 one-element default array is accepted^{"default":[{"harness":"pi-signed"}]}^empty^
-empty array use is flagged^{"rules":[{"when":"big feature","use":[]}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - each rule needs at least one use profile
-array profile without harness is flagged^{"rules":[{"when":"big feature","use":[{"model":"gpt-5.5"}]}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - each use profile needs harness
-array profile with malformed model is flagged^{"rules":[{"when":"big feature","use":[{"harness":"pi-signed","model":5}]}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present
+empty array use is flagged^{"rules":[{"when":"big feature","use":[]}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - each rule needs at least one use profile
+array profile without harness is flagged^{"rules":[{"when":"big feature","use":[{"model":"gpt-5.5"}]}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - each use profile needs harness
+array profile with malformed model is flagged^{"rules":[{"when":"big feature","use":[{"harness":"pi-signed","model":5}]}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present
 resolve fields are accepted^{"rules":[{"when":"hard design","approval":"captain","floor":{"scope":"model:fable","min_percent":20,"provider":"claude"},"use":[{"harness":"pi","model":"openai-codex/gpt-5.6-sol","provider":"codex"},{"harness":"pi-signed","model":"gpt-5.6-sol","floor":{"scope":"all_models","min_percent":50}}]}],"default":[{"harness":"pi","model":"kimi-code/k3","provider":"kimi","floor":{"scope":"all_models","min_percent":10}}]}^empty^
 rule min_confidence is accepted^{"rules":[{"when":"hard design","min_confidence":0.9,"use":{"harness":"pi"}}]}^empty^
-rule min_confidence out of range is flagged^{"rules":[{"when":"hard design","min_confidence":1.2,"use":{"harness":"pi"}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - min_confidence must be a number from 0 through 1 when present
-non-captain approval is flagged^{"rules":[{"when":"hard design","approval":"firstmate","use":{"harness":"pi"}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - approval must be "captain" when present
-rule floor without provider is flagged^{"rules":[{"when":"hard design","floor":{"scope":"model:fable","min_percent":20},"use":{"harness":"pi"}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - rule floor needs scope, min_percent 0..100, and provider matching ^[a-z0-9]+(-[a-z0-9]+)*\z
-rule floor uppercase provider is flagged^{"rules":[{"when":"hard design","floor":{"scope":"model:fable","min_percent":20,"provider":"CLAUDE"},"use":{"harness":"pi"}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - rule floor needs scope, min_percent 0..100, and provider matching ^[a-z0-9]+(-[a-z0-9]+)*\z
-rule floor out of range is flagged^{"rules":[{"when":"hard design","floor":{"scope":"model:fable","min_percent":120,"provider":"claude"},"use":{"harness":"pi"}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - rule floor needs scope, min_percent 0..100, and provider matching ^[a-z0-9]+(-[a-z0-9]+)*\z
-empty profile provider is flagged^{"rules":[{"when":"images","use":[{"harness":"pi","model":"openai-codex/gpt-5.6-sol","provider":""}]}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present
-whitespace profile provider is flagged^{"rules":[{"when":"images","use":[{"harness":"pi","model":"openai-codex/gpt-5.6-sol","provider":" claude"}]}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present
-newline profile provider is flagged^{"rules":[{"when":"images","use":[{"harness":"pi","model":"openai-codex/gpt-5.6-sol","provider":"claude\n"}]}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present
-profile floor without scope is flagged^{"rules":[{"when":"images","use":[{"harness":"pi-signed","floor":{"min_percent":50}}]}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - use profile floor needs scope and min_percent 0..100
-profile floor provider override is flagged^{"rules":[{"when":"images","use":{"harness":"pi-signed","floor":{"scope":"all_models","min_percent":50,"provider":"claude"}}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - use profile floor needs scope and min_percent 0..100
+rule min_confidence out of range is flagged^{"rules":[{"when":"hard design","min_confidence":1.2,"use":{"harness":"pi"}}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - min_confidence must be a number from 0 through 1 when present
+non-captain approval is flagged^{"rules":[{"when":"hard design","approval":"firstmate","use":{"harness":"pi"}}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - approval must be "captain" when present
+rule floor without provider is flagged^{"rules":[{"when":"hard design","floor":{"scope":"model:fable","min_percent":20},"use":{"harness":"pi"}}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - rule floor needs scope, min_percent 0..100, and provider matching ^[a-z0-9]+(-[a-z0-9]+)*\z
+rule floor uppercase provider is flagged^{"rules":[{"when":"hard design","floor":{"scope":"model:fable","min_percent":20,"provider":"CLAUDE"},"use":{"harness":"pi"}}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - rule floor needs scope, min_percent 0..100, and provider matching ^[a-z0-9]+(-[a-z0-9]+)*\z
+rule floor out of range is flagged^{"rules":[{"when":"hard design","floor":{"scope":"model:fable","min_percent":120,"provider":"claude"},"use":{"harness":"pi"}}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - rule floor needs scope, min_percent 0..100, and provider matching ^[a-z0-9]+(-[a-z0-9]+)*\z
+empty profile provider is flagged^{"rules":[{"when":"images","use":[{"harness":"pi","model":"openai-codex/gpt-5.6-sol","provider":""}]}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present
+whitespace profile provider is flagged^{"rules":[{"when":"images","use":[{"harness":"pi","model":"openai-codex/gpt-5.6-sol","provider":" claude"}]}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present
+newline profile provider is flagged^{"rules":[{"when":"images","use":[{"harness":"pi","model":"openai-codex/gpt-5.6-sol","provider":"claude\n"}]}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present
+profile floor without scope is flagged^{"rules":[{"when":"images","use":[{"harness":"pi-signed","floor":{"min_percent":50}}]}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - use profile floor needs scope and min_percent 0..100
+profile floor provider override is flagged^{"rules":[{"when":"images","use":{"harness":"pi-signed","floor":{"scope":"all_models","min_percent":50,"provider":"claude"}}}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - use profile floor needs scope and min_percent 0..100
 claude_account on a Pi claude-bridge profile is accepted^{"array_order":"preference","rules":[{"when":"workhorse","use":[{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"claude","claude_account":"main"},{"harness":"pi","model":"claude-bridge/claude-opus-5-5","provider":"claude","claude_account":"second"}]}]}^empty^
-claude_account on another Pi provider is flagged^{"default":{"harness":"pi","model":"openai-codex/gpt-6-luna","provider":"codex","claude_account":"main"}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude
+claude_account on another Pi provider is flagged^{"default":{"harness":"pi","model":"openai-codex/gpt-6-luna","provider":"codex","claude_account":"main"}}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude
 array_order preference is accepted^{"array_order":"preference","rules":[{"when":"workhorse","use":[{"harness":"pi"},{"harness":"pi-signed","model":"gpt-5.6-luna"}]}]}^empty^
-unknown array_order is flagged^{"array_order":"spend","rules":[{"when":"workhorse","use":[{"harness":"pi"},{"harness":"pi-signed"}]}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - array_order must be "preference" when present
-non-string array_order is flagged^{"array_order":true,"default":{"harness":"pi-signed"}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - array_order must be "preference" when present
-select under array_order preference is flagged^{"array_order":"preference","rules":[{"when":"big feature","use":[{"harness":"pi"},{"harness":"pi-signed"}],"select":"quota-balanced"}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - select quota-balanced conflicts with array_order preference
-profile quota_scope empty is flagged^{"rules":[{"when":"images","use":{"harness":"pi","quota_scope":""}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - use profile quota_scope must be a non-empty string when present
-default profile quota_scope non-string is flagged^{"default":{"harness":"pi","quota_scope":3}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - default profile quota_scope must be a non-empty string when present
-unknown select is flagged^{"rules":[{"when":"big feature","use":[{"harness":"pi"},{"harness":"pi-signed"}],"select":"mystery"}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - unknown select: mystery
-empty default array is flagged^{"default":[]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - default needs at least one profile
-non-object default array entry is flagged^{"default":["not-a-profile"]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - each default profile must be an object
-default array profile without harness is flagged^{"default":[{"model":"gpt-5.5"}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - each default profile needs harness
-default array malformed effort is flagged^{"default":[{"harness":"pi-signed","effort":3}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - default profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present
-default profile floor without min_percent is flagged^{"default":[{"harness":"pi-signed","floor":{"scope":"all_models"}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - default profile floor needs scope and min_percent 0..100
-default profile floor provider override is flagged^{"default":{"harness":"pi-signed","floor":{"scope":"all_models","min_percent":50,"provider":"claude"}}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - default profile floor needs scope and min_percent 0..100
+unknown array_order is flagged^{"array_order":"spend","rules":[{"when":"workhorse","use":[{"harness":"pi"},{"harness":"pi-signed"}]}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - array_order must be "preference" when present
+non-string array_order is flagged^{"array_order":true,"default":{"harness":"pi-signed"}}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - array_order must be "preference" when present
+select under array_order preference is flagged^{"array_order":"preference","rules":[{"when":"big feature","use":[{"harness":"pi"},{"harness":"pi-signed"}],"select":"quota-balanced"}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - select quota-balanced conflicts with array_order preference
+profile quota_scope empty is flagged^{"rules":[{"when":"images","use":{"harness":"pi","quota_scope":""}}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - use profile quota_scope must be a non-empty string when present
+default profile quota_scope non-string is flagged^{"default":{"harness":"pi","quota_scope":3}}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - default profile quota_scope must be a non-empty string when present
+unknown select is flagged^{"rules":[{"when":"big feature","use":[{"harness":"pi"},{"harness":"pi-signed"}],"select":"mystery"}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - unknown select: mystery
+empty default array is flagged^{"default":[]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - default needs at least one profile
+non-object default array entry is flagged^{"default":["not-a-profile"]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - each default profile must be an object
+default array profile without harness is flagged^{"default":[{"model":"gpt-5.5"}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - each default profile needs harness
+default array malformed effort is flagged^{"default":[{"harness":"pi-signed","effort":3}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - default profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present
+default profile floor without min_percent is flagged^{"default":[{"harness":"pi-signed","floor":{"scope":"all_models"}}]}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - default profile floor needs scope and min_percent 0..100
+default profile floor provider override is flagged^{"default":{"harness":"pi-signed","floor":{"scope":"all_models","min_percent":50,"provider":"claude"}}}^exact^WORKER_DISPATCH: invalid config/worker-dispatch.json - default profile floor needs scope and min_percent 0..100
 ROWS
 
   case_dir="$TMP_ROOT/dispatch-opt-in-gate"
@@ -1133,41 +1133,41 @@ ROWS
   fakebin=$(make_fake_toolchain "$case_dir")
   add_real_jq "$fakebin"
 
-  printf '%s\n' '{"rules":[{"when":"legacy malformed model","use":{"harness":"pi-signed","model":5}}]}' > "$case_dir/home/config/crew-dispatch.json"
+  printf '%s\n' '{"rules":[{"when":"legacy malformed model","use":{"harness":"pi-signed","model":5}}]}' > "$case_dir/home/config/worker-dispatch.json"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-  [ "$out" = 'CREW_DISPATCH: invalid config/crew-dispatch.json - use profile model and effort must be non-empty strings when present' ] \
+  [ "$out" = 'WORKER_DISPATCH: invalid config/worker-dispatch.json - use profile model and effort must be non-empty strings when present' ] \
     || fail "no-key use-profile diagnostic changed from main, got: $out"
 
-  printf '%s\n' '{"default":{"harness":"pi-signed","effort":3}}' > "$case_dir/home/config/crew-dispatch.json"
+  printf '%s\n' '{"default":{"harness":"pi-signed","effort":3}}' > "$case_dir/home/config/worker-dispatch.json"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-  [ "$out" = 'CREW_DISPATCH: invalid config/crew-dispatch.json - default profile model and effort must be non-empty strings when present' ] \
+  [ "$out" = 'WORKER_DISPATCH: invalid config/worker-dispatch.json - default profile model and effort must be non-empty strings when present' ] \
     || fail "no-key default-profile diagnostic changed from main, got: $out"
 
-  printf '%s\n' '{"rules":[{"when":"legacy metadata","approval":"firstmate","floor":{"scope":"all_models","min_percent":200,"provider":"CLAUDE"},"use":{"harness":"pi","provider":"Anthropic","floor":{"scope":"all_models"}}}]}' > "$case_dir/home/config/crew-dispatch.json"
+  printf '%s\n' '{"rules":[{"when":"legacy metadata","approval":"firstmate","floor":{"scope":"all_models","min_percent":200,"provider":"CLAUDE"},"use":{"harness":"pi","provider":"Anthropic","floor":{"scope":"all_models"}}}]}' > "$case_dir/home/config/worker-dispatch.json"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
   [ -z "$out" ] || fail "resolver-only fields must be ignored without the typed key, got: $out"
-  printf '%s\n' '{"array_order":"spend","default":{"harness":"pi-signed"}}' > "$case_dir/home/config/crew-dispatch.json"
+  printf '%s\n' '{"array_order":"spend","default":{"harness":"pi-signed"}}' > "$case_dir/home/config/worker-dispatch.json"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-  [ "$out" = 'CREW_DISPATCH: invalid config/crew-dispatch.json - array_order must be "preference" when present' ] \
+  [ "$out" = 'WORKER_DISPATCH: invalid config/worker-dispatch.json - array_order must be "preference" when present' ] \
     || fail "array_order governs firstmate intake, so it is validated without the typed key, got: $out"
-  printf '%s\n' '{"default":{"harness":"pi","claude_account":"two words"}}' > "$case_dir/home/config/crew-dispatch.json"
+  printf '%s\n' '{"default":{"harness":"pi","claude_account":"two words"}}' > "$case_dir/home/config/worker-dispatch.json"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-  [ "$out" = 'CREW_DISPATCH: invalid config/crew-dispatch.json - claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude' ] \
+  [ "$out" = 'WORKER_DISPATCH: invalid config/worker-dispatch.json - claude_account needs a Claude account ID and either the claude harness or a Pi claude-bridge/ model with provider claude' ] \
     || fail "claude_account names the login a launch spends, so it is validated without the typed key, got: $out"
-  printf '%s\n' '{"rules":[{"when":"legacy metadata","approval":"firstmate","floor":{"scope":"all_models","min_percent":200,"provider":"CLAUDE"},"use":{"harness":"pi","provider":"Anthropic","floor":{"scope":"all_models"}}}]}' > "$case_dir/home/config/crew-dispatch.json"
+  printf '%s\n' '{"rules":[{"when":"legacy metadata","approval":"firstmate","floor":{"scope":"all_models","min_percent":200,"provider":"CLAUDE"},"use":{"harness":"pi","provider":"Anthropic","floor":{"scope":"all_models"}}}]}' > "$case_dir/home/config/worker-dispatch.json"
   printf '%s\n' 'test-secret-id' > "$case_dir/home/config/bws-typesafe-secret-id"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-  [ "$out" = 'CREW_DISPATCH: invalid config/crew-dispatch.json - use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present' ] \
+  [ "$out" = 'WORKER_DISPATCH: invalid config/worker-dispatch.json - use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\z when present' ] \
     || fail "typed secret id must activate resolver-field validation, got: $out"
 
   rm -f "$case_dir/home/config/bws-typesafe-secret-id"
-  printf '%s\n' '{"rules":[{"when":"invalid resolver metadata","min_confidence":9,"use":{"harness":"pi"}}]}' > "$case_dir/home/config/crew-dispatch.json"
+  printf '%s\n' '{"rules":[{"when":"invalid resolver metadata","min_confidence":9,"use":{"harness":"pi"}}]}' > "$case_dir/home/config/worker-dispatch.json"
   cat > "$fakebin/security" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${FM_TEST_SECURITY_LOG:?}"

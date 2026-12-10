@@ -2,7 +2,7 @@
 # Shared no-mistakes axi run attribution primitives.
 #
 # ONE owner for the no-mistakes run-attribution primitives used by
-# fm-crew-state.sh (read-only current-state reporting), fm-teardown.sh
+# fm-worker-state.sh (read-only current-state reporting), fm-teardown.sh
 # (pre-teardown run abort, see its "Fix 1" header comment), and fm-dod-lib.sh
 # (the custody check a Gerrit no-mistakes ready report must pass). Crew-state binds
 # an EXECUTING run (pending, running, fixing or ci) on the task's branch
@@ -486,7 +486,7 @@ fm_nm_run_is_pipeline_owned_active() {  # <toon-output>
 # The gate evidence in an `axi status` TOON, as ONE set of patterns. These
 # readers must agree exactly: fm_nm_run_is_parked below decides whether a run
 # keeps the strict head rule, fm_nm_toon_has_ask_user shares its findings rule
-# with fm-crew-state.sh's nm_gate_awaits_human_decision, and fm-crew-state.sh's nm_gate_step_row /
+# with fm-worker-state.sh's nm_gate_awaits_human_decision, and fm-worker-state.sh's nm_gate_step_row /
 # nm_gate_status / nm_has_gate render the `parked at <gate>` detail from the
 # same evidence. If a new parked marker is added to one reader only, an
 # unverified run's gate detail reaches the crew report.
@@ -594,7 +594,7 @@ fm_nm_branch_wait_fact() {  # <toon-output> <branch>
 
 # 0 if the run in captured `axi status` TOON $1 is EXECUTING: in flight and
 # actively working (pending, running, fixing, or ci), not parked at a gate.
-# Read-only current-state reporting (fm-crew-state.sh) treats an executing run
+# Read-only current-state reporting (fm-worker-state.sh) treats an executing run
 # on the task's own branch as authoritative REGARDLESS of head: the pipeline
 # rebases the branch and commits fix rounds in its own checkout, so a live run's
 # head routinely differs from the task worktree's local head, and falling back
@@ -604,7 +604,7 @@ fm_nm_branch_wait_fact() {  # <toon-output> <branch>
 # ledger rule below.
 # This predicate reads the RECORD only; it cannot tell a live run from one whose
 # daemon died still saying `running`. The head-free route through it is the
-# caller's to license, and fm-crew-state.sh pairs it with an explicit
+# caller's to license, and fm-worker-state.sh pairs it with an explicit
 # daemon-down probe for exactly that reason.
 # All four accepted words reach here on BOTH surfaces. The overview table
 # fm_nm_select_run validates carries a narrower column

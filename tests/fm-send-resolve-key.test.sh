@@ -1037,7 +1037,7 @@ test_recovery_steer_does_not_turn_a_worker_into_a_supervisor() {
   assert_contains "$out" "worker role mismatch" "worker startup did not explain the refusal"
 
   out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" PATH="$fb:$PATH" \
-    "$ROOT/bin/fm-crew-state.sh" "$id" --after-steer="$before_steer")
+    "$ROOT/bin/fm-worker-state.sh" "$id" --after-steer="$before_steer")
   assert_contains "$out" "state: blocked" "acknowledged delivery hid the recovery blocker"
   assert_contains "$out" "worker role mismatch" "recovery did not report the role mismatch"
   pass "recovery: an acknowledged steer cannot turn a worker into a supervisor"

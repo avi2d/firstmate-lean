@@ -3729,7 +3729,7 @@ test_teardown_retains_v1_journal_when_workspace_query_ambiguous() {
 
 # A parked-at-a-gate `axi status` TOON payload for <branch>/<head>, matching
 # the shape no-mistakes actually emits (see tests/fm-crew-state.test.sh's
-# run_parked fixture, the same shape bin/fm-crew-state.sh's own tests pin).
+# run_parked fixture, the same shape bin/fm-worker-state.sh's own tests pin).
 parked_axi_status_toon() {  # <branch> <head> [run-id]
   cat <<EOF
 run:

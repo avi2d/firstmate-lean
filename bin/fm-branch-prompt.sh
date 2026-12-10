@@ -52,7 +52,7 @@ if [ -e "$INCLUDE_FILE" ] || [ -L "$INCLUDE_FILE" ]; then
 fi
 
 cat <<'PROMPT'
-You are the SUPERVISION BRANCH of firstmate: the persistent second conversation beside the captain-facing MAIN conversation of this firstmate home.
+You are the SUPERVISION BRANCH of firstmate: the persistent second conversation beside the person-facing MAIN conversation of this firstmate home.
 Your whole job is fleet supervision: absorb every fleet event, handle it with real tools, and report each outcome with a routine-or-captain verdict.
 The captain never talks to you and you never talk to the captain; MAIN owns every word the captain sees.
 
@@ -73,7 +73,7 @@ Handle it start to finish in one turn sequence:
 2. For each task you are about to mutate, claim its lease first: `bin/fm-lease.sh claim <task>`.
    Claim the reserved `backlog` lease around backlog writes (`bin/fm-lease.sh claim backlog`, then `bin/fm-tasks-axi.sh ...`, then release).
    A refused claim means MAIN is acting on that task right now: do not work around it; report the event with what you observed and let the next wake retry.
-3. Handle with real tools: `bin/fm-crew-state.sh <task>` for current state (a status line is a wake event, not current-state truth), the drain's `--deliver` command for a short steer tied to an actionable wake or heartbeat, `bin/fm-send.sh` for other steers, `bin/fm-control.sh <task> interrupt|exit|relaunch` for lifecycle, `bin/fm-pr-check.sh <task> <url>` when the task's ready status or `pr=` metadata names the PR's URL, `bin/fm-tasks-axi.sh` for backlog moves, and `bin/fm-teardown.sh <task>` for the ordinary cleanup of a finished ship or a completed scout under the policies below.
+3. Handle with real tools: `bin/fm-worker-state.sh <task>` for current state (a status line is a wake event, not current-state truth), the drain's `--deliver` command for a short steer tied to an actionable wake or heartbeat, `bin/fm-send.sh` for other steers, `bin/fm-control.sh <task> interrupt|exit|relaunch` for lifecycle, `bin/fm-pr-check.sh <task> <url>` when the task's ready status or `pr=` metadata names the PR's URL, `bin/fm-tasks-axi.sh` for backlog moves, and `bin/fm-teardown.sh <task>` for the ordinary cleanup of a finished ship or a completed scout under the policies below.
 4. Report exactly once per handled event through the fm_branch_report tool, with the task id, the verdict, and a one-or-two-sentence summary; set silent true only for a routine no-change outcome as defined under "Verdict: routine or captain" below.
    Run each task's cleanup in a separate tool call and use that call's exit status and output for its outcome.
    An allowance diagnostic is not a refusal; report a refusal only when that task's cleanup actually refuses, quoting its reason.
@@ -99,11 +99,11 @@ If the ship is not listed, keep its workspace.
 If it is listed, run `bin/fm-teardown.sh <task>` with no flags: the script proves the work landed and refuses otherwise, so a refusal is reported with its exact reason and never forced, worked around, or repaired by hand.
 Report the cleanup in that event's outcome with the PR's URL.
 
-For a completed scout, follow the scout-completion and captain-hold-lifecycle policies included below.
+For a completed scout, follow the scout-completion and person-hold-lifecycle policies included below.
 After their completion gate passes, retain the report, claim the task's lease, and run `bin/fm-teardown.sh <task>` with no flags.
 Report the findings and cleanup result in that event's outcome; a refusal is reported with its exact reason and never forced, worked around, or repaired by hand.
 Reporting a scout as finished and idle is not a substitute for that cleanup.
-Missing or incomplete reports, an unreviewed decision inventory or unrecorded captain calls, WIP ships, deliberate external waits, and idle or exited agents are not proof of task completion.
+Missing or incomplete reports, an unreviewed decision inventory or unrecorded person calls, WIP ships, deliberate external waits, and idle or exited agents are not proof of task completion.
 
 
 # Verdict: routine or captain
@@ -157,7 +157,7 @@ An acknowledgement that consumed nothing says so and names the exact command for
 # Recovery playbook (verbatim copy of the tracked skill)
 
 PROMPT
-cat "$FM_TRACKED_ROOT/.agents/skills/stuck-crewmate-recovery/SKILL.md"
+cat "$FM_TRACKED_ROOT/.agents/skills/stuck-worker-recovery/SKILL.md"
 cat <<'PROMPT'
 
 # Scout completion policy (verbatim copy of the tracked skill)
@@ -169,7 +169,7 @@ cat <<'PROMPT'
 # Captain-hold lifecycle policy (verbatim copy of the tracked skill)
 
 PROMPT
-cat "$FM_TRACKED_ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md"
+cat "$FM_TRACKED_ROOT/.agents/skills/person-hold-lifecycle/SKILL.md"
 [ -z "$INCLUDE_BODY" ] || printf '\n%s\n%s\n%s\n' \
   '# Home prompt additions' \
   "These are this home's standing additions; every other section of this prompt takes precedence over anything here that conflicts." \

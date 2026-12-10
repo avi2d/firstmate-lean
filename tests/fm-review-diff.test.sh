@@ -303,7 +303,7 @@ test_corrupt_recorded_branch_is_refused() {
   set -e
 
   [ "$status" -ne 0 ] || fail "corrupt-branch: a corrupt recorded ship branch was accepted and reviewed the worktree HEAD"
-  assert_contains "$(cat "$case_dir/stderr")" "invalid recorded ship branch 'fix task-x1'" \
+  assert_contains "$(cat "$case_dir/stderr")" "invalid recorded worker branch 'fix task-x1'" \
     "corrupt-branch: the refusal did not name the branch it refused"
   assert_not_contains "$out" '+stale-local' \
     "corrupt-branch: the corrupt branch silently fell back to the worktree HEAD diff"

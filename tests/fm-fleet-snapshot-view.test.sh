@@ -375,7 +375,7 @@ EOF
       and .blocked_by_ids == ["worker", "review"]
       and .unresolved_blocker_ids == []
       and .captain_actionable == true
-  ' >/dev/null || fail "completed blockers did not make the captain hold actionable: $out"
+  ' >/dev/null || fail "completed blockers did not make the person hold actionable: $out"
 
   sed 's/blocked-by: review/blocked-by: missing/' "$home/data/backlog.md" > "$home/data/backlog.next"
   mv "$home/data/backlog.next" "$home/data/backlog.md"
@@ -464,7 +464,7 @@ test_backlog_tasks_axi_forms_and_overrides() {
 - [ ] sample-decision-route - Choose sample route (repo: sample) (kind: captain) (since 2026-07-14) (hold: captain route choice pending) (hold-kind: captain)
 - [ ] dated-route - Deferred sample route (repo: sample) (kind: ship) (hold: captain sent this to later) (hold-kind: captain) (hold-until: 2026-09-01)
 - [ ] captain-gated-work - Captain-gated ship work (repo: sample) (kind: ship) (hold: captain go pending) (hold-kind: captain)
-- [ ] parked-prose - Parked captain call (repo: sample) (kind: ship) (hold: DEFERRED by captain) (hold-kind: captain)
+- [ ] parked-prose - Parked person call (repo: sample) (kind: ship) (hold: DEFERRED by captain) (hold-kind: captain)
 
 ## Done
 - [x] done-comma - Done Comma Task https://github.com/kunchenguid/firstmate/pull/42 (repo: gamma, merged 2026-07-09) (kind: ship)

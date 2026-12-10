@@ -114,7 +114,7 @@ parity_run() {  # <dir> <watch> <label> <crew-state> <cap-assignment> [extra-env
   # comparison stays like-for-like.
   env \
     FM_FAKE_PANE_WINDOW="$PARITY_WINDOW" FM_FAKE_PANE_CAPTURE="$dir/pane.txt" \
-    FM_STATE_OVERRIDE="$dir/state" FM_CREW_STATE_BIN="$dir/fakebin/fm-crew-state.sh" \
+    FM_STATE_OVERRIDE="$dir/state" FM_CREW_STATE_BIN="$dir/fakebin/fm-worker-state.sh" \
     FM_FAKE_CREW_STATE="$crew" FM_WATCH_HANDLING_SUCCESSOR=1 \
     FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 \
     FM_STALE_ESCALATE_SECS=240 \

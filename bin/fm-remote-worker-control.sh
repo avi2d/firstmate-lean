@@ -208,7 +208,7 @@ worker_teardown() {  # <id> [--force]
 
 worker_crew_state() {
   worker_endpoint_require "$1"
-  FM_HOME="$TARGET_HOME" "$SCRIPT_DIR/fm-crew-state.sh" "$@"
+  FM_HOME="$TARGET_HOME" "$SCRIPT_DIR/fm-worker-state.sh" "$@"
 }
 
 worker_fleet() {
@@ -494,7 +494,7 @@ claude_account_check() {  # <harness> <model|-> <account>
 fill_task_sections() {  # <scaffold> <intent-file> <spec-file>
   awk -v intent="$2" -v spec="$3" '
     $0 == "{TASK}" { while ((getline line < intent) > 0) print line; close(intent); next }
-    $0 == "{FIRSTMATE_SPEC}" { while ((getline line < spec) > 0) print line; close(spec); next }
+    $0 == "{ORCHESTRATOR_SPEC}" || $0 == "{FIRSTMATE_SPEC}" { while ((getline line < spec) > 0) print line; close(spec); next }
     { print }
   ' "$1"
 }
@@ -542,8 +542,8 @@ worker_update_brief() (  # <id>; replacement brief on stdin
   mode_new=$(sed -n 's/^Delivery contract: mode=\([^ ]*\).*$/\1/p' "$temp/input" | head -n 1)
   mode_old=$(sed -n 's/^Delivery contract: mode=\([^ ]*\).*$/\1/p' "$task_data/brief.md" | head -n 1)
   [ "$mode_new" = "$mode_old" ] || die "a brief update cannot change the delivery mode"
-  fm_brief_task_heading_body "$temp/input" "## Captain's intent" > "$temp/intent"
-  fm_brief_task_heading_body "$temp/input" '## Firstmate spec' > "$temp/spec"
+  fm_brief_task_intent_body "$temp/input" > "$temp/intent"
+  fm_brief_task_spec_body "$temp/input" > "$temp/spec"
   [ -s "$temp/intent" ] && [ -s "$temp/spec" ] || die "both task sections are required"
   fill_task_sections "$task_data/brief.scaffold" "$temp/intent" "$temp/spec" > "$task_data/.brief.md.update" || die "cannot render the updated brief"
   mv -- "$task_data/.brief.md.update" "$task_data/brief.md" || die "cannot publish the updated brief"
@@ -587,7 +587,7 @@ launch() (
   journal="$TARGET_HOME/state/$id.herdr-presentation"
   [ ! -L "$TARGET_HOME/data" ] && [ ! -L "$task_data" ] || die "unsafe task data directory"
   [ ! -e "$task_data/brief.md" ] && [ ! -L "$task_data/brief.md" ] || die "task brief already exists"
-  if [ -f "$TARGET_HOME/config/crew-dispatch.json" ]; then dispatch_file="$task_data/dispatch-resolution.json"; fi
+  if [ -f "$TARGET_HOME/config/worker-dispatch.json" ]; then dispatch_file="$task_data/dispatch-resolution.json"; fi
   for path in "$meta" "$journal" "$task_data/launch-brief.md" ${dispatch_file:+"$dispatch_file"}; do
     [ ! -e "$path" ] && [ ! -L "$path" ] || die "task already has launch state: $path"
   done
@@ -604,8 +604,8 @@ launch() (
   fm_brief_require_herdr_lab "$temp/input" || return 1
   fm_brief_task_content_valid "$temp/input" || die "brief task sections are invalid"
   fm_brief_task_placeholders_present "$temp/input" && die "brief contains unfilled task placeholders"
-  fm_brief_task_heading_body "$temp/input" "## Captain's intent" > "$temp/intent"
-  fm_brief_task_heading_body "$temp/input" '## Firstmate spec' > "$temp/spec"
+  fm_brief_task_intent_body "$temp/input" > "$temp/intent"
+  fm_brief_task_spec_body "$temp/input" > "$temp/spec"
   [ -s "$temp/intent" ] && [ -s "$temp/spec" ] || die "both task sections are required"
   brief_args=("$id" "$project")
   spawn_args=("$id" "$project_clone" --local)

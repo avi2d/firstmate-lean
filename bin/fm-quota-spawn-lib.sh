@@ -50,7 +50,7 @@ fm_quota_spawn_gate() {
   FM_QUOTA_GATE_NOTE=
   if [ ! -e "$config" ] && [ ! -L "$config" ]; then
     FM_QUOTA_GATE_NOTE='skipped:no dispatch profile file'
-    printf '%s\n' 'quota gate skipped: config/crew-dispatch.json is absent' >&2
+    printf '%s\n' 'quota gate skipped: config/worker-dispatch.json is absent' >&2
     return 0
   fi
   [ -f "$config" ] && [ -r "$config" ] || {
@@ -64,7 +64,7 @@ fm_quota_spawn_gate() {
   count=$(jq 'length' <<< "$profiles")
   if [ "$count" -eq 0 ]; then
     FM_QUOTA_GATE_NOTE='skipped:no matching dispatch profile'
-    printf 'warning: this launch was not quota-checked: no profile in config/crew-dispatch.json matches harness=%s model=%s effort=%s%s; report it to the captain unless a recorded captain override chose this profile\n' \
+    printf 'warning: this launch was not quota-checked: no profile in config/worker-dispatch.json matches harness=%s model=%s effort=%s%s; report it to the person unless a recorded person override chose this profile\n' \
       "$harness" "$model" "$effort" "${account:+ claude_account=$account}" >&2
     return 0
   fi

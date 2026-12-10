@@ -9,7 +9,7 @@ CHECK="$ROOT/bin/fm-decisions-unfiled.sh"
 TMP_ROOT=$(fm_test_tmproot fm-decisions-unfiled-tests)
 
 write_captain() {
-  printf '%s\n' "$@" > "$TMP_ROOT/home/data/captain.md"
+  printf '%s\n' "$@" > "$TMP_ROOT/home/data/person.md"
 }
 
 write_record() {
@@ -33,7 +33,7 @@ test_same_date_filed_stays_silent_and_unfiled_is_listed() {
   write_record 0001-first "2026-09-15" "write the program rather than a rule"
 
   local out
-  out=$("$CHECK" --captain "$TMP_ROOT/home/data/captain.md" \
+  out=$("$CHECK" --captain "$TMP_ROOT/home/data/person.md" \
     --decisions "$TMP_ROOT/home/projects/decisions") \
     || fail "check failed on fixtures with one filed and one unfiled ruling"
   assert_contains "$out" "2026-09-15" "listed line lost the ruling date"
@@ -50,7 +50,7 @@ test_record_quote_of_bullet_counts_as_cited() {
   write_record 0001-first "2026-09-15" "I merge green work myself"
 
   local out
-  out=$("$CHECK" --captain "$TMP_ROOT/home/data/captain.md" \
+  out=$("$CHECK" --captain "$TMP_ROOT/home/data/person.md" \
     --decisions "$TMP_ROOT/home/projects/decisions") \
     || fail "check failed on a fully filed fixture"
   [ -z "$out" ] || fail "fully filed rulings printed output: $out"
@@ -63,7 +63,7 @@ test_bullet_holding_the_record_quote_counts_as_cited() {
   write_record 0001-first "2026-09-15" "I merge green work myself"
 
   local out
-  out=$("$CHECK" --captain "$TMP_ROOT/home/data/captain.md" \
+  out=$("$CHECK" --captain "$TMP_ROOT/home/data/person.md" \
     --decisions "$TMP_ROOT/home/projects/decisions") \
     || fail "check failed when the bullet holds the record quote"
   [ -z "$out" ] || fail "cited ruling printed output: $out"
@@ -77,7 +77,7 @@ test_source_record_without_words_cites_nothing() {
     > "$TMP_ROOT/home/projects/decisions/docs/adr/0045-source.md"
 
   local out
-  out=$("$CHECK" --captain "$TMP_ROOT/home/data/captain.md" \
+  out=$("$CHECK" --captain "$TMP_ROOT/home/data/person.md" \
     --decisions "$TMP_ROOT/home/projects/decisions") \
     || fail "check failed on a source-record-only fixture"
   assert_contains "$out" "Testing direction" "source record hid an uncited ruling"
@@ -89,7 +89,7 @@ test_empty_records_list_everything() {
   write_captain '- 2026-09-15: Merge authority: "I merge green work myself".'
 
   local out
-  out=$("$CHECK" --captain "$TMP_ROOT/home/data/captain.md" \
+  out=$("$CHECK" --captain "$TMP_ROOT/home/data/person.md" \
     --decisions "$TMP_ROOT/home/projects/decisions") \
     || fail "check failed with an empty records directory"
   assert_contains "$out" "Merge authority" "empty harvest listed nothing"
@@ -104,7 +104,7 @@ test_corrected_paraphrase_quote_still_cites() {
   write_record 0018-testing "2026-09-21" "i'm espacially interested in mutation testing and want to integrate them"
 
   local out
-  out=$("$CHECK" --captain "$TMP_ROOT/home/data/captain.md" \
+  out=$("$CHECK" --captain "$TMP_ROOT/home/data/person.md" \
     --decisions "$TMP_ROOT/home/projects/decisions") \
     || fail "check failed on a corrected-paraphrase fixture"
   assert_not_contains "$out" "Testing direction" "corrected paraphrase was listed as unfiled"
@@ -120,7 +120,7 @@ test_absent_clone_and_absent_captain_stay_silent() {
   rm -rf "$TMP_ROOT/home/projects/decisions"
 
   local out
-  out=$("$CHECK" --captain "$TMP_ROOT/home/data/captain.md" \
+  out=$("$CHECK" --captain "$TMP_ROOT/home/data/person.md" \
     --decisions "$TMP_ROOT/home/projects/decisions") \
     || fail "check failed with the decisions clone absent"
   [ -z "$out" ] || fail "absent clone printed output: $out"
@@ -142,7 +142,7 @@ test_shared_short_quote_cites_only_the_quoted_ruling() {
     >> "$TMP_ROOT/home/projects/decisions/docs/adr/0048-effort.md"
 
   local out
-  out=$("$CHECK" --captain "$TMP_ROOT/home/data/captain.md" \
+  out=$("$CHECK" --captain "$TMP_ROOT/home/data/person.md" \
     --decisions "$TMP_ROOT/home/projects/decisions") \
     || fail "check failed on a shared-short-quote fixture"
   assert_contains "$out" "Settings set-aside" "ruling sharing only a short word with the record was taken as cited"
@@ -151,7 +151,7 @@ test_shared_short_quote_cites_only_the_quoted_ruling() {
     || fail "expected exactly one listed line, got: $out"
 
   write_record 0069-settings "2026-10-02" "standing"
-  out=$("$CHECK" --captain "$TMP_ROOT/home/data/captain.md" \
+  out=$("$CHECK" --captain "$TMP_ROOT/home/data/person.md" \
     --decisions "$TMP_ROOT/home/projects/decisions") \
     || fail "check failed once both rulings are filed"
   [ -z "$out" ] || fail "both rulings filed but output printed: $out"
@@ -164,7 +164,7 @@ test_check_writes_nothing() {
   write_record 0001-first "2026-09-15" "I merge green work myself"
   local before after
   before=$(find "$TMP_ROOT/home" -type f -exec sha256sum {} + | sort)
-  "$CHECK" --captain "$TMP_ROOT/home/data/captain.md" \
+  "$CHECK" --captain "$TMP_ROOT/home/data/person.md" \
     --decisions "$TMP_ROOT/home/projects/decisions" >/dev/null \
     || fail "check failed on a fully filed fixture"
   after=$(find "$TMP_ROOT/home" -type f -exec sha256sum {} + | sort)

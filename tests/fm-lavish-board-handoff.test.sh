@@ -193,7 +193,7 @@ PY
     || fail "Lavish was not given the supervisor copy with its assets"
   assert_grep 'cannot open' "$dir/out" \
     "a gated page with fetched assets did not reach the open step"
-  pass "remote handoff fetches sibling assets so the gate checks what the captain would see"
+  pass "remote handoff fetches sibling assets so the gate checks what the person would see"
 }
 
 test_remote_handoff_never_opens_the_remote_or_stale_page() (

@@ -431,10 +431,10 @@ write_ship_brief() {  # <home> <id> [description]
   mkdir -p "$home/data/$id"
   cat > "$home/data/$id/brief.md" <<EOF
 # Task
-## Captain's intent
+## Person's intent
 $description
 
-## Firstmate spec
+## Orchestrator spec
 Verify projected workspace behavior for $id.
 EOF
 }
@@ -724,7 +724,7 @@ cp "$MOVE_CALL_LOG" "$TMP_ROOT/move-log-before-active-seeded"
 if ! spawn_task active-seeded "$HOME_DIR" "$PROJECT_DIR" > "$TMP_ROOT/active-seeded.out" 2> "$TMP_ROOT/active-seeded.err"; then
   fail "detached persisted-focus seeded prune should succeed: $(cat "$TMP_ROOT/active-seeded.err")"
 fi
-if grep -F "target is the captain's active tab" "$TMP_ROOT/active-seeded.err" >/dev/null 2>&1; then
+if grep -F "target is the person's active tab" "$TMP_ROOT/active-seeded.err" >/dev/null 2>&1; then
   fail "detached persisted-focus seeded prune still used the live-viewer refusal"
 fi
 ACTIVE_SEEDED_PANE=$(cat "$ACTIVE_SEEDED_CONTROL/seeded-pane")
@@ -801,9 +801,9 @@ cp "$MOVE_CALL_LOG" "$TMP_ROOT/move-log-before-named"
 NAMED_ID=example-site-2
 NAMED_WORKER=example-site-2-blog-reading-page
 mkdir -p "$HOME_DIR/data/$NAMED_ID"
-printf '%s\n' "Worker name: $NAMED_WORKER" '# Task' "## Captain's intent" \
-  'Show the blog reading page.' '## Firstmate spec' 'Use the brief name.' \
-  "Ship branch: fm/$NAMED_WORKER" > "$HOME_DIR/data/$NAMED_ID/brief.md"
+printf '%s\n' "Worker name: $NAMED_WORKER" '# Task' "## Person's intent" \
+  'Show the blog reading page.' '## Orchestrator spec' 'Use the brief name.' \
+  "Worker branch: fm/$NAMED_WORKER" > "$HOME_DIR/data/$NAMED_ID/brief.md"
 spawn_task "$NAMED_ID" "$HOME_DIR" "$PROJECT_DIR" > "$TMP_ROOT/named.out" 2> "$TMP_ROOT/named.err" \
   || fail "numbered spawn failed: $(cat "$TMP_ROOT/named.err")"
 NAMED_META="$HOME_DIR/state/$NAMED_ID.meta"

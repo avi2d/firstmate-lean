@@ -25,7 +25,7 @@ make_case() {
   POOL_DIR="$CASE_DIR/pool"
   FAKEBIN_DIR=$(make_spawn_fakebin "$CASE_DIR/fake")
   mkdir -p "$HOME_DIR/data/$id" "$HOME_DIR/projects" "$HOME_DIR/state" "$HOME_DIR/config"
-  printf 'pi\n' > "$HOME_DIR/config/crew-harness"
+  printf 'pi\n' > "$HOME_DIR/config/worker-harness"
   # shellcheck disable=SC2016 # Backticks are literal adapter text.
   printf '%s\n' 'Run `review-tool upload --draft`.' > "$HOME_DIR/config/external-review.md"
   printf -- '- project [%s] - fixture (added 2026-01-01)\n' "$tokens" > "$HOME_DIR/data/projects.md"
@@ -40,15 +40,15 @@ make_case() {
   git -C "$PROJECT_DIR" worktree add --quiet --detach "$POOL_DIR" "$(git -C "$PROJECT_DIR" rev-parse HEAD)"
   cat > "$HOME_DIR/data/$id/brief.md" <<EOF
 # Task
-## Captain's intent
+## Person's intent
 Ship a change through the review tool.
 
-## Firstmate spec
+## Orchestrator spec
 Exercise the external review spawn path.
 
 # Definition of done
 Delivery contract: mode=direct-PR forge=external
-Ship branch: fm/$id
+Worker branch: fm/$id
 EOF
 }
 

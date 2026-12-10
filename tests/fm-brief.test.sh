@@ -246,9 +246,9 @@ test_ship_modes_generate_clean_briefs() {
     grep -qx "Delivery contract: mode=$mode" "$brief" \
       || fail "$id: brief did not record its machine-readable delivery contract line"
     assert_grep "{TASK}" "$brief" "$id: brief missing the {TASK} placeholder"
-    assert_grep "{FIRSTMATE_SPEC}" "$brief" "$id: brief missing the {FIRSTMATE_SPEC} placeholder"
-    assert_grep "## Captain's intent" "$brief" "$id: brief missing Captain's intent subsection"
-    assert_grep "## Firstmate spec" "$brief" "$id: brief missing Firstmate spec subsection"
+    assert_grep "{ORCHESTRATOR_SPEC}" "$brief" "$id: brief missing the {ORCHESTRATOR_SPEC} placeholder"
+    assert_grep "## Person's intent" "$brief" "$id: brief missing Captain's intent subsection"
+    assert_grep "## Orchestrator spec" "$brief" "$id: brief missing Orchestrator spec subsection"
     assert_grep 'Why, What changed, How it fits, How it was checked, and Open review findings' "$brief" "$id: brief missing PR description headings"
     assert_grep 'Mermaid diagram only when the change alters a flow, structure, or boundary' "$brief" "$id: brief missing diagram condition"
     assert_grep 'Omit How it fits when no diagram is needed and Open review findings when none remain' "$brief" "$id: brief missing omission conditions"
@@ -335,9 +335,9 @@ test_forge_selection_renders_correct_cli() {
   done <<'ROWS'
 a value outside the closed set|--mode direct-PR --forge gitlab|expected none, gerrit, forgejo, or external
 the removed github value|--mode direct-PR --forge github|expected none, gerrit, forgejo, or external
-forgejo on local-only|--mode local-only --forge forgejo|cannot ship mode=local-only
+forgejo on local-only|--mode local-only --forge forgejo|cannot pair with mode=local-only
 a shape on forgejo|--mode direct-PR --forge forgejo --shape squash|--shape applies only with --forge gerrit
-forgejo on a scout|--scout --forge forgejo|apply only to ship briefs
+forgejo on a scout|--scout --forge forgejo|apply only to worker briefs
 ROWS
 
   pass "fm-brief.sh: --forge forgejo names tea in Rule 3, the direct-PR DOD, and the draft read-back, marks the delivery contract, and the closed set refuses everything else"
@@ -373,7 +373,7 @@ test_forge_external_renders_the_review_rail() {
   assert_grep '1. Never push to `origin`' "$brief" "--forge external must forbid the origin push in rule 1"
   assert_grep "Publish only through the review tool your Definition of done names" "$brief" \
     "--forge external must not send the worker to a forge CLI in rule 3"
-  assert_grep "## Review tool instructions (home configuration)" "$brief" "--forge external must render the adapter section"
+  assert_grep "## Review tool instructions (instance configuration)" "$brief" "--forge external must render the adapter section"
   assert_grep "review-tool upload --draft" "$brief" "--forge external must render the adapter body"
   assert_no_grep "personal backup remote" "$brief" "--forge external offered a backup nobody configured"
 
@@ -392,8 +392,8 @@ test_forge_external_renders_the_review_rail() {
     assert_contains "$out" "$expect" "$label was refused without its reason"
     [ ! -e "$home/data/brief-ext-bad/brief.md" ] || fail "$label left a brief behind"
   done <<'ROWS'
-external on no-mistakes|--mode no-mistakes --forge external|ships direct-PR only for now
-external on local-only|--mode local-only --forge external|cannot ship mode=local-only
+external on no-mistakes|--mode no-mistakes --forge external|allows direct-PR only for now
+external on local-only|--mode local-only --forge external|cannot pair with mode=local-only
 external with a base branch|--mode direct-PR --forge external --base-branch release|not supported on forge=external
 ROWS
   pass "fm-brief.sh: --forge external renders the no-push rule, the review contract, and the adapter, and refuses every impossible shape"
@@ -418,7 +418,7 @@ test_ship_mode_is_required_and_closed_set() {
     assert_contains "$out" "$expect" "$label: refusal did not explain the contract"
     assert_absent "$home/data/brief-required-$id/brief.md" "$label: refused scaffold still wrote a brief"
   done <<'ROWS'
-missing --mode||ship briefs require --mode
+missing --mode||worker briefs require --mode
 empty --mode value|--mode|requires a value
 unknown mode value|--mode nope|must be one of no-mistakes, direct-PR, local-only
 conditional policy is not a task mode|--mode no-mistakes-prod-only|classify this task's surface
@@ -466,7 +466,7 @@ test_delivery_flags_are_refused_where_they_do_not_apply() {
   done <<'ROWS'
 yolo on a ship brief|brief-refused-b1 some-proj --mode direct-PR --yolo on|--yolo is not a brief input
 yolo=value form on a ship brief|brief-refused-b2 some-proj --mode direct-PR --yolo=off|--yolo is not a brief input
-mode on a scout brief|brief-refused-b3 some-proj --scout --mode direct-PR|--mode applies only to ship briefs
+mode on a scout brief|brief-refused-b3 some-proj --scout --mode direct-PR|--mode applies only to worker briefs
 ROWS
   pass "fm-brief.sh: --yolo and scout --mode are refused, never silently dropped"
 }
@@ -491,11 +491,11 @@ test_faster_paths_use_configured_authority_without_stacked_review() {
     "local-only brief hard-coded captain-only authority"
   assert_no_grep "Firstmate then reviews your branch diff" "$brief" \
     "local-only brief retained a personal review stacked on the selected delivery path"
-  assert_no_grep "pass \`--intent\` as only this brief's \`## Captain's intent\`" "$home/data/$id/brief.md" \
+  assert_no_grep "pass \`--intent\` as only this brief's \`## Person's intent\`" "$home/data/$id/brief.md" \
     "local-only brief must not include the no-mistakes --intent contract"
   id="brief-direct-intent-a4"
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" direct-proj --mode direct-PR >/dev/null 2>&1
-  assert_no_grep "pass \`--intent\` as only this brief's \`## Captain's intent\`" "$home/data/$id/brief.md" \
+  assert_no_grep "pass \`--intent\` as only this brief's \`## Person's intent\`" "$home/data/$id/brief.md" \
     "direct-PR brief must not include the no-mistakes --intent contract"
   pass "fm-brief.sh: faster paths use configured authority without stacked review"
 }
@@ -563,7 +563,7 @@ test_hand_written_pr_title_brief_without_merge_gate_rule_is_refused() {
   local home id brief rule
   home="$TMP_ROOT/title-gate-home"
   mkdir -p "$home/data"
-  rule="firstmate's merge step refuses a title that is a plain phrase: write it as \`<type>(<scope>): <lowercase subject>\`"
+  rule="the orchestrator's merge step refuses a title that is a plain phrase: write it as \`<type>(<scope>): <lowercase subject>\`"
   for id in direct-PR no-mistakes-manual forgejo no-mistakes local-only; do
     case "$id" in
       no-mistakes-manual) FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "brief-gate-$id" some-proj --mode no-mistakes --pr manual >/dev/null 2>&1 ;;
@@ -603,7 +603,7 @@ test_no_mistakes_dod_wording() {
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" some-proj --mode no-mistakes >/dev/null 2>&1
   brief="$home/data/$id/brief.md"
   assert_present "$brief" "brief was not scaffolded"
-  for spelling in 'Captain:' "Captain's words:" "Captain's ask:" "Captain's intent:" 'Captain,'; do
+  for spelling in 'Person:' "Person's words:" "Person's ask:" "Person's intent:" 'Person,' 'Captain:'; do
     assert_no_grep "$spelling" "$brief" "rendered intent contract still teaches operator-address labels"
   done
   assert_grep '[captain]' "$brief" "rendered intent contract must explain the neutral legacy provenance marker"
@@ -623,12 +623,12 @@ test_no_mistakes_dod_wording() {
   # shellcheck disable=SC2016  # single quotes are deliberate: the backticks must stay literal
   assert_grep '`help`' "$brief" \
     "no-mistakes DOD must render literal backticks around help"
-  assert_grep "pass \`--intent\` as only this brief's \`## Captain's intent\`" "$brief" \
+  assert_grep "pass \`--intent\` as only this brief's \`## Person's intent\`" "$brief" \
     "no-mistakes DOD must require --intent to be the Captain's intent subsection"
-  assert_grep "plus any later words the captain actually said" "$brief" \
+  assert_grep "plus any later words the person actually said" "$brief" \
     "no-mistakes DOD must allow later captain words in --intent"
-  assert_grep "Do not include \`## Firstmate spec\`" "$brief" \
-    "no-mistakes DOD must keep Firstmate spec out of --intent"
+  assert_grep "Do not include \`## Orchestrator spec\`" "$brief" \
+    "no-mistakes DOD must keep Orchestrator spec out of --intent"
   assert_grep "or your own decisions and tradeoffs" "$brief" \
     "no-mistakes DOD must keep worker tradeoffs out of --intent"
   assert_grep "This replaces the no-mistakes skill's advice to enrich \`--intent\`" "$brief" \
@@ -643,7 +643,7 @@ test_no_mistakes_dod_wording() {
 
   # The --yes ban is a fleet-wide prohibition, not a preference, and it must not
   # claim an enforcement the tool does not provide: this is instruction only.
-  assert_grep "NEVER pass \`--yes\` (or \`-y\`) to \`no-mistakes axi run\` or \`no-mistakes axi respond\`. It is banned fleet-wide." "$brief" \
+  assert_grep "NEVER pass \`--yes\` (or \`-y\`) to \`no-mistakes axi run\` or \`no-mistakes axi respond\`. It is banned everywhere." "$brief" \
     "no-mistakes DOD must state the --yes ban as a prohibition"
   assert_grep "answering your own ask-user finding is a hard rule violation" "$brief" \
     "no-mistakes DOD must say why --yes is banned"
@@ -688,7 +688,7 @@ test_captain_examples_are_verbatim_oracle() {
     assert_no_grep "test oracle" "$home/data/$id/brief.md" \
       "$mode brief must not carry the no-mistakes examples oracle"
   done
-  pass "fm-brief.sh: the captain's examples are the verbatim test oracle in no-mistakes DOD only"
+  pass "fm-brief.sh: the person's examples are the verbatim test oracle in no-mistakes DOD only"
 }
 
 # The green-PR report must not depend on a status poll: `axi status` never
@@ -867,7 +867,7 @@ test_herdr_lab_omission_is_loud_for_ship_and_scout() {
 }
 
 # Regression (issue #2575): AGENTS.md section 11 and this script's own help tell
-# firstmate to fill `{TASK}` and `{FIRSTMATE_SPEC}`. The unguarded Herdr gate used
+# firstmate to fill `{TASK}` and `{ORCHESTRATOR_SPEC}`. The unguarded Herdr gate used
 # to quote `{TASK}` in its own prose, so that documented global replace spliced
 # the whole task body into the middle of the gate's sentence - silently
 # destroying the one contract that exists precisely because the scaffold cannot
@@ -891,22 +891,22 @@ test_documented_global_replace_leaves_the_herdr_gate_intact() {
     count=$(grep -c -F '{TASK}' "$brief")
     [ "$count" = 1 ] \
       || fail "$kind brief must carry exactly one {TASK} fill site, found $count"
-    count=$(grep -c -F '{FIRSTMATE_SPEC}' "$brief")
+    count=$(grep -c -F '{ORCHESTRATOR_SPEC}' "$brief")
     [ "$count" = 1 ] \
-      || fail "$kind brief must carry exactly one {FIRSTMATE_SPEC} fill site, found $count"
+      || fail "$kind brief must carry exactly one {ORCHESTRATOR_SPEC} fill site, found $count"
     content=$(cat "$brief")
     filled=${content//'{TASK}'/$body}
-    filled=${filled//'{FIRSTMATE_SPEC}'/$spec}
+    filled=${filled//'{ORCHESTRATOR_SPEC}'/$spec}
     count=$(printf '%s\n' "$filled" | grep -c -F "$body")
     [ "$count" = 1 ] \
       || fail "$kind brief: the documented {TASK} replace duplicated the intent body $count times"
     count=$(printf '%s\n' "$filled" | grep -c -F "$spec")
     [ "$count" = 1 ] \
-      || fail "$kind brief: the {FIRSTMATE_SPEC} replace duplicated the spec body $count times"
+      || fail "$kind brief: the {ORCHESTRATOR_SPEC} replace duplicated the spec body $count times"
     printf '%s\n' "$filled" | grep -qF 'this scaffold cannot inspect the task text' \
       || fail "$kind brief: the Herdr safety gate did not survive the documented fill"
   done
-  pass "fm-brief.sh: the documented {TASK} and {FIRSTMATE_SPEC} fills cannot corrupt the Herdr safety gate"
+  pass "fm-brief.sh: the documented {TASK} and {ORCHESTRATOR_SPEC} fills cannot corrupt the Herdr safety gate"
 }
 
 test_herdr_lab_contract_applies_to_scouts() {
@@ -1031,7 +1031,7 @@ test_ship_and_scout_teach_validation_round_pause() {
       "$kind brief did not require declaring a background-work wait"
     assert_grep 'before waiting on your own pipeline run or a long foreground command' "$brief" \
       "$kind brief did not require declaring a pipeline or foreground wait"
-    assert_grep 'Firstmate may still raise one first-sight alert' "$brief" \
+    assert_grep 'The orchestrator may still raise one first-sight alert' "$brief" \
       "$kind brief incorrectly promised to suppress the first alert"
     assert_grep 'Do not declare active implementation or reasoning as a wait' "$brief" \
       "$kind brief did not limit the declaration to actual waits"
@@ -1046,8 +1046,8 @@ test_scout_loads_decision_hold_policy() {
   FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
     "$ROOT/bin/fm-brief.sh" sample-investigation sample --scout >/dev/null 2>&1
   scout="$home/data/sample-investigation/brief.md"
-  assert_grep "$ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md" "$scout" \
-    "scout brief did not load the captain-call policy before done"
+  assert_grep "$ROOT/.agents/skills/person-hold-lifecycle/SKILL.md" "$scout" \
+    "scout brief did not load the person-call policy before done"
   assert_grep "pass its shared completion gate for the report and any visual review" "$scout" \
     "scout brief did not cross-reference visual-review completion"
   pass "fm-brief.sh: investigation and visual-review completions load the shared decision policy"
@@ -1061,16 +1061,16 @@ test_scout_completion_write_exception_is_task_scoped() {
     FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" sample --scout >/dev/null \
       || fail "scout completion scaffold failed"
     brief="$home/data/$id/brief.md"
-    command="FM_HOME='$home' bash '$ROOT/bin/fm-captain-hold.sh' complete '$id' --none"
-    assert_grep "and the task's empty-inventory attestation through \`fm-captain-hold.sh complete --none\`, exactly as specified under Definition of done." "$brief" \
+    command="FM_HOME='$home' bash '$ROOT/bin/fm-person-hold.sh' complete '$id' --none"
+    assert_grep "and the task's empty-inventory attestation through \`fm-person-hold.sh complete --none\`, exactly as specified under Definition of done." "$brief" \
       "scout outside-write rule did not name its exact completion gate"
     assert_grep "Only when the reviewed inventory is empty, run \`$command\`." "$brief" \
       "scout did not receive the empty-inventory command for its own task and home"
     assert_grep 'This exception permits only that command, not direct metadata edits, another task, or any backlog write.' "$brief" \
       "scout completion exception granted broader write authority"
-    assert_grep 'If any captain call remains, ask firstmate to register the inventory and attest completion before you report done.' "$brief" \
+    assert_grep 'If any person call remains, ask the orchestrator to register the inventory and attest completion before you report done.' "$brief" \
       "scout was instructed to write a non-empty inventory itself"
-    assert_grep 'If the command refuses, report the refusal to firstmate and stop rather than bypassing the completion gate.' "$brief" \
+    assert_grep 'If the command refuses, report the refusal to the orchestrator and stop rather than bypassing the completion gate.' "$brief" \
       "scout was allowed to bypass a refused completion"
   done
   pass "fm-brief.sh: scouts may attest only their own empty inventory through the guarded command"
@@ -1200,9 +1200,9 @@ test_scout_scaffold() {
   assert_present "$brief" "scout brief was not scaffolded"
   assert_grep "SCOUT task" "$brief" "scout brief must declare itself a scout task"
   assert_grep "report.md" "$brief" "scout brief must point at the report deliverable"
-  assert_grep "## Captain's intent" "$brief" "scout brief missing Captain's intent subsection"
-  assert_grep "## Firstmate spec" "$brief" "scout brief missing Firstmate spec subsection"
-  assert_grep "{FIRSTMATE_SPEC}" "$brief" "scout brief missing the spec placeholder"
+  assert_grep "## Person's intent" "$brief" "scout brief missing Captain's intent subsection"
+  assert_grep "## Orchestrator spec" "$brief" "scout brief missing Orchestrator spec subsection"
+  assert_grep "{ORCHESTRATOR_SPEC}" "$brief" "scout brief missing the spec placeholder"
   pass "fm-brief: the scout code path still scaffolds a well-formed brief"
 }
 
@@ -1257,7 +1257,7 @@ test_workers_wait_without_spending_turns() {
       "$id: a CI wait does not name its run id"
     assert_grep "Keep driving the run with bounded waits" "$brief" \
       "$id: the pipeline is not driven through bounded waits"
-    assert_grep "Send any ask-user finding to firstmate" "$brief" \
+    assert_grep "Send any ask-user finding to the orchestrator" "$brief" \
       "$id: an ask-user finding is not escalated"
     assert_grep "Never send the same \`respond\` again" "$brief" \
       "$id: a returned respond may be resent"
@@ -1545,10 +1545,10 @@ test_home_brief_include_is_appended_last() {
   mkdir -p "$config"
 
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" include-absent some-proj --scout >/dev/null || fail "scout scaffold failed without an include"
-  assert_no_grep '# Home brief additions' "$home/data/include-absent/brief.md" "an absent include still added a section"
+  assert_no_grep '# Instance brief additions' "$home/data/include-absent/brief.md" "an absent include still added a section"
   printf ' \n\n' > "$config/brief-include.md"
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" include-blank some-proj --scout >/dev/null || fail "scout scaffold failed with a blank include"
-  assert_no_grep '# Home brief additions' "$home/data/include-blank/brief.md" "a blank include still added a section"
+  assert_no_grep '# Instance brief additions' "$home/data/include-blank/brief.md" "a blank include still added a section"
 
   # shellcheck disable=SC2016 # The include is literal text and must never expand at scaffold time.
   printf '%s\n' '# Task' 'Run `house-tool $(id)` first.' > "$config/brief-include.md"
@@ -1563,9 +1563,9 @@ test_home_brief_include_is_appended_last() {
     assert_grep 'Run `house-tool $(id)` first.' "$brief" "$kind brief did not carry the include verbatim"
     assert_grep 'every other section of this brief takes precedence' "$brief" "$kind include section lost its precedence line"
     last_heading=$(grep -n '^# ' "$brief" | grep -v -x '[0-9]*:# Task' | tail -n 1)
-    [ "${last_heading#*:}" = '# Home brief additions' ] \
+    [ "${last_heading#*:}" = '# Instance brief additions' ] \
       || fail "$kind include was not the last generated section (got: $last_heading)"
-    task_count=$(sed -n '/^# Home brief additions$/q;p' "$brief" | grep -c -x '# Task')
+    task_count=$(sed -n '/^# Instance brief additions$/q;p' "$brief" | grep -c -x '# Task')
     [ "$task_count" = 1 ] || fail "$kind scaffold lost its own # Task section ahead of the include"
   done
 
@@ -1578,7 +1578,7 @@ test_home_brief_include_is_appended_last() {
 
   FM_HOME="$home" FM_CONFIG_OVERRIDE="$TMP_ROOT/include-empty-config" \
     "$ROOT/bin/fm-brief.sh" include-override some-proj --scout >/dev/null || fail "scout scaffold failed under FM_CONFIG_OVERRIDE"
-  assert_no_grep '# Home brief additions' "$home/data/include-override/brief.md" "FM_CONFIG_OVERRIDE did not select the config directory"
+  assert_no_grep '# Instance brief additions' "$home/data/include-override/brief.md" "FM_CONFIG_OVERRIDE did not select the config directory"
 
   rm -f "$config/brief-include.md"
   mkdir "$config/brief-include.md"
@@ -1757,7 +1757,7 @@ test_branch_prefix_is_refused_where_it_does_not_apply() {
     assert_contains "$out" "$expect" "$label: refusal did not explain why"
     assert_absent "$home/data/${args%% *}/brief.md" "$label: refused scaffold still wrote a brief"
   done <<'ROWS'
-branch-prefix on a scout brief|brief-branchref-f1 some-proj --scout --branch-prefix fix/|--branch-prefix applies only to ship briefs
+branch-prefix on a scout brief|brief-branchref-f1 some-proj --scout --branch-prefix fix/|--branch-prefix applies only to worker briefs
 ROWS
   pass "fm-brief.sh: --branch-prefix is refused on scout scaffolds"
 }
@@ -1871,7 +1871,7 @@ test_crewmate_scaffolds_forbid_pool_administration() {
   assert_grep 'blocked [at=<epoch>]: {the daemon error}' "$brief" \
     "scout brief lost the daemon-error reporting instruction"
 
-  pass "fm-brief.sh: every crewmate scaffold forbids administering the shared worktree pool"
+  pass "fm-brief.sh: every worker scaffold forbids administering the shared worktree pool"
 }
 
 # A fixed scratch name under /tmp is shared with every concurrent worker.
@@ -2148,7 +2148,7 @@ fill_task_sections() {  # <brief> <intent> <spec>
   local brief=$1 intent=$2 spec=$3 text
   text=$(cat "$brief")
   text=${text/'{TASK}'/$intent}
-  text=${text/'{FIRSTMATE_SPEC}'/$spec}
+  text=${text/'{ORCHESTRATOR_SPEC}'/$spec}
   printf '%s\n' "$text" > "$brief"
 }
 
@@ -2168,10 +2168,10 @@ test_heading_line_in_task_text_does_not_cut_the_task_sections() {
     FM_HOME="$home" "$ROOT/bin/fm-brief.sh" heading-task some-proj "${scaffold[@]}" >/dev/null 2>&1 || fail "$kind scaffold was refused"
     brief="$home/data/heading-task/brief.md"
     fill_task_sections "$brief" "$intent" "$spec"
-    got=$(bash -c '. "$1"; fm_brief_task_heading_body "$2" "## Captain'"'"'s intent"' _ "$ROOT/bin/fm-brief-heading-lib.sh" "$brief")
+    got=$(bash -c '. "$1"; fm_brief_task_intent_body "$2"' _ "$ROOT/bin/fm-brief-heading-lib.sh" "$brief")
     assert_equals "$intent" "$got" "$kind: a heading line in the intent cut the Captain's intent the worker sees"
-    got=$(bash -c '. "$1"; fm_brief_task_heading_body "$2" "## Firstmate spec"' _ "$ROOT/bin/fm-brief-heading-lib.sh" "$brief")
-    assert_equals "$spec" "$got" "$kind: a heading line in the task text cut or leaked into the Firstmate spec"
+    got=$(bash -c '. "$1"; fm_brief_task_spec_body "$2"' _ "$ROOT/bin/fm-brief-heading-lib.sh" "$brief")
+    assert_equals "$spec" "$got" "$kind: a heading line in the task text cut or leaked into the Orchestrator spec"
   done
   pass "fm-brief.sh: a heading line inside the task text does not cut the task sections"
 }

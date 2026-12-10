@@ -200,7 +200,7 @@ test_composer_footer_demotion_needs_a_proven_pair() {
 }
 
 test_composer_footer_zone_is_shape_independent() {
-  # The same captain-facing failure on the BORDERED composer: claude 2.x
+  # The same person-facing failure on the BORDERED composer: claude 2.x
   # renders its composer inside a rounded box on a wide pane, and this home's
   # statusLine (opening with `→`, Cursor's prompt glyph) plus the permission
   # hint still land on the two contiguous rows below the closing border. The

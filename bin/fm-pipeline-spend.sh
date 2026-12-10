@@ -32,7 +32,7 @@
 #   - repository: the `repo:` line `no-mistakes axi` prints from the task copy,
 #     which is the CLI's own resolution (a pooled worker copy resolves to the
 #     registered primary clone), matched exactly against repos.working_path;
-#   - branch: the task copy's current branch, the one bin/fm-crew-state.sh
+#   - branch: the task copy's current branch, the one bin/fm-worker-state.sh
 #     reads;
 #   - since: the oldest surviving reflog entry of that branch. spawn_gen cannot
 #     bound the task, because a relaunch mints a new one while the same branch

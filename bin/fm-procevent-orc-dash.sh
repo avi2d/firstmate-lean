@@ -72,15 +72,15 @@ classify   Print quota-pace, heavy-load or long-task for an alert event,
 terminal   Exit 0 only for a stopped document, so the generic runner retires
            the source instead of restarting a stream that keeps failing.
 relisten   Exit 0: an empty window keeps the runner polling.
-verdict    Record firstmate's one-line judgment of the captured alert event at
+verdict    Record the orchestrator's one-line judgment of the captured alert event at
            <sequence> in the orc-dash verdict record, then acknowledge the
            result through "fm-procevent.sh handled". A repeat call for an
            acknowledged sequence records nothing and prints already-handled.
            A stopped or unknown result takes the generic handled instead.
 silent     Judge a captured alert deterministically routine and record that
            judgment in the verdict record, so the runner announces nothing.
-           A long task under the two-hour mark stays silent while its crew
-           reads working with a busy harness, or paused on a declared pause.
+           A long task under the two-hour mark stays silent while its workers
+           read working with a busy harness, or paused on a declared pause.
            A heavy load carried by load alone stays silent while the capacity
            limit holds new starts. Anything else returns nonzero and still wakes.
 source-id  Print the canonical source id.
@@ -355,7 +355,7 @@ cmd_tap() {
 
 task_live_state() {
   local line rest
-  line=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-crew-state.sh" "$1" 2>/dev/null | head -1) || return 1
+  line=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-worker-state.sh" "$1" 2>/dev/null | head -1) || return 1
   case "$line" in
     'state: '*) rest=${line#state: }; printf '%s\n' "${rest%% *}" ;;
     *) return 1 ;;

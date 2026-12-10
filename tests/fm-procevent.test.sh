@@ -916,7 +916,7 @@ sleep 0.3
   || fail "a later reconcile re-announced a silenced empty board close: $(wake_payloads "$HEMPTY")"
 assert_absent "$HEMPTY/state/procevent/$quiet_id.source" \
   "an empty board close still retires its ended source"
-pass "an empty board close is captured and recorded handled without ever waking the captain"
+pass "an empty board close is captured and recorded handled without ever waking the person"
 
 # --- end-user-aligned regression: worker-owned rounds stay open until re-arm -
 # One worker-owned board runs three rounds: feedback reaches only the worker's
@@ -1338,7 +1338,7 @@ pass "an acknowledged note is never resurrected and stops ringing across repeate
 
 # --- end-user-aligned regression: a board answered after its owner exited ---
 # A scout stopped once its report is done keeps its tab, now a bare shell, and
-# still owns its board until the captain answers. Nobody reads that exited
+# still owns its board until the person answers. Nobody reads that exited
 # agent's inbox, so the answer must wake firstmate as the capture lands rather
 # than once the watcher's re-ring ladder later notices the unread note.
 HEXITED="$TMP_ROOT/hexited"; new_home "$HEXITED"
@@ -1617,7 +1617,7 @@ assert_contains "$(wake_payloads "$HANSWER")" "procevent lavish $answer_id 1" \
   "a real board answer still reaches the captain"
 [ ! -f "$HANSWER/state/procevent-inbox/$answer_id.1.handled" ] \
   || fail "a real board answer was recorded handled without ever being handled"
-pass "a board close carrying the captain's real answer is still announced"
+pass "a board close carrying the person's real answer is still announced"
 
 # --- end-user-aligned regression: a transient poll interruption is not news ---
 # The dogfood defect: a live board listener can answer with exactly

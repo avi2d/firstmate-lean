@@ -146,14 +146,14 @@ write_anchor_fixture() {
 
 ## Backlog.md backend
 
-## User preferences (data/captain.md)
+## Person preferences (data/person.md)
 
 ## Notes
 
 ## Notes
 MD
   printf '%s\n' '# Rules' \
-    '[Backend](docs/guide.md#backlogmd-backend) [Preferences](docs/guide.md#user-preferences-datacaptainmd)' \
+    '[Backend](docs/guide.md#backlogmd-backend) [Preferences](docs/guide.md#person-preferences-datapersonmd)' \
     > "$repo/AGENTS.md"
   printf '%s\n' '# Policy' '[Second notes](guide.md#notes-1)' > "$repo/docs/policy.md"
   printf '%s\n' '# Demo' '[Notes](../../../docs/guide.md#notes)' > "$repo/.agents/skills/demo/SKILL.md"

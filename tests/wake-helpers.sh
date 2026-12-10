@@ -174,7 +174,7 @@ SH
   chmod +x "$fakebin/herdr"
 }
 
-# Install a hermetic fake fm-crew-state.sh into <fakebin> and echo its path. The
+# Install a hermetic fake fm-worker-state.sh into <fakebin> and echo its path. The
 # watcher's absorb-only-when-provably-working triage calls this (via
 # FM_CREW_STATE_BIN) to read a crew's current state on no-verb signal and stale
 # paths; the fake returns a canned "state: <s> · source: <src> · <detail>"
@@ -188,7 +188,7 @@ SH
 # half of watcher triage - can count them instead of inferring them.
 make_fake_crew_state() {  # <fakebin>
   local fakebin=$1
-  cat > "$fakebin/fm-crew-state.sh" <<'SH'
+  cat > "$fakebin/fm-worker-state.sh" <<'SH'
 #!/usr/bin/env bash
 set -u
 id=${1:-}
@@ -199,8 +199,8 @@ val=${!var:-${FM_FAKE_CREW_STATE:-}}
 printf '%s\n' "${val:-state: unknown · source: none · fake default}"
 exit 0
 SH
-  chmod +x "$fakebin/fm-crew-state.sh"
-  printf '%s\n' "$fakebin/fm-crew-state.sh"
+  chmod +x "$fakebin/fm-worker-state.sh"
+  printf '%s\n' "$fakebin/fm-worker-state.sh"
 }
 
 # Prime <file>'s .seen-* marker to its CURRENT signature through the production

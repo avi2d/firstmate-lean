@@ -6,7 +6,7 @@
 // ./fm-calm-working-ship-sprite.ts; this module owns only Pi's rendering of those frames
 // as standard ANSI escapes and the temporary TUI widget. `.pi/extensions/fm-calm.ts`
 // owns when the presentation is installed and removed, and stays the sole caller of
-// setWorkingVisible(). docs/calm.md owns the captain-facing contract.
+// setWorkingVisible(). docs/calm.md owns the person-facing contract.
 //
 // Continuity: one extension-owned animation instance survives hide/show within the same
 // Pi process and Calm extension lifetime. Disposing the widget freezes column,

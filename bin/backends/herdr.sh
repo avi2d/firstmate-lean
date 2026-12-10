@@ -61,7 +61,7 @@
 # this adapter also gates them again before spawning.
 
 # FM_HOME fallback: every real caller (fm-spawn.sh, fm-peek.sh, fm-send.sh,
-# fm-teardown.sh, fm-watch.sh, fm-crew-state.sh) already sets FM_HOME as a
+# fm-teardown.sh, fm-watch.sh, fm-worker-state.sh) already sets FM_HOME as a
 # global before sourcing fm-backend.sh (which sources this file), so this
 # never overrides a real invocation. It exists only so this file's own unit
 # tests, which source it directly without that preamble, resolve to a sane
@@ -153,7 +153,7 @@ FM_BACKEND_HERDR_PRESENTATION_CONFIG="herdr-presentation-spaces"
 # (a deliberate opt-in, honored even below the version floor), or "default"
 # (this home configured nothing, so the floor decides).
 # Values are read with the whole-file whitespace-stripped convention the other
-# scalar config items already use (config/backlog-backend, config/crew-harness),
+# scalar config items already use (config/backlog-backend, config/worker-harness),
 # plus case folding. An empty file is the historical presence-based opt-in form
 # and still means an explicit "on", so no home that deliberately enabled the
 # projection can lose it. An unrecognized value warns and falls back to the
@@ -1022,7 +1022,7 @@ fm_backend_herdr_projection_target_tab_mutation_allowed() {  # <session> <tab-id
     return 0
   fi
   if [ "$foreground_rc" -eq 0 ]; then
-    echo "warning: herdr presentation cleanup target is the captain's active tab; refusing a close that cannot preserve focus" >&2
+    echo "warning: herdr presentation cleanup target is the person's active tab; refusing a close that cannot preserve focus" >&2
   else
     echo "warning: herdr presentation cleanup could not verify whether a foreground client is viewing the target tab; refusing a focus-unsafe mutation" >&2
   fi
@@ -1789,10 +1789,10 @@ fm_backend_herdr_server_ensure() {  # <session>
     while [ -e "$owner_marker" ] || [ -e "$replacing_marker" ]; do
       if [ "$i" -ge "$polls" ]; then
         if [ -e "$replacing_marker" ]; then
-          echo "error: herdr server for session '$session' is being replaced ($replacing_marker) and the replacement did not finish after $polls checks; Firstmate will not start or use a server while that marker exists" >&2
+          echo "error: herdr server for session '$session' is being replaced ($replacing_marker) and the replacement did not finish after $polls checks; The orchestrator will not start or use a server while that marker exists" >&2
         else
           owner=$(fm_backend_herdr_server_owner_name "$owner_marker")
-          echo "error: herdr server for session '$session' is managed by $owner ($owner_marker) and did not report running after $polls checks; Firstmate will not start it - start or repair it through $owner" >&2
+          echo "error: herdr server for session '$session' is managed by $owner ($owner_marker) and did not report running after $polls checks; The orchestrator will not start it - start or repair it through $owner" >&2
         fi
         return 1
       fi
@@ -1824,7 +1824,7 @@ fm_backend_herdr_server_ensure() {  # <session>
 #
 # Single owner of the home-label workspace query. Herdr enforces no workspace
 # label uniqueness at all (docs/herdr-backend.md "Label collisions"), so this
-# can legitimately return MORE THAN ONE id: a captain-owned workspace can
+# can legitimately return MORE THAN ONE id: a person-owned workspace can
 # collide by label, a cwd-basename-derived label can coincide, and concurrent
 # first spawns can mint two same-labeled home workspaces. Callers decide what a
 # duplicate means for them - fm_backend_herdr_workspace_ensure refuses to guess
@@ -2018,7 +2018,7 @@ fm_backend_herdr_launcher_identity() {  # <session>
 # its pane cwd's basename, so a captain launching herdr directly inside a
 # directory named "firstmate" produces a workspace that looks byte-identical,
 # by label alone, to firstmate's own auto-created container - one tab, label
-# "1". workspace_find adopted that pre-existing (captain-owned, LIVE) workspace
+# "1". workspace_find adopted that pre-existing (person-owned, LIVE) workspace
 # by the label match, the heuristic matched too, and the very next spawn
 # closed the captain's own live pane 27ms after creating its task tab. The
 # fix is structural, not another heuristic: only a workspace THIS SAME
@@ -3390,7 +3390,7 @@ fm_backend_herdr_send_literal() {  # <target> <text>
 }
 
 # fm_backend_herdr_normalize_key: map firstmate's key vocabulary (Enter,
-# Escape, C-c, as used by fm-send.sh --key and stuck-crewmate-recovery) onto
+# Escape, C-c, as used by fm-send.sh --key and stuck-worker-recovery) onto
 # herdr's `pane send-keys` names. Verified empirically: enter, escape/esc, and
 # both ctrl+c/C-c all work (case-insensitive on herdr's side, but normalize
 # explicitly rather than relying on that).

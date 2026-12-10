@@ -386,7 +386,7 @@ test_hook_silent_in_crewmate_worktree() {
   out=$(run_hook "$dir"); status=$?
   expect_code 0 "$status" "hook must never block inside a crewmate task worktree"
   [ -z "$out" ] || fail "hook produced output inside a crewmate task worktree: $out"
-  pass "fm-turnend-guard: inert in a crewmate/scout task worktree (linked git worktree) even when unhealthy"
+  pass "fm-turnend-guard: inert in a worker/scout task worktree (linked git worktree) even when unhealthy"
 }
 
 test_hook_runs_fast() {

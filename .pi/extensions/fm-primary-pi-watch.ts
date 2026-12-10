@@ -735,7 +735,7 @@ export default function (pi: ExtensionAPI) {
   // Pi consumed a main follow-up: an idle main at before_agent_start, a
   // streaming main at the user message_start that joins the running run.
   function consumeWake(owner: SessionGeneration, text: string): void {
-    // An interrupt moves a queued wake into the editor, where the captain may
+    // An interrupt moves a queued wake into the editor, where the person may
     // add words before sending it.
     const wake = [...owner.unconsumedWakes.values()].find((candidate) => text.includes(candidate.content));
     if (!wake) return;

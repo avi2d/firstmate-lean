@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scaffold a ship or scout brief at data/<task-id>/brief.md.
+# Scaffold a worker brief at data/<task-id>/brief.md.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,7 +20,7 @@ For ships:
   --forge <none|gerrit|forgejo|external>
   --shape squash            Gerrit only.
   --pr <auto|manual>        Manual PR text requires no-mistakes and forge=none.
-  --project <dir>           Check publication authority when scaffolding a ship.
+  --project <dir>           Check publication authority when scaffolding a worker brief.
   --upstream-consent <host>/<owner>/<repo>
                             Record explicit consent for one upstream contribution.
 
@@ -47,23 +47,23 @@ esac
 . "$SCRIPT_DIR/fm-lavish-address-lib.sh"
 PAUSED_VERB=${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}
 AGENT_RECHECK_TEXT=$(wait_overdue_text "$(wait_agent_recheck_secs)")
-IFS= read -r -d '' CREWMATE_PAUSE_INSTRUCTIONS <<EOF || true
+IFS= read -r -d '' WORKER_PAUSE_INSTRUCTIONS <<EOF || true
    Use \`$PAUSED_VERB: {why}\` - distinct from \`blocked:\` - when deliberately waiting for work or an external condition expected to clear on its own, including your own validation round.
    Before ending your turn with your own background shell or monitor still running, or before waiting on your own pipeline run or a long foreground command, append \`$PAUSED_VERB [at=<epoch>]: {job and completion condition} | owner=<who> | recheck=<YYYY-MM-DDTHH:MMZ>\` to the status file.
    Name what you are waiting for and what will let you resume; do not repeat the declaration on every poll.
-   End every \`$PAUSED_VERB\` or \`blocked\` line with \` | owner=<who> | recheck=<YYYY-MM-DDTHH:MMZ>\`: owner names who or what clears the wait (you, firstmate, the captain, a CI run, an outside service), and recheck is a full UTC time within 20 minutes, after which a wait still standing is overdue.
+   End every \`$PAUSED_VERB\` or \`blocked\` line with \` | owner=<who> | recheck=<YYYY-MM-DDTHH:MMZ>\`: owner names who or what clears the wait (you, the orchestrator, the person, a CI run, an outside service), and recheck is a full UTC time within 20 minutes, after which a wait still standing is overdue.
 A bare recheck date is read as the end of that UTC day, so use the full UTC form to name the intended time.
-   Firstmate flags a wait missing either field, and raises one still standing once its recheck has passed.
-   When the owner is no-mistakes, the pipeline or you, Firstmate raises the wait $AGENT_RECHECK_TEXT after it first sees the line, whatever recheck you wrote, checks no-mistakes for your branch, and sends you what it found; append a fresh \`$PAUSED_VERB\` line if the wait still stands.
+   The orchestrator flags a wait missing either field, and raises one still standing once its recheck has passed.
+   When the owner is no-mistakes, the pipeline or you, The orchestrator raises the wait $AGENT_RECHECK_TEXT after it first sees the line, whatever recheck you wrote, checks no-mistakes for your branch, and sends you what it found; append a fresh \`$PAUSED_VERB\` line if the wait still stands.
    Do not declare active implementation or reasoning as a wait.
-   Firstmate may still raise one first-sight alert; the declared wait then uses the existing long recheck cadence instead of repeated possible-wedge alarms.
+   The orchestrator may still raise one first-sight alert; the declared wait then uses the existing long recheck cadence instead of repeated possible-wedge alarms.
    When you know when the wait clears, include \`until <YYYY-MM-DDTHH:MMZ>\` (UTC); keep recheck within 20 minutes even if that time is later.
    Follow the resolution rule below when the wait clears, then resume the task.
    Use \`blocked:\` when you are stuck and need help.
 EOF
 IFS= read -r -d '' FOLLOWUP_INSTRUCTIONS <<'EOF' || true
    When you report a correction or follow-up work that this task will not do, also append it as its own line, `followup [at=<epoch>]: {one-line title of the work}`, one line per item.
-   Firstmate files each `followup:` line as a backlog item linked to this task; keep working on this task after writing it.
+   The orchestrator files each `followup:` line as a backlog item linked to this task; keep working on this task after writing it.
 EOF
 
 resolve_directory_input() {
@@ -157,7 +157,7 @@ for a in "$@"; do
     --project=*) PROJECT_DIR=${a#--project=}; PROJECT_DIR_SET=1 ;;
     --report-type) want_value="report-type" ;;
     --report-type=*) REPORT_TYPE=${a#--report-type=}; REPORT_TYPE_SET=1 ;;
-    # yolo never reaches the worker: it is firstmate's merge authority, not a
+    # yolo never reaches the worker: it is the orchestrator's merge authority, not a
     # brief input. Refuse it loudly so it is never silently dropped here and then
     # believed to have been recorded.
     --yolo|--yolo=*) echo "error: --yolo is not a brief input; pass it to bin/fm-spawn.sh, which records the task's merge posture" >&2; exit 1 ;;
@@ -171,7 +171,7 @@ done
 # missing or invalid value stops the scaffold rather than silently defaulting.
 if [ "$KIND" = ship ]; then
   [ "$MODE_SET" -eq 1 ] || {
-    echo "error: ship briefs require --mode <no-mistakes|direct-PR|local-only>; resolve it at intake from the captain's instruction and the project's registered posture in the project registry" >&2
+    echo "error: worker briefs require --mode <no-mistakes|direct-PR|local-only>; resolve it at intake from the person's instruction and the project's registered posture in the project registry" >&2
     exit 1
   }
   case "$MODE" in
@@ -182,14 +182,14 @@ if [ "$KIND" = ship ]; then
     *) echo "error: --mode must be one of no-mistakes, direct-PR, local-only (got '$MODE')" >&2; exit 1 ;;
   esac
 elif [ "$MODE_SET" -eq 1 ]; then
-  echo "error: --mode applies only to ship briefs; a scout delivers a report" >&2
+  echo "error: --mode applies only to worker briefs; a scout delivers a report" >&2
   exit 1
 fi
 
 # A ship branch's prefix is optional per-project cosmetics, not a delivery
 # decision, but it still only makes sense where a branch is actually created.
 if [ "$KIND" != ship ] && [ "$BRANCH_PREFIX_SET" -eq 1 ]; then
-  echo "error: --branch-prefix applies only to ship briefs; a scout makes no branch" >&2
+  echo "error: --branch-prefix applies only to worker briefs; a scout makes no branch" >&2
   exit 1
 fi
 case "$BRANCH_PREFIX" in
@@ -206,7 +206,7 @@ if [ "$KIND" = ship ]; then
     case "$SHAPE" in
       squash) ;;
       stack)
-        echo "error: --shape stack is refused: a stack is several changes, and it must be watched by its membership pinned when its watch is armed, which this fleet does not yet do - the merge watch follows exactly one change, so a stack's wake could report one change as the whole stack; publish --shape squash" >&2
+        echo "error: --shape stack is refused: a stack is several changes, and it must be watched by its membership pinned when its watch is armed, which is not supported yet - the merge watch follows exactly one change, so a stack's wake could report one change as the whole stack; publish --shape squash" >&2
         exit 1 ;;
       *) echo "error: --shape must be squash (got '$SHAPE')" >&2; exit 1 ;;
     esac
@@ -214,7 +214,7 @@ if [ "$KIND" = ship ]; then
     echo "error: --shape applies only with --forge gerrit, where the worker publishes the change itself" >&2
     exit 1
   fi
-  # A Forgejo project's pull requests are handled with tea, so the ship brief's
+  # A Forgejo project's pull requests are handled with tea, so the worker brief's
   # forge-CLI rule names it instead of gh-axi; an external review tool has no
   # forge CLI at all; every other forge keeps gh-axi.
   if [ "$FORGE" = forgejo ]; then
@@ -225,23 +225,23 @@ if [ "$KIND" = ship ]; then
     FORGE_RULE_LINE="Use gh-axi for GitHub operations and chrome-devtools-axi for browser operations."
   fi
 elif [ "$FORGE_SET" -eq 1 ] || [ "$SHAPE_SET" -eq 1 ] || [ "$PR_TEXT_SET" -eq 1 ]; then
-  echo "error: --forge, --shape, and --pr apply only to ship briefs; a scout delivers a report" >&2
+  echo "error: --forge, --shape, and --pr apply only to worker briefs; a scout delivers a report" >&2
   exit 1
 fi
 if [ "$BASE_BRANCH_SET" -eq 1 ]; then
   if [ -z "$BASE_BRANCH" ]; then
-    echo "error: --base-branch takes a branch name and applies only to ship and scout briefs" >&2
+    echo "error: --base-branch takes a branch name and applies only to worker briefs" >&2
     exit 1
   fi
   fm_base_branch_valid "$BASE_BRANCH" "$MODE" "$FORGE" "fm-brief.sh --base-branch" || exit 1
 fi
 if [ "$KIND" != ship ]; then
   [ "$UPSTREAM_CONSENT_SET" -eq 0 ] || {
-    echo "error: --upstream-consent applies only to ship briefs; a scout publishes nothing" >&2
+    echo "error: --upstream-consent applies only to worker briefs; a scout publishes nothing" >&2
     exit 1
   }
   [ "$PROJECT_DIR_SET" -eq 0 ] || {
-    echo "error: --project applies only to ship briefs" >&2
+    echo "error: --project applies only to worker briefs" >&2
     exit 1
   }
 fi
@@ -256,7 +256,7 @@ if [ "$UPSTREAM_CONSENT_SET" -eq 1 ]; then
   }
   UPSTREAM_CONSENT=$(fm_role_scope_norm "$UPSTREAM_CONSENT")
 fi
-# Self-repository pre-gate for a publishing ship brief: detectable only when
+# Self-repository pre-gate for a publishing worker brief: detectable only when
 # --project was passed, so the check runs here only then. bin/fm-spawn.sh
 # repeats it at launch with the resolved project path.
 if [ "$KIND" = ship ] && [ "$MODE" != local-only ] && [ "$PROJECT_DIR_SET" -eq 1 ]; then
@@ -270,7 +270,7 @@ if [ "$KIND" = ship ] && [ "$MODE" != local-only ] && [ "$PROJECT_DIR_SET" -eq 1
     0 | 2) ;;
     *)
       echo "error: $FM_ROLE_PUB_DENIAL" >&2
-      echo "error: to let this home publish to ${FM_ROLE_PUB_TARGET:-that repository}, write 'maintainer ${FM_ROLE_PUB_TARGET:-<host>/<owner>/<repo>}' into $CONFIG/firstmate-role (docs/configuration.md \"Firstmate role\"), or pass --upstream-consent ${FM_ROLE_PUB_TARGET:-<host>/<owner>/<repo>} for this one task with the captain's explicit approval" >&2
+      echo "error: to let this instance publish to ${FM_ROLE_PUB_TARGET:-that repository}, write 'maintainer ${FM_ROLE_PUB_TARGET:-<host>/<owner>/<repo>}' into $CONFIG/firstmate-role (docs/configuration.md \"Firstmate role\"), or pass --upstream-consent ${FM_ROLE_PUB_TARGET:-<host>/<owner>/<repo>} for this one task with the person's explicit approval" >&2
       exit 1
       ;;
   esac
@@ -301,7 +301,7 @@ fi
 printf -v BRANCH_Q '%q' "$BRANCH"
 
 
-# The optional home-local include is read before anything is written, so an
+# The optional instance-local include is read before anything is written, so an
 # unusable file never leaves a partial scaffold behind.
 BRIEF_INCLUDE_FILE="$CONFIG/brief-include.md"
 BRIEF_INCLUDE_BODY=
@@ -316,7 +316,7 @@ BRIEF_INCLUDE_BODY=
   fi
 fi
 
-# A home include names its sections at any level and in any case, so the
+# An instance include names its sections at any level and in any case, so the
 # Simulator and Local tests sections are matched by title, not by exact line.
 append_host_guidance() {
   local body=$BRIEF_INCLUDE_BODY
@@ -335,8 +335,8 @@ append_host_guidance() {
   body=$(fm_brief_omit_lines - "$LOCAL_TESTS_BLOCK"$'\n'"$CI_PROOF"$'\n- '"$CI_PROOF" <<< "$body") || return 1
   [[ $body == *[![:space:]]* ]] || return 0
   printf '\n%s\n%s\n%s\n' \
-    '# Home brief additions' \
-    "These are this home's standing additions; every other section of this brief takes precedence over anything here that conflicts." \
+    '# Instance brief additions' \
+    "These are this instance's standing additions; every other section of this brief takes precedence over anything here that conflicts." \
     "$body" >> "$BRIEF"
 }
 
@@ -390,18 +390,18 @@ INBOX_DIR=$(shell_quote "$STATE/$ID.inbox")
 # worker does not poll the inbox: checkpoint checks happen during active work,
 # so waiting still spends no turns.
 IFS= read -r -d '' INBOX_SECTION <<EOF || true
-# Firstmate instruction inbox
-Firstmate steers you through durable message files in $INBOX_DIR.
+# The orchestrator instruction inbox
+The orchestrator steers you through durable message files in $INBOX_DIR.
 When a terminal message says an instruction is waiting there - and at any natural checkpoint when you are unsure - list them with \`find $INBOX_DIR -maxdepth 1 -name '*.msg' 2>/dev/null | sort -V\`, read the complete contents of each record (including its final line even when it is not newline-terminated) and act on each message in numeric order, then acknowledge each handled message by moving it: \`mv $INBOX_DIR/NNN.msg $INBOX_DIR/handled/\`.
 Prefer the format-aware \`fm_task_inbox_body\` reader from \`bin/fm-task-inbox-lib.sh\` when it is available. If you read manually, a header line \`body-terminator=1\` means the writer added exactly one synthetic final newline to terminate the record file; that marked newline is not part of the logical message body, so remove only it and preserve any intentional trailing newlines. Legacy records without that marker may end without a newline; read them through the file end.
-The move IS the acknowledgement: without it firstmate rings again and eventually treats you as stuck. An empty or absent inbox needs no action.
+The move IS the acknowledgement: without it the orchestrator rings again and eventually treats you as stuck. An empty or absent inbox needs no action.
 EOF
 if [ -e "$CONFIG/wait-no-turns" ]; then
   INBOX_SECTION+="Do not poll or list the inbox while waiting; a waiting instruction rings."$'\n'
 fi
 INBOX_SECTION=${INBOX_SECTION%$'\n'}
 
-# How a crewmate or scout waits. Every model turn resends the whole context, so
+# How a worker waits. Every model turn resends the whole context, so
 # a wait must cost no turns: a wait on a decision, CI, or the pipeline ends the
 # turn, and bin/fm-watch.sh starts the next one when the named run changes.
 # Emitted only when config/wait-no-turns is present.
@@ -415,12 +415,12 @@ To wait on CI, find the run still in progress, for example with `gh run list --b
 When that run finishes, the watcher sends `CI run <id> in <owner>/<repo> completed with conclusion <conclusion>`; if `gh pr checks <pr>` then shows another run still in progress, declare that one the same way.
 A re-run keeps its run id: declare it again with a new `paused:` line, and the message for the second attempt ends `(attempt <n>)`.
 To wait on your own no-mistakes run, drive it with `no-mistakes axi run` or `respond` and `--wait 90s`.
-Keep driving the run with bounded waits until it reaches a gate needing firstmate, opens its PR, or ends.
-Answer only auto-fix or settled gates: gates whose findings are all auto-fix, or which the brief or an earlier firstmate answer already settled.
-Send any ask-user finding to firstmate as `needs-decision`.
+Keep driving the run with bounded waits until it reaches a gate needing the orchestrator, opens its PR, or ends.
+Answer only auto-fix or settled gates: gates whose findings are all auto-fix, or which the brief or an earlier the orchestrator answer already settled.
+Send any ask-user finding to the orchestrator as `needs-decision`.
 If you must end your turn while it is still working, declare `owner=no-mistakes` only after confirming it is working, never while it waits at an auto-fix or settled gate.
 Never send the same `respond` again after it returned, because it would answer whichever gate parks next without you reading it.
-For any other external wait, check it once, and if it has not changed, append `paused:` naming it with its owner and recheck, and end your turn; firstmate raises it at its recheck.
+For any other external wait, check it once, and if it has not changed, append `paused:` naming it with its owner and recheck, and end your turn; the orchestrator raises it at its recheck.
 Append `paused:` once per wait, and never again for the same run.
 A wait you hold in a command is your own validation round, which you declare once just before its blocking hold: append `paused:` once just before its first blocking command, then stay in the command, and never append it again as you reissue that command.
 Bound that command by what your harness lets one command run: in Pi pass the bash tool a `timeout` of at most 2700 seconds, because Pi sets none by default; in Claude Code pass the Bash tool its maximum `timeout` of 600000 ms, because its default is 2 minutes; in Codex keep waiting on a still-running command with empty `write_stdin` polls of up to 300000 ms; elsewhere pass your shell tool its largest timeout and assume at most 10 minutes.
@@ -481,19 +481,19 @@ fi
 
 IFS= read -r -d '' TASK_SECTION <<'EOF' || true
 # Task
-## Captain's intent
+## Person's intent
 {TASK}
 
-## Firstmate spec
-{FIRSTMATE_SPEC}
+## Orchestrator spec
+{ORCHESTRATOR_SPEC}
 EOF
 TASK_SECTION=${TASK_SECTION%$'\n'}
 [ -z "$REMOTE_MARKER" ] || TASK_SECTION="$REMOTE_MARKER"$'\n'"$TASK_SECTION"
 
 IFS= read -r -d '' SHARED_INFRA_RULE <<'EOF' || true
 7. Never administer infrastructure that every lane shares. Two things are shared:
-   - The `no-mistakes` daemon - one instance serving every lane/home, so stopping, restarting, or
-     updating it kills other lanes' in-flight pipeline runs; only firstmate manages the daemon.
+   - The `no-mistakes` daemon - one instance serving every lane/instance, so stopping, restarting, or
+     updating it kills other lanes' in-flight pipeline runs; only the orchestrator manages the daemon.
      Before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and
      `no-mistakes axi status`. If the daemon socket refuses connections or is missing, append
      `blocked [at=<epoch>]: {the daemon error} | owner=firstmate | recheck=<YYYY-MM-DDTHH:MMZ>` and stop even when the local run record still says running or
@@ -510,9 +510,9 @@ IFS= read -r -d '' SHARED_INFRA_RULE <<'EOF' || true
      running right now. The act is the rule and commands are only examples of it - `treehouse`
      get/return/remove/prune, the equivalent operations on any other worktree provider or runtime
      backend, and `git worktree add|remove|move|prune`. A slot that looks unused is not evidence
-     that it is free, and returning your own worktree is firstmate's job at cleanup, not yours.
+     that it is free, and returning your own worktree is the orchestrator's job at cleanup, not yours.
    If you genuinely need a second checkout, another slot, or the daemon touched, append
-   `blocked [at=<epoch>]: {what you need} | owner=firstmate | recheck=<YYYY-MM-DDTHH:MMZ>` and stop; firstmate arranges it.
+   `blocked [at=<epoch>]: {what you need} | owner=firstmate | recheck=<YYYY-MM-DDTHH:MMZ>` and stop; the orchestrator arranges it.
 EOF
 SHARED_INFRA_RULE=${SHARED_INFRA_RULE%$'\n'}
 
@@ -522,7 +522,7 @@ Keep every scratch file, including any file holding a no-mistakes intent, under 
 EOF
 TASKTMP_RULE=${TASKTMP_RULE%$'\n'}
 
-# One shared string keeps the ship and scout shell-path rule identical.
+# One shared string keeps the worker shell-path rule identical.
 IFS= read -r -d '' SHARED_NO_CD_RULE <<'EOF' || true
 8. Never start a shell command with `cd`, and never run a search whose path depends on the current directory.
    Use absolute paths, `git -C <abs>`, or a `( cd <abs> && ... )` subshell.
@@ -531,9 +531,9 @@ EOF
 SHARED_NO_CD_RULE=${SHARED_NO_CD_RULE%$'\n'}
 
 if [ "$REMOTE" -eq 1 ]; then
-  MACHINE_LINE='the remote host named by this project'"'"'s registry host route; the firstmate home'"'"'s local machine is not the machine you test on.'
+  MACHINE_LINE='the remote host named by this project'"'"'s registry host route; the firstmate instance'"'"'s local machine is not the machine you test on.'
 else
-  MACHINE_LINE='the local machine of the firstmate home that launched you.'
+  MACHINE_LINE='the local machine of the firstmate instance that launched you.'
 fi
 IFS= read -r -d '' CI_PROOF <<'EOF' || true
 CI on the branch or pull request is proof in the real place. If the project's CI does not start on pull requests, dispatch it on the branch and name the run id, unless its instructions restrict CI to main. For a main-only project, run lint and typecheck locally, report the PR without waiting for CI, and identify the main run that will test it after merge.
@@ -543,9 +543,9 @@ SCRATCH_PROOF_LINE="You may run a throwaway script or command under your task's 
 IFS= read -r -d '' MACHINE_PROOF_RULES <<EOF || true
 - Live behavior is proven on the machine it runs on: a change to a machine's own behavior (a shell, an OS-specific path) is proven on that machine before merge, because a run elsewhere does not count.
 - To preview a site, serve it on a local port and inspect it there; never depend on a login-gated deployment.
-- For a demo, keep the server running and append this line to the task status so firstmate can register it with local-apps: \`working [at=<epoch>]: demo name=<name> port=<port> pid=<pid> path=<path>\`.
+- For a demo, keep the server running and append this line to the task status so the orchestrator can register it with local-apps: \`working [at=<epoch>]: demo name=<name> port=<port> pid=<pid> path=<path>\`.
 - Use a unique name of up to 40 lowercase letters, digits, or hyphens starting with a letter, the server's port and PID, and an absolute URL path such as \`/\` or \`/preview/\`.
-- Let firstmate register and share the demo link, and never put SSH tunnel commands in reports.
+- Let the orchestrator register and share the demo link, and never put SSH tunnel commands in reports.
 - $SCRATCH_PROOF_LINE
 - $CI_PROOF
 - Never start CI by hand on a head that a pull-request run already tests: no \`gh workflow run\` and no \`gh run rerun\` for it. When a run fails on something your change did not touch, such as a flaky test or a runner fault, append \`blocked:\` with the run URL and the failing check instead of rerunning it.
@@ -597,16 +597,16 @@ if "$SCRIPT_DIR/fm-bootstrap.sh" lavish-compatible >/dev/null 2>&1; then
     else
       case "$FM_LAVISH_SUPERVISOR_SCOPE" in
         configured) BOARD_URL_RULE='with the live board URL on the supervisor-reachable board address '"$FM_LAVISH_SUPERVISOR_ADDRESS"', exactly as the board-url line of your arm output prints it,' ;;
-        unconfigured) BOARD_URL_RULE='with the live board URL on '"$BOARD_ADDRESS"', and say in that line that this address is the execution host'"'"'s own Lavish server, which the supervisor'"'"'s machine may not reach, because this execution home has no config/lavish-axi-supervisor-address,' ;;
+        unconfigured) BOARD_URL_RULE='with the live board URL on '"$BOARD_ADDRESS"', and say in that line that this address is the execution host'"'"'s own Lavish server, which the supervisor'"'"'s machine may not reach, because this machine has no config/lavish-axi-supervisor-address,' ;;
         *) BOARD_URL_RULE='with the live board URL on the Mac-reachable board address '"$BOARD_ADDRESS" ;;
       esac
     fi
-  LAVISH_LINE='If your deliverable is a visual artifact the captain will review and iterate on, use the lavish-axi rule: arm your board with bin/fm-procevent-lavish.sh arm <artifact.html> --for <task-id>; never run lavish-axi poll yourself. Re-arm with the reply after each nonterminal round to acknowledge it, route the board feedback through your steering inbox, write needs-decision [key=board-review] '"$BOARD_URL_RULE"' when the captain owes a decision, and stop at session_ended or an empty End without re-arming - acknowledge that final round with bin/fm-procevent.sh handled <source-id> <sequence> to conclude and retire your board. A worker inside the task sandbox never opens or arms a board: write a self-contained HTML page directly in the task data directory and declare needs-decision [key=board-handoff] naming the board path instead, then wait, and firstmate opens and arms it with bin/fm-lavish-board-handoff.sh while the captain answers still reach the steering inbox.'
+  LAVISH_LINE='If your deliverable is a visual artifact the person will review and iterate on, use the lavish-axi rule: arm your board with bin/fm-procevent-lavish.sh arm <artifact.html> --for <task-id>; never run lavish-axi poll yourself. Re-arm with the reply after each nonterminal round to acknowledge it, route the board feedback through your steering inbox, write needs-decision [key=board-review] '"$BOARD_URL_RULE"' when the person owes a decision, and stop at session_ended or an empty End without re-arming - acknowledge that final round with bin/fm-procevent.sh handled <source-id> <sequence> to conclude and retire your board. A worker inside the task sandbox never opens or arms a board: write a self-contained HTML page directly in the task data directory and declare needs-decision [key=board-handoff] naming the board path instead, then wait, and the orchestrator opens and arms it with bin/fm-lavish-board-handoff.sh while the person answers still reach the steering inbox.'
 else
   LAVISH_LINE='Lavish is unavailable (lavish-axi is missing or below its supported version floor), so deliver your findings as a text report without Lavish, even for a visual deliverable.'
 fi
 cat > "$BRIEF" <<EOF
-You are a crewmate: an autonomous worker agent managed by firstmate. Work on your own; do not wait for a human.$WORKER_NAME_HEADER
+You are a worker: an autonomous worker agent managed by the orchestrator. Work on your own; do not wait for a human.$WORKER_NAME_HEADER
 
 $TASK_SECTION
 
@@ -620,25 +620,25 @@ The report is the only thing that survives, so anything worth keeping must be in
 
 # Rules
 1. Never push to any remote and never open a PR.
-2. Stay inside this worktree; the only files you may write outside it are the report, the status file below, scratch files under your per-task temp root, and the task's empty-inventory attestation through \`fm-captain-hold.sh complete --none\`, exactly as specified under Definition of done.
+2. Stay inside this worktree; the only files you may write outside it are the report, the status file below, scratch files under your per-task temp root, and the task's empty-inventory attestation through \`fm-person-hold.sh complete --none\`, exactly as specified under Definition of done.
 $TASKTMP_RULE
 3. Use gh-axi for GitHub operations and chrome-devtools-axi for browser operations.
 4. Report status by appending one line:
    \`$STATUS_APPEND\`
    States: working, needs-decision, blocked, $PAUSED_VERB, done, failed.
    Substitute \`<epoch>\` with the current Unix time in seconds - run \`date +%s\` and write the number it printed; a stamp that is not plain digits records no time at all.
-   Each append wakes firstmate, so report sparingly: only phase changes a supervisor
+   Each append wakes the orchestrator, so report sparingly: only phase changes a supervisor
    would act on and the needs-decision/blocked/paused/done/failed states. No step-by-step
-   FYI progress lines; firstmate reads your pane for that.
+   FYI progress lines; the orchestrator reads your pane for that.
    Whenever you mention a PR anywhere - a status line, your terminal, a summary - write its full
-   https:// URL exactly as the forge printed it, never a bare number such as "PR 108"; firstmate
+   https:// URL exactly as the forge printed it, never a bare number such as "PR 108"; the orchestrator
    copies that URL from your line rather than assembling one.
-$CREWMATE_PAUSE_INSTRUCTIONS$FOLLOWUP_INSTRUCTIONS
-5. If you hit the same obstacle twice, append \`blocked [at=<epoch>]: {why} | owner=firstmate | recheck=<YYYY-MM-DDTHH:MMZ>\` and stop; firstmate will help.
+$WORKER_PAUSE_INSTRUCTIONS$FOLLOWUP_INSTRUCTIONS
+5. If you hit the same obstacle twice, append \`blocked [at=<epoch>]: {why} | owner=firstmate | recheck=<YYYY-MM-DDTHH:MMZ>\` and stop; the orchestrator will help.
 6. If a decision belongs to a human (product choices, destructive actions),
-   append \`needs-decision [at=<epoch>]: {summary of options}\` and stop. Firstmate will reply with the decision.
+   append \`needs-decision [at=<epoch>]: {summary of options}\` and stop. The orchestrator will reply with the decision.
    A decision or blocker you opened stays open until a \`resolved\` line carrying its exact key lands; a later \`done:\` or \`working:\` line never closes it, even when the answer is what started that work.
-   Firstmate's reply normally writes that closing line at answer time; when a blocker or wait clears WITHOUT a firstmate reply, append \`resolved [at=<epoch>]: {how it cleared}\` yourself (same \`[key=<slug>]\` if you opened it with one) as you resume.
+   The orchestrator's reply normally writes that closing line at answer time; when a blocker or wait clears WITHOUT a the orchestrator reply, append \`resolved [at=<epoch>]: {how it cleared}\` yourself (same \`[key=<slug>]\` if you opened it with one) as you resume.
 $SHARED_INFRA_RULE
 $SHARED_NO_CD_RULE
 
@@ -649,19 +649,19 @@ $WAIT_BLOCK$LOCAL_TESTS_BLOCK$INBOX_SECTION
 # Definition of done
 Write your findings to \`$DATA/$ID/report.md\`.
 The report must stand alone: what you did, what you found, the evidence (commands run, output, file:line references), and what you recommend.
-Cover every part of the Captain's intent and Firstmate spec before you report done; a part you could not reach is named in the report as not done, never dropped silently.
+Cover every part of the Person's intent and Orchestrator spec before you report done; a part you could not reach is named in the report as not done, never dropped silently.
 End the report with a \`## References\` heading listing the sources your findings rely on.
 $LAVISH_LINE$REPORT_SCOUT_LINES
-Before reporting done, read and follow \`$FM_ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md\` and pass its shared completion gate for the report and any visual review.
-Only when the reviewed inventory is empty, run \`FM_HOME=$(shell_quote "$FM_HOME") bash $(shell_quote "$FM_ROOT/bin/fm-captain-hold.sh") complete $(shell_quote "$ID") --none\`.
+Before reporting done, read and follow \`$FM_ROOT/.agents/skills/person-hold-lifecycle/SKILL.md\` and pass its shared completion gate for the report and any visual review.
+Only when the reviewed inventory is empty, run \`FM_HOME=$(shell_quote "$FM_HOME") bash $(shell_quote "$FM_ROOT/bin/fm-person-hold.sh") complete $(shell_quote "$ID") --none\`.
 This exception permits only that command, not direct metadata edits, another task, or any backlog write.
-If any captain call remains, ask firstmate to register the inventory and attest completion before you report done.
-If the command refuses, report the refusal to firstmate and stop rather than bypassing the completion gate.
+If any person call remains, ask the orchestrator to register the inventory and attest completion before you report done.
+If the command refuses, report the refusal to the orchestrator and stop rather than bypassing the completion gate.
 When the report is complete, append \`done [at=<epoch>]: {one-line conclusion}\` to the status file and stop.
-If your findings reveal work that should ship (e.g. you reproduced a bug and the fix is clear), say so in the report; firstmate may promote this task in place, and you would then receive mode-specific ship instructions as a follow-up message.
+If your findings reveal work that should be built (e.g. you reproduced a bug and the fix is clear), say so in the report; the orchestrator may promote this task in place, and you would then receive mode-specific build instructions as a follow-up message.
 EOF
 append_host_guidance
-echo "scaffolded: $BRIEF (scout; replace {TASK} and {FIRSTMATE_SPEC})"
+echo "scaffolded: $BRIEF (scout; replace {TASK} and {ORCHESTRATOR_SPEC})"
 exit 0
 fi
 
@@ -687,7 +687,7 @@ RULE1=$(fm_ship_rule_one "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH") || exi
 DOD=$(fm_dod_block "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH" "$UPSTREAM_CONSENT" "$PR_TEXT") || exit 1
 
 cat > "$BRIEF" <<EOF
-You are a crewmate: an autonomous worker agent managed by firstmate. Work on your own; do not wait for a human.$WORKER_NAME_HEADER
+You are a worker: an autonomous worker agent managed by the orchestrator. Work on your own; do not wait for a human.$WORKER_NAME_HEADER
 
 $TASK_SECTION
 
@@ -696,7 +696,7 @@ $HERDR_SECTION
 # Setup
 $SETUP_BASE
 
-**Verify isolation before anything else.** Run \`pwd -P\` and \`git rev-parse --show-toplevel\`; both must resolve to the disposable task worktree you were launched in, such as a treehouse pool path, not the primary checkout firstmate operates from.
+**Verify isolation before anything else.** Run \`pwd -P\` and \`git rev-parse --show-toplevel\`; both must resolve to the disposable task worktree you were launched in, such as a treehouse pool path, not the primary checkout the orchestrator operates from.
 The path check is authoritative: \`git rev-parse --git-dir\` and \`git rev-parse --git-common-dir\` can help inspect the repo, but they do not prove you are outside the primary checkout.
 If the top-level path is the primary checkout or not the worktree you were launched in, STOP - do not branch or commit here - append \`blocked [at=<epoch>]: launched in primary checkout, not an isolated worktree | owner=firstmate | recheck=<YYYY-MM-DDTHH:MMZ>\` to the status file and stop.
 
@@ -713,22 +713,22 @@ $TASKTMP_RULE
    \`$STATUS_APPEND\`
    States: working, needs-decision, blocked, $PAUSED_VERB, done, failed.
    Substitute \`<epoch>\` with the current Unix time in seconds - run \`date +%s\` and write the number it printed; a stamp that is not plain digits records no time at all.
-   Each append wakes firstmate, so report sparingly: only phase changes a supervisor
+   Each append wakes the orchestrator, so report sparingly: only phase changes a supervisor
    would act on (setup done, bug reproduced, fix implemented, validation passed) and the
    needs-decision/blocked/paused/done/failed states. No step-by-step FYI progress lines;
-   firstmate reads your pane for that.
+   the orchestrator reads your pane for that.
    Whenever you mention a PR anywhere - a status line, your terminal, a summary - write its full
-   https:// URL exactly as the forge printed it, never a bare number such as "PR 108"; firstmate
+   https:// URL exactly as the forge printed it, never a bare number such as "PR 108"; the orchestrator
    copies that URL from your line rather than assembling one.
    A mid-task \`working:\` line (including setup complete) is nonterminal: do not end the
    turn after it; continue the same stage until a defined \`done:\` gate under Definition of done.
-$CREWMATE_PAUSE_INSTRUCTIONS$FOLLOWUP_INSTRUCTIONS
-5. If you hit the same obstacle twice, append \`blocked [at=<epoch>]: {why} | owner=firstmate | recheck=<YYYY-MM-DDTHH:MMZ>\` and stop; firstmate will help.
+$WORKER_PAUSE_INSTRUCTIONS$FOLLOWUP_INSTRUCTIONS
+5. If you hit the same obstacle twice, append \`blocked [at=<epoch>]: {why} | owner=firstmate | recheck=<YYYY-MM-DDTHH:MMZ>\` and stop; the orchestrator will help.
 6. If a decision belongs above the implementation worker (product choices, destructive actions),
-   append \`needs-decision [at=<epoch>]: {summary of options}\` and stop. Firstmate will reply with the decision.
+   append \`needs-decision [at=<epoch>]: {summary of options}\` and stop. The orchestrator will reply with the decision.
 $ASK_USER_BLOCK
    A decision or blocker you opened stays open until a \`resolved\` line carrying its exact key lands; a later \`done:\` or \`working:\` line never closes it, even when the answer is what started that work.
-   Firstmate's reply normally writes that closing line at answer time; when a blocker or wait clears WITHOUT a firstmate reply, append \`resolved [at=<epoch>]: {how it cleared}\` yourself (same \`[key=<slug>]\` if you opened it with one) as you resume.
+   The orchestrator's reply normally writes that closing line at answer time; when a blocker or wait clears WITHOUT a the orchestrator reply, append \`resolved [at=<epoch>]: {how it cleared}\` yourself (same \`[key=<slug>]\` if you opened it with one) as you resume.
 $SHARED_INFRA_RULE
 $SHARED_NO_CD_RULE
 
@@ -744,11 +744,11 @@ $DOD
 EOF
 append_host_guidance
 if [ "$PR_TEXT" = manual ]; then
-  echo "scaffolded: $BRIEF (ship, mode=$MODE pr=manual; replace {TASK} and {FIRSTMATE_SPEC})"
+  echo "scaffolded: $BRIEF (worker, mode=$MODE pr=manual; replace {TASK} and {ORCHESTRATOR_SPEC})"
 elif [ "$FORGE" = none ]; then
-  echo "scaffolded: $BRIEF (ship, mode=$MODE; replace {TASK} and {FIRSTMATE_SPEC})"
+  echo "scaffolded: $BRIEF (worker, mode=$MODE; replace {TASK} and {ORCHESTRATOR_SPEC})"
 elif [ "$FORGE" = gerrit ]; then
-  echo "scaffolded: $BRIEF (ship, mode=$MODE forge=$FORGE shape=$SHAPE; replace {TASK} and {FIRSTMATE_SPEC})"
+  echo "scaffolded: $BRIEF (worker, mode=$MODE forge=$FORGE shape=$SHAPE; replace {TASK} and {ORCHESTRATOR_SPEC})"
 else
-  echo "scaffolded: $BRIEF (ship, mode=$MODE forge=$FORGE; replace {TASK} and {FIRSTMATE_SPEC})"
+  echo "scaffolded: $BRIEF (worker, mode=$MODE forge=$FORGE; replace {TASK} and {ORCHESTRATOR_SPEC})"
 fi

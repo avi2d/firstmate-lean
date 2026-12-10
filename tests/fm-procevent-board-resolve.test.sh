@@ -55,7 +55,7 @@ run_captain() {
   local home=$1; shift
   PATH="$home/stubbin:$PATH" REAL_TASKS_AXI="$TASKS_AXI_BIN" \
     FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_CONFIG_OVERRIDE="$home/config" "$ROOT/bin/fm-captain-hold.sh" "$@"
+    FM_CONFIG_OVERRIDE="$home/config" "$ROOT/bin/fm-person-hold.sh" "$@"
 }
 
 run_procevent() {

@@ -50,7 +50,7 @@ chmod +x "$FAKE_ROOT/bin/fm-on.sh"
 new_scout() {
   tasks-axi add "$1" "Research $1" --kind scout --priority 1 --file "$HOME_DIR/data/backlog.md" >/dev/null
   mkdir -p "$HOME_DIR/data/$1"
-  printf '# Task\n## Captain\x27s intent\nResearch.\n\n## Firstmate spec\nReport evidence.\n' > "$HOME_DIR/data/$1/brief.md"
+  printf '# Task\n## Captain\x27s intent\nResearch.\n\n## Orchestrator spec\nReport evidence.\n' > "$HOME_DIR/data/$1/brief.md"
 }
 run_spawn() {
   FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM_SPAWN_NO_GUARD=1 bash "$FAKE_ROOT/bin/fm-spawn.sh" "$1" "$HOME_DIR/projects/ordered" --scout --harness pi 2>&1

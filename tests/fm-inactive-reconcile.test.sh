@@ -32,9 +32,9 @@ make_tools() { # <world>
   local world=$1 fake
   fake="$world/fakebin"
   mkdir -p "$fake"
-  # Mirrors bin/fm-crew-state.sh's one canonical line, including the source and
+  # Mirrors bin/fm-worker-state.sh's one canonical line, including the source and
   # detail fields a terminal outcome must take its PR identity from.
-  cat > "$fake/fm-crew-state.sh" <<'SH'
+  cat > "$fake/fm-worker-state.sh" <<'SH'
 #!/usr/bin/env bash
 printf 'state: %s · source: %s%s\n' "${FM_FAKE_CREW_STATE:-unknown}" \
   "${FM_FAKE_CREW_SOURCE:-fake}" "${FM_FAKE_CREW_DETAIL:+ · $FM_FAKE_CREW_DETAIL}"
@@ -119,7 +119,7 @@ run_reconcile() { # <home> [--startup]
   local home=$1 option=${2:-}
   PATH="$WORLD/fakebin:$PATH" FM_ROOT_OVERRIDE="$WORLD/root" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" FM_CONFIG_OVERRIDE="$home/config" \
-    FM_INACTIVE_RECONCILE_SECS=60 FM_INACTIVE_CREW_STATE_BIN="$WORLD/fakebin/fm-crew-state.sh" \
+    FM_INACTIVE_RECONCILE_SECS=60 FM_INACTIVE_CREW_STATE_BIN="$WORLD/fakebin/fm-worker-state.sh" \
     FM_HERDR_PS_BIN="$WORLD/fakebin/herdr-ps" FM_BACKEND_HERDR_IDLE_SHELL_PROOF_POLLS=1 \
     FM_FORGE_LOG="$WORLD/forge.log" "$RECON" scan ${option:+"$option"}
 }
@@ -156,7 +156,7 @@ test_main_direct_terminal_presentation_receipt() {
   generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
   [ -n "$seq" ] && [ -n "$generation" ] || fail "main presentation did not require durable acknowledgement"
   if FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" --ack-through "$seq" --recovery-generation "$generation"; then
-    fail "bare acknowledgement counted as a captain handoff"
+    fail "bare acknowledgement counted as a person handoff"
   fi
   FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" --disposition "$seq" --recovery-generation "$generation" \
     already-handled 'report:The checked change is ready at https://example.test/owner/repo/pull/1' \
@@ -247,10 +247,10 @@ test_branch_ack_retires_inactive_outcome_receipt() {
   FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" append \
     --task child --verdict captain --terminal --wake "$wake" \
     --summary 'The child completed the requested work.' >/dev/null \
-    || fail "branch could not publish the captain handoff"
+    || fail "branch could not publish the person handoff"
   FM_SUPERVISION_ACTOR=branch FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" \
     "$DRAIN" --disposition "$seq" --recovery-generation "$generation" already-handled branch:1 \
-    || fail "branch rejected the captain handoff receipt"
+    || fail "branch rejected the person handoff receipt"
   FM_SUPERVISION_ACTOR=branch FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" \
     FM_CONFIG_OVERRIDE="$MAIN/config" "$DRAIN" --ack-through "$seq" --recovery-generation "$generation" \
     || fail "branch acknowledgement failed"
@@ -317,13 +317,13 @@ test_relaunch_cannot_replace_metadata_during_state_snapshot() {
   local recon_pid update_pid record i
   make_world relaunch-race
   write_child "$MAIN" child 'working: quiet since' spawn-old
-  cat > "$WORLD/fakebin/fm-crew-state.sh" <<'SH'
+  cat > "$WORLD/fakebin/fm-worker-state.sh" <<'SH'
 #!/usr/bin/env bash
 : > "${FM_RACE_WORLD:?}/state-started"
 while [ ! -e "$FM_RACE_WORLD/state-release" ]; do sleep 0.05; done
 printf 'state: failed · source: fake\n'
 SH
-  chmod +x "$WORLD/fakebin/fm-crew-state.sh"
+  chmod +x "$WORLD/fakebin/fm-worker-state.sh"
 
   FM_RACE_WORLD="$WORLD" run_reconcile "$MAIN" --startup &
   recon_pid=$!
@@ -397,7 +397,7 @@ test_watcher_poll_surfaces_inactive_outcome() {
   make_world watcher; write_child "$MAIN" child 'done: green'; prime_seen "$MAIN/state" "$MAIN/state/child.status"
   out="$WORLD/watch.out"
   PATH="$WORLD/fakebin:$PATH" FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" \
-    FM_INACTIVE_RECONCILE_SECS=60 FM_INACTIVE_CREW_STATE_BIN="$WORLD/fakebin/fm-crew-state.sh" \
+    FM_INACTIVE_RECONCILE_SECS=60 FM_INACTIVE_CREW_STATE_BIN="$WORLD/fakebin/fm-worker-state.sh" \
     FM_FORGE_LOG="$WORLD/forge.log" FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 \
     FM_FAKE_CREW_STATE='done' "$WATCH" > "$out" 2>&1 &
   pid=$!
@@ -419,7 +419,7 @@ test_stalled_state_read_is_bounded_and_scan_progresses() {
   local started elapsed
   make_world bounded
   write_child "$MAIN" a 'working: state read will stall'
-  cat > "$WORLD/fakebin/fm-crew-state.sh" <<'SH'
+  cat > "$WORLD/fakebin/fm-worker-state.sh" <<'SH'
 #!/usr/bin/env bash
 if [ "$1" = a ]; then
   sleep 30
@@ -427,7 +427,7 @@ else
   printf 'state: done · source: fake\n'
 fi
 SH
-  chmod +x "$WORLD/fakebin/fm-crew-state.sh"
+  chmod +x "$WORLD/fakebin/fm-worker-state.sh"
 
   started=$(date +%s)
   FM_INACTIVE_RECONCILE_BUDGET_SECS=1 run_reconcile "$MAIN" --startup
@@ -446,7 +446,7 @@ test_stalled_liveness_read_is_bounded_and_scan_progresses() {
   make_world bounded-liveness
   write_child "$MAIN" a 'working: liveness read will stall'
   age "$MAIN/state/a.meta" "$MAIN/state/a.status"
-  cat > "$WORLD/fakebin/fm-crew-state.sh" <<'SH'
+  cat > "$WORLD/fakebin/fm-worker-state.sh" <<'SH'
 #!/usr/bin/env bash
 if [ "$1" = a ]; then
   sleep 1
@@ -462,7 +462,7 @@ SH
 exec "$(dirname "$0")/herdr-base" "$@"
 SH
   : > "$WORLD/fakebin/stall"
-  chmod +x "$WORLD/fakebin/fm-crew-state.sh" "$WORLD/fakebin/herdr"
+  chmod +x "$WORLD/fakebin/fm-worker-state.sh" "$WORLD/fakebin/herdr"
 
   started=$(date +%s)
   FM_INACTIVE_RECONCILE_BUDGET_SECS=2 run_reconcile "$MAIN" --startup
@@ -504,7 +504,7 @@ test_full_scan_budget_includes_wake_lock_wait() {
 
 # --- a terminal outcome must be established from its own source --------------
 # Regression family for the 2026-08-27 false failure report. The reader's
-# terminal state was promoted into a captain-facing outcome together with a PR
+# terminal state was promoted into a person-facing outcome together with a PR
 # taken from an OLDER record, so one queued record was wrong twice: the work had
 # not failed, and the pull request named was not the one the current run opened.
 
@@ -746,7 +746,7 @@ test_uncontradicted_failure_is_still_presented() {
     run_reconcile "$MAIN" --startup
   [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
     || fail "a genuine failure was not queued for the captain"
-  pass "a genuine, uncontradicted failure still reaches the captain"
+  pass "a genuine, uncontradicted failure still reaches the person"
 }
 
 
@@ -761,12 +761,12 @@ test_reconciliation_never_calls_forge() {
 
 test_reconciliation_sets_no_forge_mode_for_state_read() {
   make_world no-forge-env; write_child "$MAIN" child 'working: quiet since'
-  cat > "$WORLD/fakebin/fm-crew-state.sh" <<'SH'
+  cat > "$WORLD/fakebin/fm-worker-state.sh" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "${FM_CREW_STATE_NO_FORGE:-}" > "${FM_NO_FORGE_LOG:?}"
 printf 'state: done · source: fake\n'
 SH
-  chmod +x "$WORLD/fakebin/fm-crew-state.sh"
+  chmod +x "$WORLD/fakebin/fm-worker-state.sh"
   export FM_NO_FORGE_LOG="$WORLD/no-forge.log"
   run_reconcile "$MAIN" --startup
   unset FM_NO_FORGE_LOG

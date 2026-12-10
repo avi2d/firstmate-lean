@@ -84,7 +84,7 @@ export function encodeFirstmateOperationalInput(
   return encoded;
 }
 
-// The supervision branch encodes on Pi's render thread while a captain
+// The supervision branch encodes on Pi's render thread while a person
 // outcome is being delivered, so that one caller must await the child rather
 // than stop the TUI for it. It supplies the wait; everything that makes this
 // an encode - the script, its argument shape, and how its exit status and
@@ -129,7 +129,7 @@ export function firstmateOperationalInputBody(content: string): string | undefin
 
 // The only legacy operational shape Calm presentation hides on top of the current
 // typed kinds. The broader `classify` legacy set stays out: its bare forms are text a
-// captain can type, so hiding them would hide real input.
+// person can type, so hiding them would hide real input.
 const LEGACY_CALM_OPERATIONAL_PREFIX = "\u2063Supervisor escalate (";
 
 function isFirstmateCurrentOperationalKind(

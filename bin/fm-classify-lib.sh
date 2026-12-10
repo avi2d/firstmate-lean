@@ -26,7 +26,7 @@
 #
 # There are four documented exceptions. The absorb classification
 # (crew_absorb_class and its working/paused wrappers) is NOT a pure status-file
-# read: it reuses bin/fm-crew-state.sh, which may make a bounded no-mistakes call,
+# read: it reuses bin/fm-worker-state.sh, which may make a bounded no-mistakes call,
 # to decide whether a crew that just stopped its turn or went stale is working,
 # deliberately paused, or neither. Callers run it ONLY on no-verb signal handling
 # and first sighting of a stale hash, never on every wake, so the per-wake triage
@@ -41,7 +41,7 @@
 # of its worktree instead of a status file, so callers run it only at the moment
 # they would otherwise escalate.
 
-# Directory of this library, used to locate the sibling fm-crew-state.sh reader.
+# Directory of this library, used to locate the sibling fm-worker-state.sh reader.
 # Resolved at source time from BASH_SOURCE so it works whether sourced by a
 # bin/ script (which sets its own SCRIPT_DIR) or directly by a test.
 _FM_CLASSIFY_LIB_DIR="$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd 2>/dev/null)" || _FM_CLASSIFY_LIB_DIR="."
@@ -55,7 +55,7 @@ _FM_CLASSIFY_UNAME_S=${_FM_UNAME:-$(uname -s 2>/dev/null)}
 # The crew current-state reader used for the "provably working" decision.
 # Overridable so tests can stub the run-step/pane verdict without a real worktree
 # or no-mistakes install; absent, it points at the real sibling script.
-FM_CREW_STATE_BIN="${FM_CREW_STATE_BIN:-$_FM_CLASSIFY_LIB_DIR/fm-crew-state.sh}"
+FM_CREW_STATE_BIN="${FM_CREW_STATE_BIN:-$_FM_CLASSIFY_LIB_DIR/fm-worker-state.sh}"
 
 # fm_run_timed, the shared hard bound the worktree write probe below puts around
 # its one filesystem walk. bin/fm-timeout-lib.sh owns bounded execution for this
@@ -139,7 +139,7 @@ fm_utc_iso_to_epoch() {  # <timestamp>
 # The resolution verb and durable-backlog-transfer verb that CLOSE a keyed
 # status decision opened by needs-decision or blocked. See status_open_decisions
 # below for the status-fold contract. The transfer verb is written only after
-# fm-captain-hold.sh has verified the corresponding captain-held backlog item.
+# fm-person-hold.sh has verified the corresponding captain-held backlog item.
 FM_CLASSIFY_RESOLVE_VERB_DEFAULT='resolved'
 FM_CLASSIFY_CAPTAIN_HELD_VERB_DEFAULT='captain-held'
 
@@ -281,7 +281,7 @@ status_is_captain_relevant() {
 
 # 0 if a status line's leading verb is the pause verb (paused: <reason>). A pure
 # read of the line itself, so the daemon's classify_stale can reuse the last line
-# it already read without a fm-crew-state.sh call. Matches only the verb before the
+# it already read without a fm-worker-state.sh call. Matches only the verb before the
 # first colon, so a reason mentioning "paused" elsewhere does not false-match.
 status_is_paused() {  # <status-line>
   local line=$1 verb
@@ -834,7 +834,7 @@ status_open_decisions() {  # <status-file> [<kind>]
 # Any decision the fold still holds open wins over unrelated events, and the
 # fold's most recently opened record supplies it; a standing declared wait, then
 # the latest recognized event, stands when nothing is open.
-# Actual run/pane evidence is still reconciled by fm-crew-state.sh.
+# Actual run/pane evidence is still reconciled by fm-worker-state.sh.
 status_current_line() {  # <status-file> <kind>
   local open key verb note current=''
   open=$(status_open_decisions "$1" "$2")
@@ -967,10 +967,10 @@ EOF
 #
 # The distinction between the two closing verbs is the whole point: a
 # `captain-held` close is the VERIFIED handoff to a durable captain-held task
-# (fm-captain-hold.sh complete writes it only after verifying that task), so the
+# (fm-person-hold.sh complete writes it only after verifying that task), so the
 # structured row staying open afterwards is correct. A `resolved` close claims
 # the question is settled outright, so a structured row still open behind it is a
-# contradiction between the two records - see fm-captain-hold.sh's `diverged`.
+# contradiction between the two records - see fm-person-hold.sh's `diverged`.
 #
 # Semantics are not re-derived here: every candidate line goes through the same
 # _fm_decision_fold_line rule the two folds use, and the reported verb is read
@@ -1098,7 +1098,7 @@ status_captain_wait_load() {
   file="$state/$task.status"
   [ -f "$file" ] && [ ! -L "$file" ] || return 1
   [ "$(_fm_open_decisions_file_ident "$file")" = "$wanted_ident" ] || return 1
-  effective_hold=$(FM_STATE_OVERRIDE="$state" "$_FM_CLASSIFY_LIB_DIR/fm-captain-hold.sh" open "$task" --identity 2>/dev/null) || return 1
+  effective_hold=$(FM_STATE_OVERRIDE="$state" "$_FM_CLASSIFY_LIB_DIR/fm-person-hold.sh" open "$task" --identity 2>/dev/null) || return 1
   if [ -n "$identity_out" ]; then
     printf -v "$identity_out" '%s:%s' "$wanted_ident" "$wanted_hold"
   fi
@@ -2200,7 +2200,7 @@ status_presentation_snapshot() {  # <state>
 # from another. The status log is append-only and ordinary event lines are far
 # below this bound. A pathological latest line that crosses the fixed bound is
 # intentionally unclassifiable and omitted: bounded memory and never presenting
-# a possibly routine line as captain-facing take precedence on that edge.
+# a possibly routine line as person-facing take precedence on that edge.
 FM_STATUS_SNAPSHOT_EVENT_LINE=
 FM_STATUS_SNAPSHOT_EVENT_MTIME=
 FM_STATUS_SNAPSHOT_EVENT_ENDPOINT=
@@ -2994,7 +2994,7 @@ window_to_task() {
 # This home's bookkeeping closes (fm_wake_status_append_self_announced) record
 # the exact byte range they appended so the wake scan can tell this home's own
 # growth from a foreign write. That is the multi-answer path: two distinct
-# --resolve-key closes must not each force a captain-facing wake solely because
+# --resolve-key closes must not each force a person-facing wake solely because
 # each one appended a status line, while a worker-authored line that is not in
 # this ledger still signals.
 # fm_wake_signal_seen_current (bin/fm-wake-lib.sh) is the ONLY consumer. The
@@ -3228,7 +3228,7 @@ status_span_first_actionable_record() {  # <status-file> <start-offset> [record-
     if status_is_captain_held "$line"; then
       # A transfer closes the status-log decision and remains non-actionable to
       # stale classification. The side-band marker lets signal routing surface
-      # the captain-owned hold without changing that established stale verdict.
+      # the person-owned hold without changing that established stale verdict.
       _fm_span_needs_decision=1
       continue
     fi
@@ -3304,7 +3304,7 @@ status_span_has_actionable() {  # <status-file> <start-offset>
 }
 
 # Classify WHY an idle/stale crew MIGHT be safely absorbed instead of surfaced,
-# from bin/fm-crew-state.sh's one authoritative current-state line
+# from bin/fm-worker-state.sh's one authoritative current-state line
 # ("state: <s> · source: <src> · <detail>"). Prints exactly one token:
 #   working - an actively-running no-mistakes step (running/fixing/ci) or a busy
 #             pane; the crew is legitimately mid-work on a static-looking pane
@@ -3313,10 +3313,10 @@ status_span_has_actionable() {  # <status-file> <start-offset>
 #             pause (paused:), which is EXPECTED to idle;
 #   none    - neither, so the wake must surface (a stopped/finished/parked/failed/
 #             torn-down/unknown crew, or an unreadable verdict).
-# One fm-crew-state.sh read serves BOTH absorb reasons at once. Reading the state
+# One fm-worker-state.sh read serves BOTH absorb reasons at once. Reading the state
 # authoritatively (not the status log) is what keeps run-step precedence: a crew
 # that appended paused: but then STARTED a run reports working, never paused.
-# NOT a pure read: fm-crew-state.sh may make a bounded no-mistakes call, so callers
+# NOT a pure read: fm-worker-state.sh may make a bounded no-mistakes call, so callers
 # run it only on no-verb signal and first-sighting stale paths, never every wake.
 # FM_CREW_STATE_BIN lets tests stub the verdict.
 crew_absorb_class() {  # <id>
@@ -3355,7 +3355,7 @@ crew_is_paused() {  # <id>
 }
 
 # The one spelling of the verdict component that says a parked gate's answer is
-# owed by a HUMAN. bin/fm-crew-state.sh mints it (nm_gate_awaits_human_decision
+# owed by a HUMAN. bin/fm-worker-state.sh mints it (nm_gate_awaits_human_decision
 # owns the derivation: the findings table's `action` column, read by position);
 # crew_gate_awaits_human_decision below is its only consumer.
 FM_GATE_HUMAN_DECISION='ask-user: authority decision'
@@ -3378,7 +3378,7 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 # `run: <id>` component, so the caller can bind the gate to the decision that
 # names that run; a line carrying no run id is not evidence, since nothing could
 # then tie a decision to this gate.
-# Same cost and the same caveat as crew_absorb_class: one fm-crew-state.sh read,
+# Same cost and the same caveat as crew_absorb_class: one fm-worker-state.sh read,
 # which may make a bounded no-mistakes call, so callers take it only where they
 # already accept that cost.
 crew_gate_awaits_human_decision() {  # <id> -> <run-id> on stdout
@@ -3406,12 +3406,12 @@ crew_gate_awaits_human_decision() {  # <id> -> <run-id> on stdout
 # whose step is running or fixing: the pipeline itself is executing a round, and
 # the worker is correctly idle behind its own drive call.
 # Only the whole `validating (running)` or `validating (fixing)` component that
-# bin/fm-crew-state.sh mints for an id-addressed run step counts, together with
+# bin/fm-worker-state.sh mints for an id-addressed run step counts, together with
 # its whole `run: <id>` component. A parked, terminal, ci-monitoring, coarse
 # `validating (background run)`, runless or unreadable verdict is not this
 # evidence, because none of them proves a round is executing for a named run.
 # On success it prints `<run-id> <running|fixing>`.
-# Same cost and caveat as crew_absorb_class: one fm-crew-state.sh read.
+# Same cost and caveat as crew_absorb_class: one fm-worker-state.sh read.
 crew_run_is_validating() {  # <id> -> "<run-id> <step>" on stdout
   local id=$1 line state src rest part step='' run=''
   [ -n "$id" ] || return 1
