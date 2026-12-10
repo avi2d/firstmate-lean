@@ -2252,7 +2252,7 @@ EOF
   ln -s "$claim_owner" "$home/state/.lock.acquire"
 
   start=$(date +%s)
-  out=$(FM_SESSION_START_LOCK_TIMEOUT=2 run_session_start "$home" "$root" "$fakebin:$BASE_PATH") || status=$?
+  out=$(FM_SESSION_START_LOCK_TIMEOUT=2 FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" run_session_start "$home" "$root" "$fakebin:$BASE_PATH") || status=$?
   elapsed=$(( $(date +%s) - start ))
   kill "$holder" 2>/dev/null || true
   wait "$holder" 2>/dev/null || true
