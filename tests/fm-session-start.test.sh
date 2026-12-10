@@ -2188,6 +2188,86 @@ SH
   pass "the runtime bound leaves enough ancestry headroom for a deeply nested session to take the lock"
 }
 
+# --- resume and Pi tool-call cap -------------------------------------------------
+#
+# The digest runs inside Pi's 90 s tool-call cap whatever the caller asks for,
+# and a truncated run must resume instead of repeating its mutating work. The
+# progress record on disk is the oracle for the resume: same lock owner plus a
+# recorded bootstrap means the sweeps already ran. Wall time and the printed
+# message are the oracle for the bounds, not lock internals. Every run pins the
+# stable harness pid, so both runs resolve the same lock anchor the way two
+# reruns inside one real session do; without it each fresh test process would
+# anchor its own lock and no rerun could ever count as the same owner.
+
+test_resumed_startup_does_not_repeat_completed_bootstrap_sweeps() {
+  local rec root home fakebin out lock_pid
+  rec=$(new_world session-start-resume)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+
+  out=$(FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "NEXT STEP" "the first startup did not complete"
+  assert_not_contains "$out" "SESSION START RESUMED" "the first startup wrongly reported a resume"
+  lock_pid=$(cat "$home/state/.lock" 2>/dev/null || true)
+  [ -n "$lock_pid" ] || fail "the first startup left no session lock"
+  assert_absent "$home/state/.session-start-progress" "a completed startup kept its progress record"
+
+  printf 'lock\nrole\nbootstrap\n' > "$home/state/.session-start-progress"
+  printf '%s\n' "$lock_pid" > "$home/state/.session-start-progress-owner"
+  out=$(FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "SESSION START RESUMED" "the rerun did not resume from the completed stages"
+  assert_contains "$out" "NEXT STEP" "the resumed digest did not complete"
+  assert_absent "$home/state/.session-start-progress" "the resumed digest kept its progress record"
+
+  printf 'lock\nrole\nbootstrap\n' > "$home/state/.session-start-progress"
+  printf '%s\n' "999999999" > "$home/state/.session-start-progress-owner"
+  out=$(FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_not_contains "$out" "SESSION START RESUMED" "a new lock owner wrongly resumed another session's progress"
+  assert_contains "$out" "NEXT STEP" "the full digest after an owner change did not complete"
+
+  pass "a rerun under the same lock owner resumes completed bootstrap sweeps, and a new owner runs them"
+}
+
+test_lock_contention_does_not_consume_the_digest_budget() {
+  local rec root home fakebin out status=0 start elapsed holder claim_owner
+  rec=$(new_world session-start-lock-bound)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+
+  out=$(FM_FAKE_HARNESS=pi FM_SESSION_START_TIMEOUT=300 run_pi_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "exceeds the Pi 90 s tool-call cap" "a budget above the Pi cap was not clamped with a note"
+  assert_contains "$out" "NEXT STEP" "the clamped digest did not complete"
+  rm -f "$home/state/.lock" "$home/state/.lock-session"
+
+  sleep 45 &
+  holder=$!
+  claim_owner="$home/state/.lock.acquire.owner.manual"
+  mkdir -p "$claim_owner"
+  printf '%s\n' "$holder" > "$claim_owner/pid"
+  ln -s "$claim_owner" "$home/state/.lock.acquire"
+
+  start=$(date +%s)
+  out=$(FM_SESSION_START_LOCK_TIMEOUT=2 FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" run_session_start "$home" "$root" "$fakebin:$BASE_PATH") || status=$?
+  elapsed=$(( $(date +%s) - start ))
+  kill "$holder" 2>/dev/null || true
+  wait "$holder" 2>/dev/null || true
+  rm -f "$home/state/.lock.acquire"
+  rm -rf "$claim_owner"
+
+  expect_code 0 "$status" "a bounded lock wait must still exit 0 so the session can open"
+  assert_contains "$out" "READ-ONLY SESSION" "a bounded lock wait did not fall back to a read-only digest"
+  assert_contains "$out" "lock wait exceeded its 2s bound" "a bounded lock wait did not name its bound"
+  [ "$elapsed" -lt 20 ] || fail "a bounded lock wait took ${elapsed}s of the digest budget"
+
+  pass "the lock stage ends read-only inside its bound, and a budget above the Pi cap clamps to the default"
+}
+
 # --- context re-emit (--reemit) ----------------------------------------------
 
 test_reemit_cue_survives_the_hook_output_preview() {
@@ -2880,7 +2960,7 @@ test_default_deadline_does_not_lose_banner_to_pi_tool_cap() {
   pass "startup reports its own deadline before the tool call expires"
 }
 
-test_remote_startup_does_not_serialize_independent_workers_or_lose_pending_recovery() {
+test_remote_startup_reads_each_route_once_and_recovers_pending() {
   local rec root home fakebin out
   rec=$(new_world remote-pending)
   IFS='|' read -r root home fakebin <<EOF
@@ -2897,14 +2977,17 @@ encoded=${!#}
 args=$(printf '%s' "$encoded" | base64 -d 2>/dev/null | tr '\0' ' ')
 case "$args" in
   *'fm-session-start.sh --heavy-limit'*) sleep 6; printf '%s\n' 'heavy worker limit: 4' ;;
-  *'fm-remote-worker-control.sh route task-a'*) printf '%s\n' 'schema=fm-remote-worker-control.v1' 'backend=herdr' 'target=fm-remote:ws:pane' 'kind=ship' 'harness=pi' 'worktree=/tmp/task-a' 'project=/tmp/exechome/projects/alpha' 'herdr_session=fm-remote' ;;
-  *'fm-remote-worker-control.sh state task-a'*)
-    for ((i=0; i<100; i++)); do
-      [ ! -f "$FM_HOME/peer-probed" ] || { printf '%s\n' alive; exit 0; }
-      sleep 0.05
-    done
-    exit 1 ;;
-  *'fm-remote-worker-control.sh state task-b'*) touch "$FM_HOME/peer-probed"; printf '%s\n' alive ;;
+  *'fm-remote-worker-control.sh states '*)
+    printf '%s\n' "$args" >> "$FM_HOME/states-calls"
+    for id in ${args##*states }; do
+      printf 'id=%s\nstate=alive\nbackend=herdr\n' "$id"
+      if [ "$id" = task-a ]; then
+        printf '%s\n' 'target=fm-remote:ws:pane' 'kind=ship' 'harness=pi' 'worktree=/tmp/task-a' 'project=/tmp/exechome/projects/alpha' 'herdr_session=fm-remote'
+      else
+        printf '%s\n' 'target=fm-remote:ws:other' 'kind=ship' 'harness=pi' 'worktree=/tmp/exechome' 'project=/tmp/exechome/projects/alpha' 'herdr_session=fm-remote'
+      fi
+      printf '\n'
+    done ;;
   *) exit 1 ;;
 esac
 SH
@@ -2912,9 +2995,12 @@ SH
   out=$(FM_SSH_BIN="$fakebin/ssh" run_session_start "$home" "$ROOT" "$fakebin:$BASE_PATH")
   assert_contains "$out" 'winexec: heavy worker limit: 4' 'a six-second remote limit probe was rejected'
   assert_contains "$out" 'task-a [ship] endpoint: alive' 'a live pending remote worker was reported dead'
+  assert_contains "$out" 'task-b [ship] endpoint: alive' 'a live confirmed remote worker was not reported alive'
   assert_contains "$(cat "$home/state/task-a.meta")" 'remote_target=fm-remote:ws:pane' 'the recovered target was not published'
   assert_contains "$(cat "$home/state/task-a.meta")" 'worktree=/tmp/task-a' 'the recovered worktree was not published'
-  pass "startup recovers a pending remote worker and accepts a slow healthy route"
+  [ "$(wc -l < "$home/states-calls" | tr -d ' ')" = 1 ] || fail "one route took more than one batch hop: $(cat "$home/states-calls" 2>/dev/null)"
+  assert_contains "$(cat "$home/states-calls")" 'fm-remote-worker-control.sh states task-a task-b' 'the batch hop did not carry every task on its route'
+  pass "startup reads each route once and recovers a pending remote worker"
 }
 
 test_hung_remote_probes_share_one_deadline_instead_of_truncating_the_digest() {
@@ -2926,18 +3012,21 @@ EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
   printf '%s\n' "- winexec - execution (host: testhost; root: $ROOT; home: /tmp/exechome; session: fm-remote; scope: workers; projects: alpha; added 2026-01-01)" > "$home/data/remote-homes.md"
-  for id in task-a-hang task-c-live task-e-hang; do
+  printf '%s\n' "- okexec - execution (host: okhost; root: $ROOT; home: /tmp/okhome; session: fm-remote; scope: workers; projects: alpha; added 2026-01-01)" >> "$home/data/remote-homes.md"
+  for id in task-a-hang task-b-hang; do
     printf '%s\n' "window=remote:$id" "endpoint_task_id=$id" 'worktree=/tmp/exechome' 'project=/tmp/exechome/projects/alpha' 'kind=ship' 'harness=pi' 'spawn_gen=s1' 'remote_host=testhost' 'remote_route=winexec' "remote_root=$ROOT" 'remote_backend=herdr' "remote_target=fm-remote:ws:$id" > "$home/state/$id.meta"
   done
-  printf 'kind=ship\n' > "$home/state/task-b-local.meta"
-  printf 'kind=ship\n' > "$home/state/task-d-local.meta"
+  for id in task-c-live task-d-gone; do
+    printf '%s\n' "window=remote:$id" "endpoint_task_id=$id" 'worktree=/tmp/okhome' 'project=/tmp/okhome/projects/alpha' 'kind=ship' 'harness=pi' 'spawn_gen=s1' 'remote_host=okhost' 'remote_route=okexec' "remote_root=$ROOT" 'remote_backend=herdr' "remote_target=fm-remote:ws:$id" > "$home/state/$id.meta"
+  done
+  printf 'kind=ship\n' > "$home/state/task-e-local.meta"
   cat > "$fakebin/ssh" <<'SH'
 #!/usr/bin/env bash
 encoded=${!#}
 args=$(printf '%s' "$encoded" | base64 -d 2>/dev/null | tr '\0' ' ')
 case "$args" in
-  *'fm-remote-worker-control.sh state task-c-live'*) printf '%s\n' alive ;;
-  *'fm-session-start.sh --heavy-limit'*|*'fm-remote-worker-control.sh state task-'*'-hang'*)
+  *'fm-remote-worker-control.sh states task-c-live task-d-gone'*) printf '%s\n' 'id=task-c-live' 'state=alive' 'backend=herdr' 'target=fm-remote:ws:task-c-live' '' 'id=task-d-gone' 'state=dead' 'backend=herdr' 'target=fm-remote:ws:task-d-gone' '' ;;
+  *'fm-session-start.sh --heavy-limit'*|*'fm-remote-worker-control.sh states task-'*)
     printf '%s\n' "$$" >> "$FM_HOME/hung-ssh-pids"
     exec sleep 600 ;;
   *) exit 1 ;;
@@ -2954,15 +3043,20 @@ SH
   assert_contains "$out" \
     "winexec: heavy worker limit unavailable (the remote probe did not answer within 3s; the digest continued past it)" \
     "a hung remote limit probe was not reported as unanswered"
-  for id in task-a-hang task-e-hang; do
+  assert_contains "$out" \
+    "okexec: heavy worker limit unavailable (the remote probe did not answer within 3s; the digest continued past it)" \
+    "the answering route lost its limit line to the hung route"
+  for id in task-a-hang task-b-hang; do
     assert_contains "$out" \
       "$id [ship] endpoint: unknown (backend=remote window=remote:$id - the remote probe did not answer within 3s; the digest continued past it)" \
       "the hung remote probe for $id was not printed as unknown"
   done
   assert_contains "$out" "task-c-live [ship] endpoint: alive (backend=remote window=remote:task-c-live)" \
     "an answering remote probe lost its verdict to a hung one"
+  assert_contains "$out" "task-d-gone [ship] endpoint: dead (backend=remote window=remote:task-d-gone)" \
+    "an answering dead probe lost its verdict to a hung one"
   rows=$(printf '%s\n' "$out" | sed -n 's/^\(task-[a-e]-[a-z]*\) \[ship\].*/\1/p' | tr '\n' ' ')
-  [ "$rows" = "task-a-hang task-b-local task-c-live task-d-local task-e-hang " ] ||
+  [ "$rows" = "task-a-hang task-b-hang task-c-live task-d-gone task-e-local " ] ||
     fail "work under way rows lost their digest order: $rows"
   assert_contains "$out" "$(printf '\nCONTEXT\n')" "hung remote probes cost the digest its context section"
   assert_contains "$out" "$(printf '\nNEXT STEP\n')" "hung remote probes cost the digest its next step"
@@ -2980,9 +3074,86 @@ SH
   pass "hung remote probes share one deadline, print as unknown, and leave the digest whole"
 }
 
+test_remote_startup_batches_each_route_into_one_hop() {
+  local rec root home fakebin out id
+  rec=$(new_world remote-batch)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  printf '%s\n' "- ra - execution (host: host-a; root: $ROOT; home: /tmp/exechome-a; session: fm-remote; scope: workers; projects: alpha; added 2026-01-01)" > "$home/data/remote-homes.md"
+  printf '%s\n' "- rb - execution (host: host-b; root: $ROOT; home: /tmp/exechome-b; session: fm-remote; scope: workers; projects: alpha; added 2026-01-01)" >> "$home/data/remote-homes.md"
+  for id in a1 a2 ap; do
+    printf '%s\n' "window=remote:$id" "endpoint_task_id=$id" 'worktree=/tmp/exechome' 'project=/tmp/exechome/projects/alpha' 'kind=ship' 'harness=pi' 'spawn_gen=s1' 'remote_host=host-a' 'remote_route=ra' "remote_root=$ROOT" 'remote_backend=herdr' 'remote_target=pending' > "$home/state/$id.meta"
+  done
+  for id in a1 a2; do
+    sed -e 's/remote_target=pending/remote_target=confirmed/' "$home/state/$id.meta" > "$home/state/$id.confirmed" && mv "$home/state/$id.confirmed" "$home/state/$id.meta"
+  done
+  for id in b1 b2 b3; do
+    printf '%s\n' "window=remote:$id" "endpoint_task_id=$id" 'worktree=/tmp/exechome' 'project=/tmp/exechome/projects/alpha' 'kind=ship' 'harness=pi' 'spawn_gen=s1' 'remote_host=host-b' 'remote_route=rb' "remote_root=$ROOT" 'remote_backend=herdr' 'remote_target=confirmed' > "$home/state/$id.meta"
+  done
+  cat > "$fakebin/ssh" <<'SH'
+#!/usr/bin/env bash
+encoded=${!#}
+args=$(printf '%s' "$encoded" | base64 -d 2>/dev/null | tr '\0' ' ')
+case "$args" in
+  *'fm-session-start.sh --heavy-limit'*) printf '%s\n' 'heavy worker limit: 4' ;;
+  *'fm-remote-worker-control.sh states '*)
+    printf '%s\n' "$args" >> "$FM_HOME/states-calls"
+    for id in ${args##*states }; do
+      case "$id" in a1|ap|b1|b3) st=alive ;; a2) st=dead ;; b2) st=missing ;; *) st=unknown ;; esac
+      printf 'id=%s\nstate=%s\nbackend=herdr\ntarget=fm-remote:ws:pane\nkind=ship\nharness=pi\nworktree=/tmp/task-x\nproject=/tmp/exechome/projects/alpha\nherdr_session=fm-remote\n\n' "$id" "$st"
+    done ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$fakebin/ssh"
+  out=$(FM_SSH_BIN="$fakebin/ssh" run_session_start "$home" "$ROOT" "$fakebin:$BASE_PATH")
+  assert_contains "$out" 'a1 [ship] endpoint: alive (backend=remote window=remote:a1)' 'a live remote worker lost its verdict to batching'
+  assert_contains "$out" 'a2 [ship] endpoint: dead (backend=remote window=remote:a2)' 'a dead remote worker lost its verdict to batching'
+  assert_contains "$out" 'ap [ship] endpoint: alive (backend=remote window=remote:ap)' 'a pending remote worker was not recovered from its batch'
+  assert_contains "$out" 'b1 [ship] endpoint: alive (backend=remote window=remote:b1)' 'the second route lost a live verdict to batching'
+  assert_contains "$out" 'b2 [ship] endpoint: dead (backend=remote window=remote:b2)' 'the second route lost a dead verdict to batching'
+  assert_contains "$out" 'b3 [ship] endpoint: alive (backend=remote window=remote:b3)' 'the second route lost a row to batching'
+  [ "$(wc -l < "$home/states-calls" | tr -d ' ')" = 2 ] || fail "two routes took other than two batch hops: $(cat "$home/states-calls" 2>/dev/null)"
+  assert_contains "$(cat "$home/states-calls")" 'states a1 a2 ap' 'the first route was not read in one hop'
+  assert_contains "$(cat "$home/states-calls")" 'states b1 b2 b3' 'the second route was not read in one hop'
+  pass "startup batches one endpoint read per remote route"
+}
+
+test_remote_startup_falls_back_when_the_batch_verb_is_missing() {
+  local rec root home fakebin out
+  rec=$(new_world remote-batch-fallback)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  printf '%s\n' "- old - execution (host: testhost; root: $ROOT; home: /tmp/exechome; session: fm-remote; scope: workers; projects: alpha; added 2026-01-01)" > "$home/data/remote-homes.md"
+  printf '%s\n' 'window=remote:task-old' 'endpoint_task_id=task-old' 'worktree=/tmp/exechome' 'project=/tmp/exechome/projects/alpha' 'kind=ship' 'harness=pi' 'spawn_gen=s1' 'remote_host=testhost' 'remote_route=old' "remote_root=$ROOT" 'remote_backend=herdr' 'remote_target=confirmed' > "$home/state/task-old.meta"
+  cat > "$fakebin/ssh" <<'SH'
+#!/usr/bin/env bash
+encoded=${!#}
+args=$(printf '%s' "$encoded" | base64 -d 2>/dev/null | tr '\0' ' ')
+case "$args" in
+  *'fm-session-start.sh --heavy-limit'*) printf '%s\n' 'heavy worker limit: 4' ;;
+  *'fm-remote-worker-control.sh states '*) printf 'error: unknown remote worker command\n' >&2; exit 1 ;;
+  *'fm-remote-worker-control.sh state task-old'*) printf '%s\n' alive ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$fakebin/ssh"
+  out=$(FM_SSH_BIN="$fakebin/ssh" run_session_start "$home" "$ROOT" "$fakebin:$BASE_PATH")
+  assert_contains "$out" 'task-old [ship] endpoint: alive (backend=remote window=remote:task-old)' 'an old route without the batch verb lost its verdict'
+  pass "startup falls back to per-task reads when the batch verb is missing"
+}
+
 test_default_deadline_does_not_lose_banner_to_pi_tool_cap
-test_remote_startup_does_not_serialize_independent_workers_or_lose_pending_recovery
+test_remote_startup_reads_each_route_once_and_recovers_pending
 test_hung_remote_probes_share_one_deadline_instead_of_truncating_the_digest
+test_remote_startup_batches_each_route_into_one_hop
+test_remote_startup_falls_back_when_the_batch_verb_is_missing
 test_startup_reports_configured_heavy_limit_instead_of_stale_value
 test_startup_shows_live_workers_against_eight_not_only_machine_limits
 test_context_digest_absent_empty_present
@@ -3034,6 +3205,8 @@ test_runtime_bound_truncates_loudly_and_exits_zero
 test_portable_timeout_escalates_term_resistant_process
 test_runtime_bound_leaves_a_healthy_digest_untouched
 test_runtime_bound_leaves_harness_ancestry_headroom
+test_resumed_startup_does_not_repeat_completed_bootstrap_sweeps
+test_lock_contention_does_not_consume_the_digest_budget
 test_reemit_skips_startup_sweeps_but_keeps_the_wake_drain
 test_reemit_cue_survives_the_hook_output_preview
 test_reemit_context_manifest_names_every_source_without_bodies

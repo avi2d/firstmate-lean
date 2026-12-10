@@ -439,6 +439,41 @@ route() {
   done
 }
 
+# One liveness plus endpoint block per task id, blank-line separated. A task
+# whose own endpoint fails validation reports state=unknown instead of
+# refusing the rest of the batch.
+worker_states() {
+  local id meta key value backend target block_state scan
+  validate_home
+  [ "$#" -ge 1 ] || die "states requires at least one task id"
+  for id in "$@"; do
+    case "$id" in ''|*[!A-Za-z0-9._-]*|*..*)
+      printf 'id=%s\nstate=unknown\n\n' "$id"
+      continue ;;
+    esac
+    meta="$TARGET_HOME/state/$id.meta"
+    if [ ! -e "$meta" ] && [ ! -L "$meta" ]; then
+      printf 'id=%s\nstate=missing\n\n' "$id"
+      continue
+    fi
+    scan=$( endpoint "$id" 2>/dev/null && printf 'backend=%s\ntarget=%s\n' "$FM_BACKEND_VALIDATED_BACKEND" "$FM_BACKEND_VALIDATED_TARGET" ) || scan=
+    backend=$(printf '%s\n' "$scan" | sed -n 's/^backend=//p')
+    target=$(printf '%s\n' "$scan" | sed -n 's/^target=//p')
+    if [ -z "$backend" ] || [ -z "$target" ]; then
+      printf 'id=%s\nstate=unknown\n\n' "$id"
+      continue
+    fi
+    block_state=$(fm_backend_agent_state "$backend" "$target" 2>/dev/null || true)
+    [ -n "$block_state" ] || block_state=unknown
+    printf 'id=%s\nstate=%s\nbackend=%s\ntarget=%s\n' "$id" "$block_state" "$backend" "$target"
+    for key in kind harness worktree project herdr_session; do
+      value=$(fm_meta_get "$meta" "$key")
+      [ -z "$value" ] || printf '%s=%s\n' "$key" "$value"
+    done
+    printf '\n'
+  done
+}
+
 # Read-only liveness of the execution home's Herdr session. After a host
 # reboot the session is gone while the task records survive, so the
 # supervisor asks here instead of inferring it from one task's pane.
@@ -674,6 +709,9 @@ case "${1:-}" in
   route)
     [ "$#" -eq 2 ] || die "route requires a task id"
     route "$2"
+    ;;
+  states)
+    worker_states "${@:2}"
     ;;
   state)
     [ "$#" -eq 2 ] || die "state requires a task id"

@@ -369,7 +369,7 @@ family_for_basename() {
     fm-pr-state-live-e2e.test.sh|\
     fm-quota-array-dispatch-live-e2e.test.sh|\
     fm-herdr-submit-confirm-live-e2e.test.sh|\
-    fm-agent-sandbox-live-e2e.test.sh|\
+    fm-agent-sandbox-live-e2e.test.sh|fm-extension-reload-live.test.sh|\
     fm-read-repetition-live.test.sh|fm-remote-only-tests-live.test.sh)
       printf '%s\n' live-harness-optin
       ;;
@@ -1581,6 +1581,9 @@ families_for_changed_path() {
       printf '%s\n' __script__:fm-calm-pi-extension.test.sh
       printf '%s\n' __script__:fm-pi-primary-types.test.sh
       printf '%s\n' live-harness-optin
+      ;;
+    tests/fixtures/fm-extension-reload-live.mjs)
+      printf '%s\n' __script__:fm-extension-reload-live.test.sh
       ;;
     bin/fm-sessionstart-run.sh|\
     .pi/extensions/fm-primary-turnend-guard.ts)

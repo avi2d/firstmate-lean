@@ -3333,13 +3333,15 @@ esac
 // current-state truth.
 // "session_shutdown" marks the session dead: a handler resumed after it records nothing.
 import { execFile } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 $remote_only_import
 const notifyTurnEnd = $busy_notify_turnend;
 const streamMonitoring = $pi_stream_monitoring;
 const excludeTools = "$EXCLUDE_TOOLS".split(",").filter(Boolean);
 const excludeFile = $(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$CONFIG/worker-exclude-tools");
 const statusFile = $(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$STATE/$ID.status");
+const inboxDir = $(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$STATE/$ID.inbox");
+const worktreeDir = $(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$WT");
 const busyEvent = (state: string, event: string, resetEpoch = 0) =>
   new Promise<void>((resolve) => {
     const args = [
@@ -3477,6 +3479,71 @@ export default async function (pi: any) {
     return busyEvent("idle", "agent-settled");
   });
   pi.on("turn_end", () => { if (notifyTurnEnd) execFile("touch", ["$TURNEND"]); });
+  const readPostCompactionStatusTail = (): string => {
+    try {
+      const text = readFileSync(statusFile, "utf8");
+      const lines = String(text).split("\n").filter((line) => line.length > 0);
+      const tail = lines.slice(-20).join("\n");
+      return tail || "(status file empty)";
+    } catch (error) {
+      return "(status file unreadable: " + String((error as Error)?.message || error) + ")";
+    }
+  };
+  const readPostCompactionInbox = (): string => {
+    try {
+      let pending: string[] = [];
+      try {
+        pending = readdirSync(inboxDir).filter((name) => name.slice(-4) === ".msg").sort();
+      } catch (error) {
+        return "pending: (inbox unreadable: " + String((error as Error)?.message || error) + ") | handled-through: unknown";
+      }
+      let handledThrough = 0;
+      try {
+        handledThrough = readdirSync(inboxDir + "/handled").filter((name) => name.slice(-4) === ".msg").length;
+      } catch (error) {
+        handledThrough = 0;
+      }
+      const pendingText = pending.length ? pending.join(", ") : "none";
+      return "pending: " + pendingText + " | handled-through: " + String(handledThrough);
+    } catch (error) {
+      return "pending: (inbox unreadable: " + String((error as Error)?.message || error) + ") | handled-through: unknown";
+    }
+  };
+  const readPostCompactionGitStatus = (): Promise<string> =>
+    new Promise((resolve) => {
+      execFile("git", ["-C", worktreeDir, "status", "--short", "--branch"], { timeout: 10000 }, (error, stdout, stderr) => {
+        if (!error) {
+          const text = String(stdout).trim();
+          resolve(text || "(git status clean)");
+          return;
+        }
+        resolve("(git status unreadable: " + String((error as Error)?.message || error) + (stderr ? " | " + String(stderr).trim() : "") + ")");
+      });
+    });
+  const buildPostCompactionMessage = async (): Promise<string> => {
+    const statusTail = readPostCompactionStatusTail();
+    const inbox = readPostCompactionInbox();
+    const gitStatus = await readPostCompactionGitStatus();
+    return ["FIRSTMATE POST-COMPACTION CONTEXT: continue without reconnaissance reads.", "", "status tail:", statusTail, "", "inbox:", inbox, "", "git status:", gitStatus, "", "Do not re-read these sources; continue the task."].join("\n");
+  };
+  pi.on("session_compact", async () => {
+    if (shutDown) return;
+    let content = "";
+    try {
+      content = await buildPostCompactionMessage();
+    } catch (error) {
+      content = ["FIRSTMATE POST-COMPACTION CONTEXT (partial).", "", "status tail:", "(unreadable: " + String((error as Error)?.message || error) + ")", "", "inbox:", "pending: unknown | handled-through: unknown", "", "git status:", "(unreadable)", "", "Do not re-read these sources; continue the task."].join("\n");
+    }
+    if (shutDown) return;
+    try {
+      const sender = pi as any;
+      if (typeof sender.sendUserMessage === "function") await sender.sendUserMessage(content, { deliverAs: "followUp" });
+      else await sender.sendMessage(content, {});
+    } catch (error) {
+      console.error("Firstmate post-compaction context injection failed; worker falls back to plain reads. " + String((error as Error)?.message || error));
+    }
+  });
+
   // A native harness can make progress inside one Pi turn. This separate
   // marker prevents false wedge alarms without fabricating a completed turn.
   let lastProgress = 0;
