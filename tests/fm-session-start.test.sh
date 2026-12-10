@@ -478,9 +478,9 @@ EOF
   make_fake_ps_claude "$fakebin"
 
   printf '%s\n' '- demo [no-mistakes] - a demo project (added 2026-07-01)' > "$home/data/projects.md"
-  : > "$home/data/captain.md"
+  : > "$home/data/person.md"
   mkdir -p "$root/docs"
-  cp "$ROOT/docs/captain-base.md" "$root/docs/captain-base.md"
+  cp "$ROOT/docs/shared-base.md" "$root/docs/shared-base.md"
   # learnings.md deliberately absent
 
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
@@ -489,16 +489,16 @@ EOF
   assert_contains "$out" "- demo [no-mistakes] - a demo project (added 2026-07-01)" "digest did not print projects.md content"
   assert_contains "$out" "fm-role: user (default)" "digest did not report the home's firstmate-repository role"
 
-  assert_contains "$out" "docs/captain-base.md (shared)" "digest did not label the shared base section"
+  assert_contains "$out" "docs/shared-base.md (shared)" "digest did not label the shared base section"
   assert_contains "$out" "How to work with me" "digest did not print the shared base"
-  assert_contains "$out" "data/captain.md" "digest did not label the captain.md section"
+  assert_contains "$out" "data/person.md" "digest did not label the captain.md section"
   assert_contains "$out" "data/learnings.md" "digest did not label the learnings.md section"
 
   # The present-but-empty captain.md must NOT print ABSENT.
   absent_count=$(printf '%s\n' "$out" | grep -c '^ABSENT$')
   [ "$absent_count" -eq 2 ] || fail "expected 2 ABSENT markers (learnings.md, backlog.md), got $absent_count: $out"
 
-  cap_section=$(printf '%s\n' "$out" | awk '/^data\/captain\.md$/{flag=1;next}/^data\//{flag=0}flag')
+  cap_section=$(printf '%s\n' "$out" | awk '/^data\/person\.md$/{flag=1;next}/^data\//{flag=0}flag')
   assert_contains "$cap_section" "(present, empty)" "empty-but-present captain.md was not distinguished from ABSENT"
 
   pass "context digest distinguishes ABSENT, empty-but-present, and populated files"
@@ -513,9 +513,9 @@ EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
   mkdir -p "$root/docs"
-  cp "$ROOT/docs/captain-base.md" "$root/docs/captain-base.md"
+  cp "$ROOT/docs/shared-base.md" "$root/docs/shared-base.md"
   printf '%s\n' 'PRINTED_COUNTED_PROJECTS_CANARY' > "$home/data/projects.md"
-  printf '%s\n' 'PRINTED_COUNTED_CAPTAIN_CANARY' > "$home/data/captain.md"
+  printf '%s\n' 'PRINTED_COUNTED_CAPTAIN_CANARY' > "$home/data/person.md"
   printf '%s\n' 'PRINTED_COUNTED_LEARNINGS_CANARY' > "$home/data/learnings.md"
   printf '%s\n' 100000 > "$home/config/startup-memory-budget"
 
@@ -802,7 +802,7 @@ EOF
   rm -f "$fakebin/node"
 
   printf 'window=fm-sess:w1\nkind=ship\n' > "$home/state/task-a.meta"
-  printf 'Captain memory that may be truncated away safely.\n' > "$home/data/captain.md"
+  printf 'Captain memory that may be truncated away safely.\n' > "$home/data/person.md"
 
   out=$(run_session_start "$home" "$root" "$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)")
 
@@ -1342,7 +1342,7 @@ EOF
   esac
   assert_contains "$(FM_HOME="$home" "$ROOT/bin/fm-branch-outcome.sh" unread)" \
     "https://example.com/pr/b" "second start consumed the captain row without a Pi entry"
-  pass "locked Pi session start replays leading routine outcomes, preserves the captain barrier, and sweeps only dead leases"
+  pass "locked Pi session start replays leading routine outcomes, preserves the person barrier, and sweeps only dead leases"
 }
 
 test_non_pi_session_start_leaves_branch_state_untouched() {
@@ -1748,7 +1748,7 @@ EOF
   assert_contains "$out" "(shown 3 of 5 blocked queued item(s); 2 more - bin/fm-tasks-axi.sh list --state queued --blocked)" \
     "the blocked bound did not disclose what it showed, an exact remainder, and how to see it"
   assert_contains "$out" "held-5,queued,ship,firstmate,Held item 5,none,captain,pick one" \
-    "the bound cut a held row, which is a decision waiting on the captain"
+    "the bound cut a held row, which is a decision waiting on the person"
 
   pass "the blocked queue bound discloses its remainder while held rows stay whole"
 }
@@ -1837,7 +1837,7 @@ EOF
 
   out=$(FM_PROJECT_OWNERS_FILE="${home%/home}/absent" FM_FAKE_TASKS_AXI_READY_ROWS=$rows \
     run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-  assert_not_contains "$out" "Other Firstmate homes" "with no ownership record the digest still printed an other-homes block"
+  assert_not_contains "$out" "Other Firstmate instances" "with no ownership record the digest still printed an other-homes block"
   assert_equals "site-1 tool-1 docs-1" "$(printf '%s\n' "$out" | ready_ids)" "with no ownership record the digest dropped ready work"
 
   printf 'shared-site\n' > "${home%/home}/owners"
@@ -2199,7 +2199,7 @@ FIXTURE
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
   mkdir -p "$home/data"
-  awk 'BEGIN { for (i = 0; i < 400; i++) printf "preference line %04d padding padding padding\n", i }' > "$home/data/captain.md"
+  awk 'BEGIN { for (i = 0; i < 400; i++) printf "preference line %04d padding padding padding\n", i }' > "$home/data/person.md"
   local i
   for i in $(seq 1 80); do
     printf 'window=sess:p-%s\nkind=ship\nbackend=herdr\n' "$i" > "$home/state/task-$i.meta"
@@ -2275,7 +2275,7 @@ $rec
 EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
-  printf '%s\n' 'REEMIT_MANIFEST_CAPTAIN_CANARY=present' > "$home/data/captain.md"
+  printf '%s\n' 'REEMIT_MANIFEST_CAPTAIN_CANARY=present' > "$home/data/person.md"
   printf '%s\n' 'REEMIT_MANIFEST_LEARNINGS_CANARY=present' > "$home/data/learnings.md"
   : > "$home/data/projects.md"
 
@@ -2285,7 +2285,7 @@ EOF
   reemit=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$root" FM_FAKE_HARNESS_PID=$$ PATH="$fakebin:$BASE_PATH" \
     env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
     "$SESSION_START" --reemit)
-  assert_contains "$reemit" "data/captain.md" "--reemit dropped the captain source label"
+  assert_contains "$reemit" "data/person.md" "--reemit dropped the captain source label"
   assert_contains "$reemit" "data/learnings.md" "--reemit dropped the learnings source label"
   assert_contains "$reemit" "data/projects.md" "--reemit dropped the projects source label"
   assert_contains "$reemit" "sha256:" "--reemit manifest names no hash the model could verify"

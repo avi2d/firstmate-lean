@@ -115,14 +115,14 @@ run_captain() {  # <home> <command args...>
   shift
   PATH="$home/fakebin:$PATH" REAL_TASKS_AXI="$TASKS_AXI_BIN" \
     FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_CONFIG_OVERRIDE="$home/config" "$ROOT/bin/fm-captain-hold.sh" "$@"
+    FM_CONFIG_OVERRIDE="$home/config" "$ROOT/bin/fm-person-hold.sh" "$@"
 }
 
-# Completes <id>'s captain-call inventory through a separate held task, because
+# Completes <id>'s person-call inventory through a separate held task, because
 # the origin task is never accepted as its own inventory entry.
 complete_through_sibling() {  # <home> <origin-id>
   local home=$1 id=$2
-  run_captain "$home" hold "$id-call" --title "Sibling captain call for $id" \
+  run_captain "$home" hold "$id-call" --title "Sibling person call for $id" \
     --reason "captain must decide the sibling call" --repo sample --origin "$id" >/dev/null \
     && run_captain "$home" complete "$id" "$id-call"
 }

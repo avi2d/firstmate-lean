@@ -383,7 +383,7 @@ EOF
   out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" "$ROOT/bin/fm-promote.sh" "$id" --mode direct-PR --yolo off 2>&1)
   status=$?
   [ "$status" -ne 0 ] || fail "promotion whose only Captain lines are fenced or indented examples should fail"
-  assert_contains "$out" "has no provenance-marked Captain's intent" \
+  assert_contains "$out" "has no provenance-marked person intent" \
     "fenced-example promotion did not refuse like an unmarked legacy brief"
   assert_absent "$home/data/$id/ship-instructions.md" \
     "fenced-example promotion published a fenced sample as captain intent"
@@ -418,10 +418,10 @@ test_promotion_keeps_the_recorded_base_branch() {
     printf 'window=fm-%s\nkind=scout\nworktree=/tmp/wt\nbase_branch=feature/hub\n' "$id" > "$meta"
     cat > "$home/data/$id/brief.md" <<'EOF'
 # Task
-## Captain's intent
+## Person's intent
 Fix the hub bug.
 
-## Firstmate spec
+## Orchestrator spec
 Reproduce it first.
 
 # Setup
@@ -499,9 +499,9 @@ test_external_forge_is_direct_pr_only() {
   local out
   fm_forge_valid_for_mode external direct-PR test 2>/dev/null || fail "forge=external direct-PR was refused"
   out=$(fm_forge_valid_for_mode external no-mistakes test 2>&1) && fail "forge=external no-mistakes was accepted"
-  assert_contains "$out" "ships direct-PR only for now" "the no-mistakes refusal did not say why"
+  assert_contains "$out" "allows direct-PR only for now" "the no-mistakes refusal did not say why"
   out=$(fm_forge_valid_for_mode external local-only test 2>&1) && fail "forge=external local-only was accepted"
-  assert_contains "$out" "cannot ship mode=local-only" "the local-only refusal did not say why"
+  assert_contains "$out" "cannot pair with mode=local-only" "the local-only refusal did not say why"
   out=$(fm_base_branch_valid release direct-PR external test 2>&1) && fail "a base branch was accepted on forge=external"
   pass "forge=external composes with direct-PR only and refuses a base branch"
 }
@@ -526,7 +526,7 @@ test_external_dod_renders_the_adapter() {
   dod=$(CONFIG=$EXT_CFG fm_dod_block direct-PR t1 fm/t1 external) || fail "external DoD did not render"
   assert_contains "$dod" "Delivery contract: mode=direct-PR forge=external" "external DoD lacks its contract line"
   assert_contains "$dod" "done [at=<epoch>]: review {url} uploaded for review" "external DoD lacks the ready grammar"
-  assert_contains "$dod" "## Review tool instructions (home configuration)" "external DoD lacks the adapter section"
+  assert_contains "$dod" "## Review tool instructions (instance configuration)" "external DoD lacks the adapter section"
   assert_contains "$dod" "review-tool upload --draft" "external DoD lacks the adapter body"
   assert_not_contains "$dod" "push your branch and open a PR" "external DoD still asks for a pushed PR"
   out=$(CONFIG="$TMP_ROOT/no-such-config" fm_dod_block direct-PR t1 fm/t1 external 2>&1) \

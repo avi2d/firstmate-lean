@@ -131,10 +131,10 @@ mkdir -p "$HOME_DIR/state" "$HOME_DIR/config" "$HOME_DIR/data/$ID" "$PROJ"
 printf 'on\n' > "$HOME_DIR/config/herdr-presentation-spaces"
 cat > "$HOME_DIR/data/$ID/brief.md" <<'EOF'
 # Task
-## Captain's intent
+## Person's intent
 Exercise a Herdr reclaim safely.
 
-## Firstmate spec
+## Orchestrator spec
 Keep the recorded worktree when the endpoint is re-created.
 EOF
 git -C "$PROJ" init -q

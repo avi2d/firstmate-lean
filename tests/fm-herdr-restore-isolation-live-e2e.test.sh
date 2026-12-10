@@ -127,7 +127,7 @@ for _ in $(seq 1 150); do
 done
 [ -n "$(registered_session_ref)" ] \
   || version_fail "pi never reported its session reference to Herdr, so no restart can resume it"
-OUT=$(production "$ROOT/bin/fm-crew-state.sh" "$ID")
+OUT=$(production "$ROOT/bin/fm-worker-state.sh" "$ID")
 case "$OUT" in
   *"unsafe worker"*) version_fail "the launched worker already reads unsafe: $OUT" ;;
 esac
@@ -147,7 +147,7 @@ case "$VERDICT" in
   *) version_fail "the Pi Herdr resumed reads '$VERDICT', expected outside $PRIMARY_REAL or unmarked" ;;
 esac
 note "herdr resumed pi with launch-isolation verdict: $VERDICT"
-OUT=$(production "$ROOT/bin/fm-crew-state.sh" "$ID")
+OUT=$(production "$ROOT/bin/fm-worker-state.sh" "$ID")
 case "$OUT" in
   "state: blocked"*"unsafe worker"*"bin/fm-control.sh $ID relaunch"*) ;;
   *) version_fail "crew state for the Pi Herdr resumed must be an unsafe blocked worker, got: $OUT" ;;

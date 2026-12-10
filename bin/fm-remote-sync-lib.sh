@@ -29,8 +29,8 @@ fm_remote_sync_rewrite() {  # <parent-task-dir> <host-task-dir>; brief on stdin,
 fm_remote_sync_warn_unstaged() {  # <brief> <parent-task-dir> <task-id>
   local brief=$1 dir=$2 id=$3 path
   {
-    fm_brief_task_heading_body "$brief" "## Captain's intent"
-    fm_brief_task_heading_body "$brief" '## Firstmate spec'
+    fm_brief_task_intent_body "$brief"
+    fm_brief_task_spec_body "$brief"
   } | { grep -oE '/[A-Za-z0-9._~+@%-]+(/[A-Za-z0-9._~+@%-]+)*' || true; } | sort -u | while IFS= read -r path; do
     while [ "${path%.}" != "$path" ]; do path=${path%.}; done
     case "$path" in "$dir"|"$dir"/*) continue ;; "$HOME"/*) ;; *) continue ;; esac

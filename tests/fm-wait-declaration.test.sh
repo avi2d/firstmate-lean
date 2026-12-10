@@ -723,8 +723,8 @@ test_watcher_does_not_raise_a_held_choice_before_an_independent_blocker() {
     printf 'blocked [key=review] [at=1793000000]: approve the review exception | owner=firstmate | recheck=2000-01-01T00:00Z\n'
     printf 'blocked [key=credentials] [at=1793000001]: missing credentials | owner=firstmate | recheck=2000-01-01T00:00Z\n'
   } > "$state/review.status"
-  FM_HOME="$dir" "$ROOT/bin/fm-captain-hold.sh" hold review --title Review \
-    --reason 'Approve the review exception?' >/dev/null || fail "could not record the captain call"
+  FM_HOME="$dir" "$ROOT/bin/fm-person-hold.sh" hold review --title Review \
+    --reason 'Approve the review exception?' >/dev/null || fail "could not record the person call"
   prime_status_seen "$state" "$state/review.status" || fail "could not mark the earlier status presented"
   PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$state" \
     FM_STALLED_QA_ESCALATE_SECS=999999999 FM_POLL=1 FM_CHECK_INTERVAL=1 \

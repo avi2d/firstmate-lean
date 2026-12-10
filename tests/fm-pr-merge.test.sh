@@ -3508,7 +3508,7 @@ test_distinct_merged_prs_keep_distinct_wakes() {
     "distinct-merge-wakes: queue deduplication collapsed the first PR"
   assert_grep "$second_url" "$case_dir/drain.out" \
     "distinct-merge-wakes: queue deduplication collapsed the second PR"
-  pass "distinct merged PRs for one task retain distinct captain-facing wakes"
+  pass "distinct merged PRs for one task retain distinct person-facing wakes"
 }
 
 test_uncommitted_marker_retry_is_never_silent() {
@@ -3734,8 +3734,8 @@ test_forgejo_rejected_merge_is_never_trusted_by_exit_status
 test_forgejo_transient_confirm_read_failure_still_persists_authority
 test_forgejo_merge_method_and_extra_args
 
-# The merge gate asks whether the task is still held for the captain. A home
-# that carries no backlog records no captain calls at all, so nothing can be
+# The merge gate asks whether the task is still held for the person. A home
+# that carries no backlog records no person calls at all, so nothing can be
 # held and the merge must proceed; a backlog that EXISTS but cannot be read may
 # hide a live hold, so that one must refuse. The two states are distinct and
 # only the second is a refusal.
@@ -3754,7 +3754,7 @@ test_absent_backlog_still_merges() {
   set -e
 
   expect_code 0 "$rc" "absent-backlog-merges: a home with no backlog must still merge"
-  assert_no_grep 'held for the captain' "$case_dir/stderr" \
+  assert_no_grep 'held for the person' "$case_dir/stderr" \
     "absent-backlog-merges: an absent backlog was read as a captain hold"
   assert_logged_gh_merge "$case_dir" 61 example/repo --squash
   pass "fm-pr-merge proceeds when the home carries no backlog at all"
@@ -3801,7 +3801,7 @@ test_held_pr_refuses_the_merge() {
   set -e
 
   expect_code 1 "$rc" "held-pr-refuses: a held pull request must refuse"
-  assert_grep 'is held for the captain' "$case_dir/stderr" \
+  assert_grep 'is held for the person' "$case_dir/stderr" \
     "held-pr-refuses: the refusal did not name the hold"
   assert_no_grep 'pr merge' "$case_dir/gh.log" \
     "held-pr-refuses: the forge merge ran despite the hold"
@@ -4729,7 +4729,7 @@ test_release_pr_held_refuses() {
   rc=$?
   set -e
   expect_code 1 "$rc" "release-held: a held release PR must refuse"
-  assert_grep 'is held for the captain' "$case_dir/stderr" \
+  assert_grep 'is held for the person' "$case_dir/stderr" \
     "release-held: the refusal did not name the hold"
   assert_no_grep 'pr merge' "$case_dir/gh.log" \
     "release-held: gh pr merge ran despite the hold"
@@ -5657,7 +5657,7 @@ test_yolo_merge_refuses_a_security_path_diff() {
   set -e
 
   expect_code 1 "$rc" "yolo-security-path-refused: a security-path diff must not merge without the captain's word"
-  assert_grep "needs the captain's explicit word" "$case_dir/stderr" \
+  assert_grep "needs the person's explicit word" "$case_dir/stderr" \
     "yolo-security-path-refused: the refusal did not say the captain's word is needed"
   [ -z "$(grep '^pr merge ' "$case_dir/gh.log" || true)" ] \
     || fail "yolo-security-path-refused: gh was asked to merge"
@@ -5715,7 +5715,7 @@ test_security_path_rename_source_is_refused() {
   set -e
 
   expect_code 1 "$rc" "yolo-security-rename: a rename away from a security path must be refused"
-  assert_grep "needs the captain's explicit word" "$case_dir/stderr" \
+  assert_grep "needs the person's explicit word" "$case_dir/stderr" \
     "yolo-security-rename: the refusal did not say the captain's word is needed"
   [ -z "$(grep '^pr merge ' "$case_dir/gh.log" || true)" ] \
     || fail "yolo-security-rename: the merge reached the forge"
@@ -5795,7 +5795,7 @@ test_gitlab_security_path_diff_is_refused() {
   set -e
 
   expect_code 1 "$rc" "gitlab-security-path-refused: a merge request touching a security path must refuse"
-  assert_grep "needs the captain's explicit word" "$case_dir/stderr" \
+  assert_grep "needs the person's explicit word" "$case_dir/stderr" \
     "gitlab-security-path-refused: the refusal did not say the captain's word is needed"
   [ -z "$(glab_merge_line "$case_dir/glab.log")" ] \
     || fail "gitlab-security-path-refused: glab was asked to merge"
@@ -5814,7 +5814,7 @@ test_forgejo_security_path_diff_is_refused() {
   set -e
 
   expect_code 1 "$rc" "forgejo-security-path-refused: a pull request touching a security path must refuse"
-  assert_grep "needs the captain's explicit word" "$case_dir/stderr" \
+  assert_grep "needs the person's explicit word" "$case_dir/stderr" \
     "forgejo-security-path-refused: the refusal did not say the captain's word is needed"
   [ -z "$(tea_merge_line "$case_dir/tea.log")" ] \
     || fail "forgejo-security-path-refused: tea was asked to merge"
@@ -5870,7 +5870,7 @@ PATCH
   run_workflow_merge "$case_dir" 61
 
   expect_code 1 "$WORKFLOW_MERGE_RC" "workflow-secrets: a workflow edit adding secrets. must not merge on its own"
-  assert_grep "needs the captain's explicit word" "$case_dir/stderr" \
+  assert_grep "needs the person's explicit word" "$case_dir/stderr" \
     "workflow-secrets: the refusal did not say the captain's word is needed"
   assert_grep 'secrets.DEPLOY_KEY' "$case_dir/stderr" \
     "workflow-secrets: the refusal did not name the line that caused it"

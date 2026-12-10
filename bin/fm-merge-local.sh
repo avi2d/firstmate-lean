@@ -8,7 +8,7 @@
 # This is firstmate's merge gate-action (the captain's merge authority applied
 # locally instead of via a GitHub PR). It is the one sanctioned exception to hard
 # rule #1 "never run state-changing git in projects/", and it is narrow: it only
-# runs for mode=local-only tasks, only after the captain approves (or yolo=on
+# runs for mode=local-only tasks, only after the person approves (or yolo=on
 # auto-approves), and only as a clean fast-forward. A diverged branch needs a
 # rebase and a new task/approval record under bin/fm-dod-lib.sh's head-latching
 # contract before landing. See AGENTS.md prime directives,
@@ -17,7 +17,7 @@
 # through that fast-forward. A still-held or unreadable row refuses before the
 # merge, so a captain approval must be recorded as an `answer --release` before
 # this entrypoint is invoked. The lock ends when the fast-forward returns;
-# docs/captain-hold-lifecycle.md owns the accepted merge-to-cleanup residual.
+# docs/person-hold-lifecycle.md owns the accepted merge-to-cleanup residual.
 # A per-checkout lock in the project's Git directory serializes different
 # tasks across the checks, checkout update, ref transaction, and rollback.
 # tests/fm-merge-local.test.sh covers pinned-head landing and race refusals.
@@ -152,21 +152,21 @@ fi
 before=$(git -C "$PROJ" rev-parse "$DEFAULT")
 if ! git -C "$PROJ" merge-base --is-ancestor "$before" "$MERGE_HEAD"; then
   echo "REFUSED: $BRANCH is not a fast-forward of $DEFAULT (it has diverged)." >&2
-  echo "Have the crewmate rebase $BRANCH onto $DEFAULT, then retry." >&2
+  echo "Have the worker rebase $BRANCH onto $DEFAULT, then retry." >&2
   exit 1
 fi
 
 hold_status=0
 FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
-  "$SCRIPT_DIR/fm-captain-hold.sh" open "$ID" --distinguish-absent || hold_status=$?
+  "$SCRIPT_DIR/fm-person-hold.sh" open "$ID" --distinguish-absent || hold_status=$?
 case "$hold_status" in
   0)
-    echo "error: task $ID is still held for the captain; release it before merging" >&2
+    echo "error: task $ID is still held for the person; release it before merging" >&2
     exit 1
     ;;
   1|3) ;;
   *)
-    echo "error: could not determine whether task $ID is still held for the captain; refusing to merge" >&2
+    echo "error: could not determine whether task $ID is still held for the person; refusing to merge" >&2
     exit 1
     ;;
 esac

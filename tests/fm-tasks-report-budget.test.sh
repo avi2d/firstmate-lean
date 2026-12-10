@@ -79,12 +79,12 @@ make_home() {  # <name> <ready> <held> <blocked> <live>
         detail: "busy", startedAt: $t, firstStartedAt: $t, endedAt: null, folders: [$wt], branches: ["fm/\($id)"]}}' >>"$EXPECTED_LIVE"
   done
   ln -s "$ROOT"/bin/* "$home/bin/"
-  rm "$home/bin/fm-crew-state.sh"
-  cat >"$home/bin/fm-crew-state.sh" <<'SH'
+  rm "$home/bin/fm-worker-state.sh"
+  cat >"$home/bin/fm-worker-state.sh" <<'SH'
 #!/usr/bin/env bash
 printf 'state: working \u00b7 source: pane \u00b7 busy\n'
 SH
-  chmod +x "$home/bin/fm-crew-state.sh"
+  chmod +x "$home/bin/fm-worker-state.sh"
 }
 
 make_home fm-budget-a 6 8 6 4

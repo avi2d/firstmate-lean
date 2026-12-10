@@ -7,7 +7,7 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/fm-captain-hold-helpers.sh"
 
 # Reproduces the loss exactly with privacy-safe synthetic names: the investigation
-# and visual review have ended, the only genuine unresolved captain call is report
+# and visual review have ended, the only genuine unresolved person call is report
 # prose, no held backlog item or open status exists, and the authoritative
 # Bearings view correctly omits it. Completion must now refuse before teardown can
 # erase the source.
@@ -46,10 +46,10 @@ EOF
   run_teardown "$home" "$id" > "$home/teardown.out" 2> "$home/teardown.err"
   rc=$?
   set -e
-  [ "$rc" -ne 0 ] || fail "completed investigation teardown erased a report-only unresolved captain call"
+  [ "$rc" -ne 0 ] || fail "completed investigation teardown erased a report-only unresolved person call"
   assert_present "$home/state/$id.meta" "refused completion must preserve investigation metadata"
   assert_grep "REFUSED" "$home/teardown.err" "refusal must be explicit"
-  pass "report-only unresolved captain call is reproduced and completion refuses before loss"
+  pass "report-only unresolved person call is reproduced and completion refuses before loss"
 }
 
 # The completion gate on the collapsed primitive: an origin with open keyed
@@ -81,7 +81,7 @@ A separate recommendation is already resolved and requires no captain action.
 EOF
 
   if run_captain "$home" complete "$id" --none > "$home/none.out" 2> "$home/none.err"; then
-    fail "--none attested while captain calls were still open in the status stream"
+    fail "--none attested while person calls were still open in the status stream"
   fi
   assert_no_grep "decisions_reviewed=1" "$home/state/$id.meta" \
     "failed completion recorded a false completion attestation"
@@ -181,7 +181,7 @@ test_answer_records_and_closes() {
   fi
   if run_captain "$home" answer sample-guard-work --decision-file "$home/invented.txt" \
     > "$home/unheld-answer.out" 2> "$home/unheld-answer.err"; then
-    fail "answer closed a task that is not held for the captain"
+    fail "answer closed a task that is not held for the person"
   fi
   show=$(tasks_in "$home" show sample-guard-call --full)
   assert_contains "$show" "state: queued" "a refused answer closed the captain-held task"
@@ -192,7 +192,7 @@ test_answer_records_and_closes() {
     || fail "answer could not close the captain-held task"
   show=$(tasks_in "$home" show sample-guard-call --full)
   assert_contains "$show" "state: done" "an answered captain-held task did not close"
-  assert_contains "$show" "Resolution recorded by fm-captain-hold" "the answered task lost the decision record"
+  assert_contains "$show" "Resolution recorded by fm-person-hold" "the answered task lost the decision record"
   assert_contains "$show" "Resolution mode: answered" "the answered task did not record its close path"
   assert_contains "$show" "Captain chose the guard option." \
     "the answered task did not record the captain decision text"
@@ -208,12 +208,12 @@ test_answer_records_and_closes() {
   show=$(tasks_in "$home" show sample-guard-work --full)
   assert_contains "$show" "blocked: no" "the recorded answer did not release dependent work"
   run_captain "$home" verify "$id" >/dev/null \
-    || fail "an answered captain call did not satisfy the completion gate"
+    || fail "an answered person call did not satisfy the completion gate"
   json=$(run_snapshot "$home") || fail "fleet snapshot failed after the answer"
   printf '%s' "$json" | jq -e '
     .backlog.records | any(.id == "sample-guard-call" and .hold_bucket != null) | not
-  ' >/dev/null || fail "an answered captain call still renders somewhere it should not: $json"
-  pass "answer records the captain's words, closes idempotently, and releases routed work"
+  ' >/dev/null || fail "an answered person call still renders somewhere it should not: $json"
+  pass "answer records the person's words, closes idempotently, and releases routed work"
 }
 
 # --release lifts the hold instead of closing, preserving the work item's own
@@ -301,10 +301,10 @@ EOF
     "the completed replay did not name the recorded release mode"
   show=$(tasks_in "$home" show sample-widget --full)
   assert_contains "$show" "state: done" "a refused completed replay changed task state"
-  pass "release frees held work with the captain's words recorded and the body preserved"
+  pass "release frees held work with the person's words recorded and the body preserved"
 }
 
-# The hold-set stamp must be durable before the captain hold becomes visible.
+# The hold-set stamp must be durable before the person hold becomes visible.
 # A wrapper observes the real tasks-axi hold boundary, and a forced stamp-write
 # failure proves the command never publishes the hold without its timestamp.
 test_hold_stamp_precedes_hold_visibility() {
@@ -415,7 +415,7 @@ EOF
     --decision-file "$home/interrupted-answer.txt" >/dev/null \
     || fail "the closed answer could not normalize on retry"
   show=$(tasks_in "$home" show sample-interrupted-call --full)
-  assert_contains "$show" 'body: "Resolution recorded by fm-captain-hold.' \
+  assert_contains "$show" 'body: "Resolution recorded by fm-person-hold.' \
     "the matching done retry did not restore resolution-first body ordering"
   pass "an interrupted answer preserves its hold age until close retry"
 }
@@ -447,10 +447,10 @@ EOF
     || fail "could not repeat the existing task hold"
   run_captain "$home" hold sample-later-call --title "Revisit the sample plan" \
     --reason "captain deferred revisit later" --repo sample --until 2026-08-01 >/dev/null \
-    || fail "could not register the deferred captain call"
+    || fail "could not register the deferred person call"
   run_captain "$home" hold sample-now-call --title "Decide the sample cut" \
     --reason "captain cut choice pending" --repo sample >/dev/null \
-    || fail "could not register the live captain call"
+    || fail "could not register the live person call"
   if run_captain "$home" hold sample-bad-date --title "Bad date" \
     --reason "captain choice" --until 2026-8-1 > "$home/bad-date.out" 2> "$home/bad-date.err"; then
     fail "hold accepted a malformed --until date"
@@ -490,12 +490,12 @@ EOF
   printf 'Answered on the due date.\n' > "$home/due.txt"
   run_captain "$home" answer sample-later-call --decision-file "$home/due.txt" >/dev/null \
     || fail "an expired deferral was not answerable"
-  pass "a deferred captain call leaves the live Captain's Call until its date and stays answerable"
+  pass "a deferred person call leaves the live Captain's Call until its date and stays answerable"
 }
 
 # The recorded-answer guard survives an out-of-band close: a bare tasks-axi done
 # fails verify until answer records the captain's word, and an ordinary finished
-# task can never be dressed up as an answered captain call.
+# task can never be dressed up as an answered person call.
 test_out_of_band_close_is_recordable() {
   local home id show
   home=$(make_home out-of-band)
@@ -515,10 +515,10 @@ test_out_of_band_close_is_recordable() {
   tasks_in "$home" "done" sample-submission-call >/dev/null \
     || fail "could not reproduce the direct out-of-band close"
   if run_captain "$home" verify "$id" > "$home/broken-verify.out" 2> "$home/broken-verify.err"; then
-    fail "verification passed a captain call closed with no recorded answer"
+    fail "verification passed a person call closed with no recorded answer"
   fi
   if run_teardown "$home" "$id" > "$home/broken-teardown.out" 2> "$home/broken-teardown.err"; then
-    fail "teardown proceeded while a captain call had no recorded answer"
+    fail "teardown proceeded while a person call had no recorded answer"
   fi
   assert_present "$home/state/$id.meta" "refused teardown removed investigation metadata"
 
@@ -549,11 +549,11 @@ test_out_of_band_close_is_recordable() {
   printf 'An answer the captain never gave.\n' > "$home/invented.txt"
   if run_captain "$home" answer sample-ordinary-work --decision-file "$home/invented.txt" \
     > "$home/never-held.out" 2> "$home/never-held.err"; then
-    fail "an ordinary finished task was dressed up as an answered captain call"
+    fail "an ordinary finished task was dressed up as an answered person call"
   fi
-  assert_grep "never held for the captain" "$home/never-held.err" \
+  assert_grep "never held for the person" "$home/never-held.err" \
     "the refusal must say the task carries no captain-hold provenance"
-  pass "an out-of-band close is recordable with the captain's word and nothing else"
+  pass "an out-of-band close is recordable with the person's word and nothing else"
 }
 
 # A post-teardown visual review completes against the surviving report and
@@ -613,7 +613,7 @@ EOF
   json=$(run_snapshot "$home") || fail "fleet snapshot failed for no-call inventory"
   printf '%s' "$json" | jq -e '
     .backlog.records | any((.id // "" | startswith("sample-resolved-review")) and .hold_bucket != null) | not
-  ' >/dev/null || fail "resolved findings or decision-like prose created a false captain call: $json"
+  ' >/dev/null || fail "resolved findings or decision-like prose created a false person call: $json"
   pass "resolved findings and decision-like prose do not create captain-held tasks"
 }
 

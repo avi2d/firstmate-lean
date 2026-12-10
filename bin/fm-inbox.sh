@@ -262,7 +262,7 @@ announce_note() {  # <id> <summary>
     fm_lock_release "$FM_WAKE_QUEUE_LOCK"
     return 2
   fi
-  if fm_wake_append_locked check "inbox:$id" "check: captain inbox note $id - $summary"; then
+  if fm_wake_append_locked check "inbox:$id" "check: person inbox note $id - $summary"; then
     mark_announced "$id"
   else
     status=1
@@ -290,7 +290,7 @@ finish_note_result() {  # <outcome> <id> <request-id> <json> <strict-exit> <summ
     fi
     printf '  %s\n' "$summary"
     if [ "$announced" -eq 1 ]; then
-      printf '  firstmate will pick this up at its next check.\n'
+      printf '  the orchestrator will pick this up at its next check.\n'
     elif [ "$acknowledged" -eq 1 ]; then
       printf '  firstmate has already acknowledged this note.\n'
     fi

@@ -138,7 +138,7 @@ test_change_during_approval_check_refuses() {
     Y=$(git -C "$WT" rev-parse HEAD)
     git -C "$WT" reset -q --hard "$X"
     cp -R "$ROOT/bin" "$CASE/toolbin"
-    cat > "$CASE/toolbin/fm-captain-hold.sh" <<'SH'
+    cat > "$CASE/toolbin/fm-person-hold.sh" <<'SH'
 #!/usr/bin/env bash
 if [ "$RACE_MODE" = branch ]; then
   git -C "$RACE_PROJ" update-ref refs/heads/fm/local-task "$RACE_Y"

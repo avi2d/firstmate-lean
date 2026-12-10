@@ -108,7 +108,7 @@ EOF
   mkdir -p "$home/adapter-root/bin"
   cat > "$home/adapter-root/bin/fm-procevent-fixturechan.sh" <<SH
 #!/usr/bin/env bash
-# Fixture channel: reports keyed captain answers and nothing else.
+# Fixture channel: reports keyed person answers and nothing else.
 case "\${1-}" in
   answers) exec "$ROOT/bin/fm-procevent-lavish.sh" answers "\${2-}" ;;
   reconciles) exec "$ROOT/bin/fm-procevent-lavish.sh" reconciles "\${2-}" ;;
@@ -128,7 +128,7 @@ SH
     FM_PROCEVENT_CLAIM_ROOT="$home/procevent-claims" \
     "$ROOT/bin/fm-procevent.sh" start fixture-src >/dev/null 2>&1
   assert_absent "$home/state/procevent-inbox/fixture-src.1.handled" \
-    "feeding a captain answer retired the notification firstmate still needs"
+    "feeding a person answer retired the notification firstmate still needs"
   assert_present "$home/state/procevent-inbox/fixture-src.1.result" \
     "the fixture channel captured no result to feed"
 
@@ -143,10 +143,10 @@ SH
   assert_contains "$show" "Resolution mode: released" "the released work did not record its close path"
   assert_contains "$show" "Gated work plan." "the released work item lost its body"
   show=$(tasks_in "$home" show sample-forged-call --full)
-  assert_contains "$show" "state: queued" "a forged key from freeform prose closed a captain call"
+  assert_contains "$show" "state: queued" "a forged key from freeform prose closed a person call"
   show=$(tasks_in "$home" show sample-invalid-close-call --full)
-  assert_contains "$show" "state: queued" "an unsupported card close mode closed a captain call"
-  assert_contains "$show" "held: yes" "an unsupported card close mode released a captain call"
+  assert_contains "$show" "state: queued" "an unsupported card close mode closed a person call"
+  assert_contains "$show" "held: yes" "an unsupported card close mode released a person call"
   out=$(run_captain "$home" reconcile list)
   assert_contains "$out" "sample-source-reconcile" \
     "the bound captured reconcile selection did not create a request"
@@ -220,7 +220,7 @@ test_reconcile_never_closes_through_the_keyed_answer_intake() {
     || fail "could not create the gated work item"
   run_captain "$home" hold sample-reconcile-call --reason "is this still current?" >/dev/null \
     || fail "could not hold the reconcile call"
-  run_captain "$home" hold sample-reconcile-gated --reason "waiting on the captain" >/dev/null \
+  run_captain "$home" hold sample-reconcile-gated --reason "waiting on the person" >/dev/null \
     || fail "could not hold the gated work item"
 
   set +e
@@ -233,12 +233,12 @@ test_reconcile_never_closes_through_the_keyed_answer_intake() {
   assert_contains "$out" "refused: sample-reconcile-call" \
     "the shared intake did not visibly refuse reconcile: $out"
   case "$out" in
-    *"closed: sample-reconcile"*) fail "a reconcile row closed a captain call: $out" ;;
+    *"closed: sample-reconcile"*) fail "a reconcile row closed a person call: $out" ;;
   esac
 
   show=$(tasks_in "$home" show sample-reconcile-call --full)
-  assert_contains "$show" "state: queued" "a reconcile row completed a captain call"
-  assert_contains "$show" "held: yes" "a reconcile row released a captain call"
+  assert_contains "$show" "state: queued" "a reconcile row completed a person call"
+  assert_contains "$show" "held: yes" "a reconcile row released a person call"
   case "$show" in
     *"Resolution recorded by"*) fail "a reconcile row wrote a resolution record" ;;
   esac
@@ -349,7 +349,7 @@ test_reconcile_closes_with_evidence_or_keeps_the_call_open() {
   out=$(run_captain "$home" reconcile close sample-mode-call --evidence-file "$home/evidence.txt" 2>&1)
   rc=$?
   set -e
-  [ "$rc" -ne 0 ] || fail "a normal captain answer replayed as a reconciliation"
+  [ "$rc" -ne 0 ] || fail "a normal person answer replayed as a reconciliation"
   assert_contains "$out" "was not closed by reconciliation" \
     "the reconcile replay refusal did not identify the incompatible resolution mode: $out"
   run_captain "$home" answer sample-mode-call --decision-file "$home/evidence.txt" >/dev/null \
@@ -369,8 +369,8 @@ test_reconcile_closes_with_evidence_or_keeps_the_call_open() {
   out=$(run_captain "$home" answer sample-moot-call --decision-file "$home/evidence.txt" 2>&1)
   rc=$?
   set -e
-  [ "$rc" -ne 0 ] || fail "a reconciled resolution replayed as a captain answer"
-  assert_contains "$out" "not a captain-answer replay" \
+  [ "$rc" -ne 0 ] || fail "a reconciled resolution replayed as a person answer"
+  assert_contains "$out" "not a person-answer replay" \
     "the answer replay refusal did not identify the incompatible resolution mode: $out"
 
   run_captain "$home" reconcile note sample-active-call --note-file "$home/note.txt" >/dev/null \
@@ -505,9 +505,9 @@ SH
   set -e
   [ "$rc" -ne 0 ] || fail "a failed answer-boundary retirement reported success"
   show=$(tasks_in "$home" show sample-answer-retire --full)
-  assert_contains "$show" "state: done" "retirement failure reversed the durable captain answer"
+  assert_contains "$show" "state: done" "retirement failure reversed the durable person answer"
   assert_contains "$show" "Captain answered despite retirement failure" \
-    "retirement failure lost the durable captain answer"
+    "retirement failure lost the durable person answer"
   chmod 0700 "$home/state/reconcile-requests"
   run_captain "$home" answer sample-answer-retire --decision-file "$home/answer-retire.txt" >/dev/null \
     || fail "the answer replay could not finish request retirement"
@@ -569,8 +569,8 @@ EOF
   [ "$rc" -ne 0 ] || fail "an unbound source reported a binding"
   [ -z "$out" ] || fail "an unbound source printed a binding: $out"
   show=$(tasks_in "$home" show sample-only-call --full)
-  assert_contains "$show" "state: queued" "an unbound review closed a captain call"
-  assert_contains "$show" "held: yes" "an unbound review released a captain call"
+  assert_contains "$show" "state: queued" "an unbound review closed a person call"
+  assert_contains "$show" "held: yes" "an unbound review released a person call"
   pass "a channel source with no decision binding closes nothing"
 }
 

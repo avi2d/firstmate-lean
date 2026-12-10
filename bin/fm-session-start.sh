@@ -60,6 +60,11 @@ if [ "$HEAVY_LIMIT_ONLY" -eq 1 ]; then
   exit 0
 fi
 
+# Renamed instance state (data/person.md, config/worker-*) migrates once here so
+# every session reads the new names; old names are read only by that
+# migration and by new-first fallbacks at each reader.
+"$SCRIPT_DIR/fm-update.sh" --migrate-only >/dev/null 2>&1 || true
+
 if [ -n "${FM_TASK_ID:-}${FM_TASK_INBOX:-}" ]; then
   message='worker role mismatch: a task worker attempted supervisor startup; resume the worker brief in its recorded worktree'
   printf 'fm-session-start: %s\n' "$message" >&2
@@ -170,10 +175,10 @@ if [ -z "${FM_SESSION_START_STAGE_FILE:-}" ]; then
     printf '●  Rerun bin/fm-session-start.sh now to finish taking the helm. If it truncates\n'
     if [ "$SESSION_START_RC" -eq 124 ]; then
       printf '●  again, raise FM_SESSION_START_TIMEOUT and report the slow stage - a stage that\n'
-      printf '●  cannot finish inside the bound is a fleet problem, not a reporting detail.\n'
+      printf '●  cannot finish inside the bound is a system problem, not a reporting detail.\n'
     else
       printf '●  again, report the exit status and the stage - raising the runtime bound\n'
-      printf '●  cannot help a digest that died, and a stage that dies is a fleet problem.\n'
+      printf '●  cannot help a digest that died, and a stage that dies is a system problem.\n'
     fi
     printf '%s\n' "$BAR"
   fi
@@ -445,7 +450,7 @@ print_backlog_summary_groups() {
   printf 'counts: in flight %s, held %s (in-flight items included), blocked queued %s, ready queued %s\n' \
     "$(listing_count "$in_flight")" "$(listing_count "$held")" "$(listing_count "$blocked")" "$(listing_count "$4")"
   if [ "$(listing_count "$held")" != 0 ]; then
-    printf '\nheld (waiting on the captain or a date):\n'
+    printf '\nheld (waiting on the person or a date):\n'
     printf '%s\n' "$held" | fm_hold_reason_decode_stream | strip_axi_help | sed '/^count: /d'
   fi
   unlisted=$(print_in_flight_without_meta "$in_flight" | fm_hold_reason_decode_stream)
@@ -486,14 +491,14 @@ print_other_homes() {
   local entry home names homes=$'
 ' line
   if ! fm_project_owners_read; then
-    subsection "Other Firstmate homes"
+    subsection "Other Firstmate instances"
     printf 'ownership record unreadable: %s - spawn and backlog add refuse every project until it is fixed
 ' "$FM_PROJECT_OWNERS_ERROR"
     return 0
   fi
   fm_project_owners_foreign "$FM_HOME"
   [ -n "$FM_PROJECT_OWNERS_FOREIGN" ] || return 0
-  subsection "Other Firstmate homes ($FM_PROJECT_OWNERS_FILE; hand their work over with bin/fm-handoff.sh, never spawn or file it here)"
+  subsection "Other Firstmate instances ($FM_PROJECT_OWNERS_FILE; hand their work over with bin/fm-handoff.sh, never spawn or file it here)"
   while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     home=${entry#*$'\034'}
@@ -851,7 +856,7 @@ else
   # supervising session died, and surface outcomes the branch stored durably
   # that never reached main (docs/pi-supervision-branch.md). Gated to the
   # pi/pi-signed primary so a non-Pi home runs neither step - homes on any
-  # other harness stay entirely untouched (captain-decided criterion).
+  # other harness stay entirely untouched (person-decided criterion).
   if [ "$PRIMARY_HARNESS" = pi ] || [ "$PRIMARY_HARNESS" = pi-signed ]; then
     FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-lease.sh" sweep 2>/dev/null || true
     BRANCH_REPLAY_OUT=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
@@ -1253,12 +1258,12 @@ for STARTUP_MEMORY_FILE in "${FM_STARTUP_MEMORY_FILES[@]}"; do
   print_file_or_absent \
     "$(fm_startup_memory_file_path "$STARTUP_MEMORY_FILE" "$FM_ROOT" "$DATA")" "$STARTUP_MEMORY_LABEL"
 done
-if CAPTAIN_CHECK_OUT=$("$SCRIPT_DIR/fm-captain-check.sh" --captain "$DATA/captain.md" 2>&1); then
+if CAPTAIN_CHECK_OUT=$("$SCRIPT_DIR/fm-person-check.sh" --captain "$DATA/person.md" 2>&1); then
   :
 else
   CAPTAIN_CHECK_RC=$?
   if [ "$CAPTAIN_CHECK_RC" -eq 1 ]; then
-    subsection "Captain check"
+    subsection "Person rules check"
     printf '%s\n' "$CAPTAIN_CHECK_OUT"
   fi
 fi

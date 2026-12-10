@@ -18,7 +18,7 @@ Files under `references/` are resources of this skill, not additional catalogued
 
 The skill directory is the directory containing this `SKILL.md`.
 Resolve on-demand reference links and relative links to their executable, documentation, or sibling-skill owners against the skill directory, including links named by a nested reference.
-Operational paths keep the context named by their owner: `config/` and active-home settings belong to the active Firstmate home, `state/` belongs to that home, and project settings belong to the target project.
+Operational paths keep the context named by their owner: `config/` and active-home settings belong to the active Firstmate instance, `state/` belongs to that instance, and project settings belong to the target project.
 
 ## Non-negotiable safety
 
@@ -35,7 +35,7 @@ For a remote worker, inspect its pane with `bin/fm-on.sh <route> fm-remote-worke
 
 `../../../bin/fm-harness.sh` owns detection and prints `pi`, `pi-signed`, or `unknown`.
 Pi-signed requires the explicit launch marker.
-`../../../bin/fm-harness.sh crew` reads `config/crew-harness`; an absent file or `default` means use the supervisor's tool.
+`../../../bin/fm-harness.sh worker` reads `config/worker-harness`; an absent file or `default` means use the supervisor's tool.
 An explicit per-launch argument wins for that dispatch.
 
 ## Operation-to-reference matrix

@@ -10,7 +10,7 @@ The text below is the lease contract that stood as the header of bin/fm-lease-li
 fm-lease-lib.sh - the per-task supervision lease contract (one owner).
 
 WHY. A supervision branch (docs/pi-supervision-branch.md) is a second LLM
-actor beside MAIN (the user's chat) in one firstmate home: a persistent
+actor beside MAIN (the user's chat) in one firstmate instance: a persistent
 conversation inside the same pi process. Most records have exactly one natural owner, but the
 overlap set - steering or stopping a worker, post-landing cleanup, backlog
 status for a task, stuck-worker recovery - could otherwise be mutated by both
@@ -23,7 +23,7 @@ CONTRACT.
   - Lease file: $STATE/.lease-<task>, one line "<actor>\t<pid>\t<epoch>".
     Written atomically (temp + ln for claim, temp + mv for a same-actor
     refresh), with inspection and mutation serialized by the home-local
-    lease-command lock; leases never coordinate across firstmate homes.
+    lease-command lock; leases never coordinate across firstmate instances.
   - Actors: exactly "main" and "branch". The current actor is
     $FM_SUPERVISION_ACTOR when set, else "main". The branch's shell gets
     FM_SUPERVISION_ACTOR=branch injected deterministically by the process
@@ -36,7 +36,7 @@ CONTRACT.
     cleared at the next claim, guard, or sweep. Liveness is the pure record
     test, identical in every calling context: the recorded pid is alive and
     IS the current state/.lock holder. So a lease left by an exited session
-    goes stale for every reader, whichever harness now owns the home, and an
+    goes stale for every reader, whichever harness now owns the instance, and an
     unmarked main honors a live branch lease exactly as a Pi main does. A
     same-session re-anchor that moves lock line 1 off a live pid
     (bin/fm-lock.sh) moves the leases recorded against that pid with it
@@ -47,7 +47,7 @@ CONTRACT.
     generation-activation cleanup), which also recovers a lease held by the live
     session but an abandoned branch conversation.
 
-THREAT MODEL (deliberate, captain-decided): these guards are
+THREAT MODEL (deliberate, person-decided): these guards are
 CONFUSED-AGENT-GRADE, the same grade bin/fm-gate-refuse-lib.sh documents
 for the gate refusal. They stop non-deliberate misuse - the injected actor
 identity, the loud refusals, and the session-bound staleness make every
@@ -66,8 +66,8 @@ ACCIDENTAL override fails loudly inside the branch's own shell as well.
     lease-command lock until fm_lease_guard_release, so the other actor
     cannot claim between the check and the guarded mutation, including the
     first claim of a task no one has leased. An unmarked caller in any other
-    home with no lease file for the task returns before taking any lock, so a
-    home that never runs a branch is unchanged byte for byte.
+    instance with no lease file for the task returns before taking any lock, so a
+    instance that never runs a branch is unchanged byte for byte.
 MAIN alone may merge, land local work, start new tasks, and answer decisions.
     confused-agent-grade, like the merge residuals fm-pr-merge.sh documents).
   - "backlog" is a reserved claimable resource name used by the branch

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Behavior tests for bin/fm-crew-state.sh - the deterministic crew-current-state
+# Behavior tests for bin/fm-worker-state.sh - the deterministic crew-current-state
 # helper.
 #
 # The status file (state/<id>.status) is a best-effort append-only EVENT LOG, so
@@ -32,7 +32,7 @@
 #   (i) kind=scout skips the run lookup                           -> pane/status-log
 #   (j) torn-down worktree / missing meta                         -> unknown/none
 #   (k) crew_is_provably_working end-to-end over the REAL helper (not a canned
-#       fake fm-crew-state.sh verdict): cross-branch attribution via the runs
+#       fake fm-worker-state.sh verdict): cross-branch attribution via the runs
 #       list -> absorbed; genuinely no run anywhere + idle pane -> surfaced.
 #       This is the direct regression pair for the 2026-07-02 herdr incident,
 #       proving the watcher's own absorb-only-when-provably-working predicate
@@ -52,7 +52,7 @@ set -u
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-pr-lib.sh"
 
-CREW_STATE="$ROOT/bin/fm-crew-state.sh"
+CREW_STATE="$ROOT/bin/fm-worker-state.sh"
 TMP_ROOT=$(fm_test_tmproot fm-crew-state)
 fm_git_identity fmtest fmtest@example.invalid
 
@@ -3546,7 +3546,7 @@ test_matched_state_override_is_honoured() {
   pass "override guard: a matching-name override still steers the read at the captured generation"
 }
 
-# (k) crew_is_provably_working end-to-end over the REAL fm-crew-state.sh (not a
+# (k) crew_is_provably_working end-to-end over the REAL fm-worker-state.sh (not a
 # canned fake verdict, unlike tests/fm-watch-triage.test.sh's classifier
 # coverage). This is the direct regression pair for the 2026-07-02 herdr
 # incident: a validating crew whose bare `axi status` answer belongs to
@@ -3745,12 +3745,12 @@ test_failed_run_with_no_later_run_still_surfaces() {
 }
 
 # --- A terminal FAILED run must be proven current before it is reported -----
-# Regression family for the 2026-08-27 incident: bin/fm-crew-state.sh matched a
+# Regression family for the 2026-08-27 incident: bin/fm-worker-state.sh matched a
 # run against the worktree's current code and so inherited whatever run last sat
 # on that head. A stale FAILED run then
 # outranked every newer record - a declared pause, a terminal done line, and even
 # a live run in flight on the same branch - and that false failure was promoted
-# into a captain-facing terminal outcome. The fixtures below drive each newer
+# into a person-facing terminal outcome. The fixtures below drive each newer
 # record apart from the failed run deliberately, and the two negative cases pin
 # the opposite direction so a real failure is never hidden.
 
@@ -3837,7 +3837,7 @@ EOF
 # Same ledger, no status log to explain the crew. An unbindable later run is not
 # proof of any current state, but it IS proof the failed answer is history, so
 # the reader says unknown - which keeps ordinary supervision on the crew and
-# never becomes a captain-facing terminal outcome.
+# never becomes a person-facing terminal outcome.
 test_unbindable_later_run_reports_unknown_not_failed() {
   reset_fakes
   local d short; d=$(new_case stale-failed-unbindable-later)
@@ -4114,7 +4114,7 @@ test_cancelled_run_publishes_no_pr_for_active_rerun() {
 # A terminal DONE reading is exactly as stale-able as a terminal failed one:
 # head identity binds whatever run last sat on this head, and
 # bin/fm-inactive-reconcile.sh promotes either reading straight into a
-# captain-facing terminal outcome. A false success is the worse of the two,
+# person-facing terminal outcome. A false success is the worse of the two,
 # because nobody goes looking, so a newer branch row the reader cannot bind to
 # this run must leave the success unprovable rather than published.
 test_contradicted_done_reading_is_never_published_as_success() {
@@ -4178,7 +4178,7 @@ test_later_declared_pause_leaves_the_cancelled_reading_unprovable() {
 # The record's other masked case: an agent that was stopped after its PR merged
 # left a terminal done line the failed run outranked. Re-pointed for the same
 # reason as the pause case - and this direction matters most, because publishing
-# the crew's `done:` over a failed run would be a captain-facing false success.
+# the crew's `done:` over a failed run would be a person-facing false success.
 test_later_declared_done_leaves_the_failure_unprovable() {
   reset_fakes
   local d; d=$(new_case stale-failed-later-done)

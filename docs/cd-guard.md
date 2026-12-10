@@ -11,8 +11,8 @@ the watcher-arm PreToolUse seatbelt (`bin/fm-arm-pretool-check.sh`, `docs/arm-pr
 ## Purpose and boundary
 
 The primary firstmate shell persists its working directory across tool calls.
-A stray persistent top-level `cd projects/<clone>` therefore silently relocates the shell, so the next firstmate-owned command - a backlog write, an `fm-*` lifecycle call - runs inside a project clone instead of the home.
-That has actually happened: a persistent top-level `cd` caused a firstmate-owned backlog write to execute inside a project clone rather than the home.
+A stray persistent top-level `cd projects/<clone>` therefore silently relocates the shell, so the next firstmate-owned command - a backlog write, an `fm-*` lifecycle call - runs inside a project clone instead of the instance.
+That has actually happened: a persistent top-level `cd` caused a firstmate-owned backlog write to execute inside a project clone rather than the instance.
 The seatbelt denies exactly that command shape - a cwd change that persists to the primary shell - before it runs.
 
 This guard is not a general sandbox.
@@ -35,11 +35,11 @@ The checkout must also carry `AGENTS.md` and `bin/`, and any failure to confirm 
 The discriminator is persistence to the parent shell's cwd, not the mere presence of the token `cd`.
 
 The guard **blocks** a `cd`, `pushd`, or `popd` builtin that runs in an executed top-level position in the parent shell, because such a command persistently changes the primary shell's own working directory.
-This covers a bare `cd projects/foo`, `cd ..`, `cd`, `cd -`, an absolute `cd /some/path` to anywhere but the home root itself, still a persistent relocation of the parent shell, `pushd <dir>`, `popd`, a leading-assignment form such as `X=1 cd foo`, quoted or escaped command-word fragments that cook to a bare builtin, and any list form where the builtin runs in the parent shell, such as `cd x && cmd`, `cmd; cd x`, `cmd || cd x`, `command cd x`, `command -p cd x`, `command -- cd x`, `builtin cd x`, `command builtin cd x`, `cd x >/dev/null`, and newline-separated lists.
+This covers a bare `cd projects/foo`, `cd ..`, `cd`, `cd -`, an absolute `cd /some/path` to anywhere but the instance root itself, still a persistent relocation of the parent shell, `pushd <dir>`, `popd`, a leading-assignment form such as `X=1 cd foo`, quoted or escaped command-word fragments that cook to a bare builtin, and any list form where the builtin runs in the parent shell, such as `cd x && cmd`, `cmd; cd x`, `cmd || cd x`, `command cd x`, `command -p cd x`, `command -- cd x`, `builtin cd x`, `command builtin cd x`, `cd x >/dev/null`, and newline-separated lists.
 
 The guard **allows** everything else, including these safe scoped forms that must never be blocked:
 
-- A return to the home the shell already sits in: `cd <home>`, `cd -- <home>`, or `pushd <home>` whose single literal target resolves to the primary checkout root, where a trailing slash, a quoted spelling, and a symlinked spelling of the same directory all count, because nothing moves and the redundant command costs a wasted deny-and-retry round-trip otherwise.
+- A return to the instance's folder on the machine the shell already sits in: `cd <instance>`, `cd -- <instance>`, or `pushd <instance>` whose single literal target resolves to the primary checkout root, where a trailing slash, a quoted spelling, and a symlinked spelling of the same directory all count, because nothing moves and the redundant command costs a wasted deny-and-retry round-trip otherwise.
 
 - A command that reaches a target without changing the shell's own cwd: `git -C <dir> ...`, `make -C <dir> ...`, or an absolute path on the command itself.
 - A directory change that does not persist to the parent shell: a subshell `(cd x && ...)`, a `bash -c 'cd ...'` / `sh -c` / `zsh -c` payload, an `env -C <dir> ...`, a `find ... -execdir` runner, a pipeline stage (`cd x | cmd`), or a backgrounded `cd x &`.
@@ -48,15 +48,15 @@ The guard **allows** everything else, including these safe scoped forms that mus
 - A `command` query such as `command -v cd`, `command -V cd`, or a clustered form such as `command -pv cd`, because it reports command resolution without executing the named builtin.
 - The token `cd` appearing as data: quoted text (`echo "cd projects/foo"`), a comment, a substring of another word (`cdk`, `abcd`, `record`), a `printf` payload, or any later argument word.
 
-An absolute-path `cd` away from home is blocked on purpose: the ALLOW carve-out for absolute paths is for commands that address a target by absolute path, not for `cd`, which relocates the shell itself regardless of whether its argument is relative or absolute.
-A `cd` whose single target is the home root itself is allowed instead: the shell is already home, so nothing moves, and the steady state stays "always at the home".
+An absolute-path `cd` away from instance is blocked on purpose: the ALLOW carve-out for absolute paths is for commands that address a target by absolute path, not for `cd`, which relocates the shell itself regardless of whether its argument is relative or absolute.
+A `cd` whose single target is the instance root itself is allowed instead: the shell is already instance, so nothing moves, and the steady state stays "always at the instance".
 
-### The home itself
+### The instance itself
 
-The one allowed `cd` or `pushd` target is the home: a top-level `cd` or `pushd` whose single literal absolute argument resolves to exactly the primary checkout the transport scoped to, such as `cd /path/to/home`, `cd -- /path/to/home`, `cd /link/to/home`, `cd /path/to/home/bin/..`, or `pushd /path/to/home`.
-That command cannot move the shell out of the home, so denying it was only friction.
-The transport passes the checkout as `--home` to the policy, which compares the target against the symlink-resolved home by exact path under two rules: logical, with `..` collapsed lexically as Bash does by default, and physical, with symlinks followed component by component as under `set -P`.
-A target that leaves the home under either rule, such as `cd /path/to/home/link/..` where `link` points outside the home, is denied.
+The one allowed `cd` or `pushd` target is the instance: a top-level `cd` or `pushd` whose single literal absolute argument resolves to exactly the primary checkout the transport scoped to, such as `cd /path/to/home`, `cd -- /path/to/home`, `cd /link/to/home`, `cd /path/to/home/bin/..`, or `pushd /path/to/home`.
+That command cannot move the shell out of the instance, so denying it was only friction.
+The transport passes the checkout as `--home` to the policy, which compares the target against the symlink-resolved instance by exact path under two rules: logical, with `..` collapsed lexically as Bash does by default, and physical, with symlinks followed component by component as under `set -P`.
+A target that leaves the instance under either rule, such as `cd /path/to/home/link/..` where `link` points outside the instance, is denied.
 Everything else stays denied: a child such as `cd /path/to/home/bin`, a sibling or parent directory, a relative target such as `cd .`, a target carrying an expansion, substitution, tilde, or glob the policy would have to evaluate, such as `cd "$PWD"` or `cd ~`, a `cd` with options such as `cd -P /path/to/home` or with extra arguments, any `popd`, and a later `cd` in the same command list, such as `cd /path/to/home && cd projects/foo`.
 Without `--home` the policy exempts no target.
 
@@ -78,7 +78,7 @@ Every deny carries one stable code in square brackets before its prose reason.
 | `persistent-cd` | A top-level `cd`/`pushd`/`popd` would persistently change the primary shell's own working directory. |
 
 The reason directs the caller to reach the target without moving the shell by using `git -C <dir>`, placing an absolute path on the intended command itself, or scoping the `cd` to a subshell.
-It does not permit `cd /home/project` to anywhere but the home root itself, because an absolute-path `cd` away from home remains a persistent directory change and is denied.
+It does not permit `cd /home/project` to anywhere but the instance root itself, because an absolute-path `cd` away from instance remains a persistent directory change and is denied.
 
 ## Transport and fail-open behavior
 
@@ -122,7 +122,7 @@ The cd-guard runs alongside the watcher-arm seatbelt; the two are independent ch
 
 `tests/fm-cd-pretool-check.test.sh` owns the acceptance matrix.
 Every block and allow case runs through the `--command` entry form.
-The suite also proves the home exemption: a literal absolute `cd` or `pushd` to the primary checkout, with and without a symlink, is allowed, and a child, sibling, parent, `popd`, option-bearing, unexpanded, or glob target is denied.
+The suite also proves the instance exemption: a literal absolute `cd` or `pushd` to the primary checkout, with and without a symlink, is allowed, and a child, sibling, parent, `popd`, option-bearing, unexpanded, or glob target is denied.
 It also proves the end-to-end cwd-leak regression, where a firstmate-owned backlog write leaks into a project clone and is then denied at the exact command, the checkout scoping, which fires in a primary checkout fixture and stays inert in a worker linked worktree, outside a firstmate checkout, and outside a git repo, the usage error without `--command`, the fail-open runtime behavior, the prefilter fast path, and the policy CLI output contract.
 
 Run:

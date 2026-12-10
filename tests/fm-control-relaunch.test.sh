@@ -192,10 +192,10 @@ add_herdr_ship_task() {  # <case-dir> <id> [session] [surviving-pane]
   mkdir -p "$home/data/$id"
   cat > "$home/data/$id/brief.md" <<EOF
 # Task
-## Captain's intent
+## Person's intent
 Exercise a herdr reclaim safely.
 
-## Firstmate spec
+## Orchestrator spec
 Keep the recorded endpoint when it outlives its server.
 EOF
   {

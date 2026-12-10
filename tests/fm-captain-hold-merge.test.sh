@@ -55,7 +55,7 @@ test_merge_approval_releases_before_zero_done_retention() {
 
 # Done retention moves answered rounds into the configured archive, so a later
 # round's completion must still attest the pruned rounds while refusing an
-# entry that was never a captain call.
+# entry that was never a person call.
 test_complete_accepts_pruned_answered_rounds() {
   local home id archive rc
   home=$(make_home complete-pruned-archive)
@@ -98,7 +98,7 @@ test_complete_accepts_pruned_answered_rounds() {
     || fail "verify refused the pruned answered rounds after completion"
   if run_captain "$home" complete "$id" "$id-r1" "$id-r2" "$id-r3" sample-plain-work \
     > "$home/plain.out" 2> "$home/plain.err"; then
-    fail "completion accepted an archived task that was never a captain call"
+    fail "completion accepted an archived task that was never a person call"
   fi
   if run_captain "$home" complete "$id" "$id-r1" "$id-r2" "$id-r3" sample-unknown-round \
     > "$home/unknown.out" 2> "$home/unknown.err"; then
@@ -150,7 +150,7 @@ test_complete_accepts_released_round_in_done_archive() {
     || fail "verify refused the released round after completion"
   if run_captain "$home" complete "$id" "$id-r1" filler-1 \
     > "$home/plain.out" 2> "$home/plain.err"; then
-    fail "completion accepted an archived task that was never a captain call"
+    fail "completion accepted an archived task that was never a person call"
   fi
   if run_captain "$home" complete "$id" "$id-r1" sample-unknown-round \
     > "$home/unknown.out" 2> "$home/unknown.err"; then
@@ -158,7 +158,7 @@ test_complete_accepts_released_round_in_done_archive() {
   fi
   if run_captain "$home" complete "$id" "$id-r1" "$id-open" \
     > "$home/unanswered.out" 2> "$home/unanswered.err"; then
-    fail "completion accepted an archived round the captain never answered"
+    fail "completion accepted an archived round the person never answered"
   fi
   rc=0
   run_captain "$home" verify "$id" >/dev/null || rc=$?
@@ -186,7 +186,7 @@ test_pr_merge_entrypoint_refuses_a_captain_held_task() {
     || fail "could not hold the PR entrypoint fixture"
 
   # Without the entrypoint guard, this run reaches gh and returns success even
-  # though the task is still held for the captain.
+  # though the task is still held for the person.
   set +e
   run_pr_merge "$home" "$pr_id" "$pr" > "$home/pr.out" 2> "$home/pr.err"
   rc=$?
@@ -194,7 +194,7 @@ test_pr_merge_entrypoint_refuses_a_captain_held_task() {
   [ "$rc" -ne 0 ] || fail "the PR merge entrypoint accepted a still-held task"
   assert_no_grep 'pr merge 31 ' "$home/gh.log" \
     "the PR merge entrypoint reached the irreversible forge call for a held task"
-  assert_grep "$pr_id is still held for the captain" "$home/pr.err" \
+  assert_grep "$pr_id is still held for the person" "$home/pr.err" \
     "the PR merge refusal did not name the held task"
   assert_absent "$home/state/.control-$pr_id.lock" \
     "the refused PR merge left its task control lock held"
@@ -224,7 +224,7 @@ test_local_merge_entrypoint_refuses_a_captain_held_task() {
   before=$(git -C "$local_repo" rev-parse main)
 
   # Without the entrypoint guard, this run fast-forwards main while the task
-  # still carries the captain hold.
+  # still carries the person hold.
   set +e
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
@@ -235,7 +235,7 @@ test_local_merge_entrypoint_refuses_a_captain_held_task() {
   after=$(git -C "$local_repo" rev-parse main)
   [ "$rc" -ne 0 ] || fail "the local merge entrypoint accepted a still-held task"
   [ "$after" = "$before" ] || fail "the local merge entrypoint moved main for a held task"
-  assert_grep "$local_id is still held for the captain" "$home/local.err" \
+  assert_grep "$local_id is still held for the person" "$home/local.err" \
     "the local merge refusal did not name the held task"
   assert_absent "$home/state/.control-$local_id.lock" \
     "the refused local merge left its task control lock held"
@@ -259,12 +259,12 @@ test_pr_merge_entrypoint_separates_an_unreadable_record_from_an_absent_one() {
   set -e
   chmod 644 "$home/data/backlog.md"
   [ "$rc" -ne 0 ] || fail "the PR merge entrypoint accepted an unreadable captain-hold authority record"
-  assert_grep "could not determine whether task $id is still held for the captain" "$home/missing-pr.err" \
+  assert_grep "could not determine whether task $id is still held for the person" "$home/missing-pr.err" \
     "the PR merge refusal did not name its unreadable authority record"
   assert_no_grep 'pr merge 43 ' "$home/gh.log" \
     "the PR merge entrypoint reached the forge without a readable authority record"
 
-  # A home with no backlog at all records no captain calls, so nothing can be
+  # A home with no backlog at all records no person calls, so nothing can be
   # held and the merge proceeds.
   rm "$home/data/backlog.md"
   run_pr_merge "$home" "$id" "$pr" > "$home/absent-pr.out" 2> "$home/absent-pr.err" \
@@ -305,7 +305,7 @@ test_local_merge_entrypoint_separates_an_unreadable_record_from_an_absent_one() 
   after=$(git -C "$repo" rev-parse main)
   [ "$rc" -ne 0 ] || fail "the local merge entrypoint accepted an unreadable captain-hold authority record"
   [ "$after" = "$before" ] || fail "the local merge entrypoint moved main without a readable authority record"
-  assert_grep "could not determine whether task $id is still held for the captain" "$home/missing-local.err" \
+  assert_grep "could not determine whether task $id is still held for the person" "$home/missing-local.err" \
     "the local merge refusal did not name its unreadable authority record"
 
   # No backlog at all: nothing can be held, so the landing proceeds.
@@ -828,7 +828,7 @@ SH
   assert_absent "$home/state/$id.backlog-close" "read uncertainty staged a pending transition anyway"
   show=$(tasks_in "$home" show "$id" --full) || fail "the unreadable captain-held row disappeared"
   assert_contains "$show" "state: in_flight" "read uncertainty allowed cleanup to move the row"
-  assert_contains "$show" "hold_kind: captain" "read uncertainty dropped the captain hold"
+  assert_contains "$show" "hold_kind: captain" "read uncertainty dropped the person hold"
   assert_grep "could not be read" "$home/teardown.err" "cleanup did not explain the refusal"
   assert_grep "temporary backlog read failure" "$home/teardown.err" \
     "the underlying captain-hold read failure was hidden"

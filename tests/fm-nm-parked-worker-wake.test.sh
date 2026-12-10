@@ -255,7 +255,7 @@ pass "paused worker on a human-owed gate stays quiet"
 
 state=$(fm_test_tmproot nm-parked-case-held)
 FM_FAKE_AXI_STATUS=$(toon_lint_parked)
-make_case "$state" t1 fm/lint-fix ship "captain-held: waiting on the captain for run 01LINTPARKED01"
+make_case "$state" t1 fm/lint-fix ship "captain-held: waiting on the person for run 01LINTPARKED01"
 if ring_probe "$state" test:0 t1; then fail "captain-held transfer rang"; fi
 [ "$(inbox_count "$state" t1)" = 0 ] || fail "captain-held transfer wrote a steer"
 pass "a verified captain-held transfer stays quiet"

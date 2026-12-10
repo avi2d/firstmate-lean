@@ -1,5 +1,5 @@
 # Shared base
-The user chose this base for every home.
+The person chose this base for every instance.
 ## How to work with me
 1. Answer in my language, in plain words.
 2. Assume I lack the context: every question says what it is about, what each answer leads to, and your recommendation.
@@ -12,7 +12,7 @@ The user chose this base for every home.
    You set p2 or p3, and ask me when you think a task needs more.
 7. Ask me before sending something private to an outside host.
 8. Every new piece of work goes into the backlog first, with a priority.
-9. When you add or change a rule about working with me, in data/captain.md or docs/captain-base.md, say so in the same answer in a separate block at the end: the rule word for word, the file, and my words it rests on.
-10. Use common names: user, orchestrator, instance, worker, task.
-   No ship terms such as captain or crewmate.
+9. When you add or change a rule about working with me, in data/person.md or docs/shared-base.md, say so in the same answer in a separate block at the end: the rule word for word, the file, and my words it rests on.
+10. Use common names: person, orchestrator, instance, worker, task.
+   No ship terms such as person or worker.
    An instance is one firstmate copy with its own projects and backlog.

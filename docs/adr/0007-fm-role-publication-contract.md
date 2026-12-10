@@ -1,4 +1,4 @@
-# 0007: Firstmate home role and publication consent contract
+# 0007: Firstmate instance role and publication consent contract
 
 Date: 2026-10-20.
 Status: accepted.
@@ -11,7 +11,7 @@ This record carries the upstream sync resolution: the publication target prefers
 
 ## Decision
 
-Every Firstmate home runs as a user/operator by default.
+Every Firstmate instance runs as a user/operator by default.
 It may consume firstmate, change its gitignored operational state, and repair the installation locally, but nothing it does publishes to the firstmate repository's upstream.
 Upstream publication, such as a pushed branch, pull request, issue, comment, or fork, requires an explicit home-local grant.
 The grant is either the maintainer opt-in the operator writes into config/firstmate-role, or a bounded per-task consent recorded at dispatch.
@@ -21,7 +21,7 @@ The library owns parsing, repository-identity normalization, self-repository det
 Everything resolves from files and local git plumbing only, and nothing calls gh or the network.
 The role file holds one directive line, with blank lines and full-line # comments ignored.
 `user` is the default and may be omitted.
-`maintainer <host>/<owner>/<repo>` declares this home develops firstmate for the named upstream.
+`maintainer <host>/<owner>/<repo>` declares this instance develops firstmate for the named upstream.
 A scope names the publication target repository where a PR lands, not a push destination.
 Self-repository detection compares the task's project dir against the running code root by repository lineage, offline.
 A shared git common dir covers linked worktrees and the code root itself, and a project holding a root commit of the code root's history covers any fork, the parent, and any clone of either.

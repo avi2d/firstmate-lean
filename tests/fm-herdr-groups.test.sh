@@ -132,7 +132,7 @@ test_on_groups_by_project_and_sorts_by_status_rank() {
   add_task web-ask scout /p/storefront/ w3 'needs-decision [key=pick]: which one'
   add_task web-done ship /p/storefront w4 'done: shipped'
   add_task web-fail ship /p/storefront w5 'failed: broke'
-  add_task api-held ship /p/api-server w6 'captain-held: waiting on the captain'
+  add_task api-held ship /p/api-server w6 'captain-held: waiting on the person'
   add_task api-new ship /p/api-server w7
   add_task api-resolved ship /p/api-server w8 "$(printf 'needs-decision [key=a]: q\nresolved [key=a]: answered')"
   printf 'window=t:1\nproject=/p/api-server\nkind=ship\n' > "$HOME_DIR/state/unknown-backend-task.meta"

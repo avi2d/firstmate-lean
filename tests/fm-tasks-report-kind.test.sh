@@ -27,11 +27,11 @@ printf '%s\n' '{"backlog":{"records":[]}}'
 JSON
 chmod +x "$KHOME/bin/fm-fleet-snapshot.sh"
 
-cat > "$KHOME/bin/fm-crew-state.sh" <<'SH'
+cat > "$KHOME/bin/fm-worker-state.sh" <<'SH'
 #!/usr/bin/env bash
 printf 'state: unknown \u00b7 source: none \u00b7 \n'
 SH
-chmod +x "$KHOME/bin/fm-crew-state.sh"
+chmod +x "$KHOME/bin/fm-worker-state.sh"
 
 write_meta() {
   {

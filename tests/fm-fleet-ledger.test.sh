@@ -15,7 +15,7 @@ make_case() {  # <name> <on|off>
   TASK="$1-t1"
   WT_DIR="$dir/wt"
   mkdir -p "$HOME_DIR/data/$TASK" "$HOME_DIR/projects" "$HOME_DIR/state" "$HOME_DIR/config" "$HOME_DIR/user-home"
-  printf 'pi\n' > "$HOME_DIR/config/crew-harness"
+  printf 'pi\n' > "$HOME_DIR/config/worker-harness"
   printf 'off\n' > "$HOME_DIR/config/herdr-presentation-spaces"
   printf '%s\n' "$$" > "$HOME_DIR/state/.lock"
   date +%s > "$HOME_DIR/state/.last-watcher-beat"
@@ -23,10 +23,10 @@ make_case() {  # <name> <on|off>
   fm_git_worktree "$PROJ_DIR" "$WT_DIR" "fm/$TASK"
   cat > "$HOME_DIR/data/$TASK/brief.md" <<EOF
 # Task
-## Captain's intent
+## Person's intent
 Exercise the fleet ledger for $TASK.
 
-## Firstmate spec
+## Orchestrator spec
 Nothing to build.
 EOF
   FAKEBIN=$(fm_test_make_spawn_fakebin "$dir" no-mistakes)

@@ -8,10 +8,10 @@ Verified live on cursor-agent 2026.09.15 with attribution on: the trailer is alr
 Claude launches already carry attribution-off in their per-launch settings JSON, and the strip still runs for every launched runtime as defense in depth.
 git commit --no-verify skips every hook, so a worker that passes it still lands the trailer, as would a runtime that writes the commit object without running git.
 Both incidents that motivated the strip came through an ordinary hook-running commit, so the gap stays accepted rather than growing a push-side rewrite or a push-side check for trailers.
-A trailer found on a fleet commit therefore points at one of those two paths, not at an unnoticed hole in the matcher.
-Inside a fleet pane git reports the hooks directory as the repository hooks directory, so a hook manager run there targets it and would displace the strip.
+A trailer found on a worker's commit therefore points at one of those two paths, not at an unnoticed hole in the matcher.
+Inside a worker pane git reports the hooks directory as the repository hooks directory, so a hook manager run there targets it and would displace the strip.
 Install leaves the directory and every hook in it read-only, so such a manager fails loudly instead of silently winning.
-Hook managers therefore cannot install from inside fleet panes until a registered project genuinely needs one.
+Hook managers therefore cannot install from inside worker panes until a registered project genuinely needs one.
 Workers twice committed under an invented identity copied from their own instructions, and a push-time CI gate caught either case only after the push, so the pre-commit hook refuses any author or committer that differs from the machine git config.
 The reference identity is what plain git resolves from the machine config files, read with git -c values and GIT_AUTHOR_* and GIT_COMMITTER_* overrides removed and the pane GIT_CONFIG_* core.hooksPath entries kept.
 A same-value override is allowed, since the committed identity is the configured one.

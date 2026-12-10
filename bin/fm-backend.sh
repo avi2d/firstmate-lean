@@ -375,7 +375,7 @@ fm_backend_resolve_selector() {  # <raw-target> <state-dir>
   fi
   case "$raw" in
     fm-*)
-      echo "error: no metadata for $raw in $state; pass session:window to target a window outside this firstmate home" >&2
+      echo "error: no metadata for $raw in $state; pass session:window to target a window outside this firstmate instance" >&2
       return 1
       ;;
     *)

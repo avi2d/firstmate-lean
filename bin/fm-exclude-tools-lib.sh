@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fm-exclude-tools-lib.sh - shared parsing and runtime-support checks for
-# config/crew-exclude-tools, sourced by bin/fm-spawn.sh and bin/fm-control.sh.
+# config/worker-exclude-tools, sourced by bin/fm-spawn.sh and bin/fm-control.sh.
 #
 # docs/configuration.md "Worker tool exclusions" owns the file format and
 # operator contract; bin/fm-spawn.sh's header owns launch-flag mechanics.
@@ -12,15 +12,15 @@
 # the file or an entry is invalid.
 fm_exclude_tools_names() {
   local config=$1 file line names='' present
-  file=$config/crew-exclude-tools
+  file=$config/worker-exclude-tools
   present=$(perl -MErrno=ENOENT -e '
     if (lstat $ARGV[0]) { print 1 }
     elsif ($! == ENOENT) { print 0 }
-    else { die "error: cannot inspect config/crew-exclude-tools: $!\n" }
+    else { die "error: cannot inspect config/worker-exclude-tools: $!\n" }
   ' -- "$file") || return 1
   [ "$present" = 1 ] || return 0
   if [ ! -f "$file" ] || [ ! -r "$file" ]; then
-    echo "error: config/crew-exclude-tools must be a readable regular file" >&2
+    echo "error: config/worker-exclude-tools must be a readable regular file" >&2
     return 1
   fi
   while IFS= read -r line || [ -n "$line" ]; do
@@ -30,12 +30,12 @@ fm_exclude_tools_names() {
     '' | '#'*) continue ;;
     esac
     if [ -n "${line//[A-Za-z0-9_.-]/}" ]; then
-      echo "error: config/crew-exclude-tools has a malformed entry '$line'; expected one tool name per line using only letters, digits, _ . and - (blank lines and # comment lines are allowed)" >&2
+      echo "error: config/worker-exclude-tools has a malformed entry '$line'; expected one tool name per line using only letters, digits, _ . and - (blank lines and # comment lines are allowed)" >&2
       return 1
     fi
     names="${names:+$names,}$line"
   done <"$file" || {
-    echo "error: cannot read config/crew-exclude-tools" >&2
+    echo "error: cannot read config/worker-exclude-tools" >&2
     return 1
   }
   printf '%s' "$names"
@@ -49,13 +49,13 @@ fm_exclude_tools_check() {
   names=$(fm_exclude_tools_names "$config") || return 1
   if [ -n "$names" ]; then
     if [ "$raw" = 1 ]; then
-      echo "error: config/crew-exclude-tools lists tools to hide, but a raw launch command cannot hide tools; remove the entries or launch a runtime that supports them (pi, pi-signed)" >&2
+      echo "error: config/worker-exclude-tools lists tools to hide, but a raw launch command cannot hide tools; remove the entries or launch a runtime that supports them (pi, pi-signed)" >&2
       return 1
     fi
     case "$harness" in
     pi | pi-signed) ;;
     *)
-      echo "error: config/crew-exclude-tools lists tools to hide, but the $harness runtime cannot hide tools, so this launch is refused rather than running with them available; empty the file or launch a runtime that supports exclusion (pi, pi-signed)" >&2
+      echo "error: config/worker-exclude-tools lists tools to hide, but the $harness runtime cannot hide tools, so this launch is refused rather than running with them available; empty the file or launch a runtime that supports exclusion (pi, pi-signed)" >&2
       return 1
       ;;
     esac

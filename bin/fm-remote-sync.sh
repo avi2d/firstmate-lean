@@ -18,10 +18,10 @@ usage() {
   cat >&2 <<'EOF'
 usage: fm-remote-sync.sh <task-id>
 
-Copy a remote worker's inputs and current brief text to its execution home.
+Copy a remote worker's inputs and current brief text to its machine.
 data/<task-id>/inputs/ (one archive of at most 1 MiB) lands in the same
-directory on the host. The host brief's Captain's intent and Firstmate spec
-become this home's current text, and a path under data/<task-id>/ in that
+directory on the host. The host brief's Person's intent and Orchestrator spec
+become this instance's current text, and a path under data/<task-id>/ in that
 text is rewritten to the host's own data directory. A path elsewhere under
 this machine's home is reported: the host cannot read it, so copy the file
 into data/<task-id>/inputs/ and name it from there. A running worker rereads

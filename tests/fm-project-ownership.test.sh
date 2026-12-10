@@ -55,7 +55,7 @@ EOF
     status=0
     out=$(in_home "$dir" mine "$TASKS" add "${argv[@]}" 2>&1) || status=$?
     expect_code 2 "$status" "add $args"
-    assert_contains "$out" "backlog add refused: project shared-site is owned by the Firstmate home at $dir/theirs" \
+    assert_contains "$out" "backlog add refused: project shared-site is owned by the Firstmate instance at $dir/theirs" \
       "the refusal of add $args did not name the owning home"
     assert_contains "$out" "bin/fm-handoff.sh 'shared-site'" "the refusal of add $args did not name the handoff command"
   done
@@ -107,7 +107,7 @@ test_spawn_does_not_launch_into_another_homes_project() {
   status=0
   out=$(in_home "$dir" mine "$SPAWN" shared-site-1 projects/shared-site --mode direct-PR --yolo off 2>&1) || status=$?
   expect_code 1 "$status" "spawn into another home's project"
-  assert_contains "$out" "spawn of shared-site-1 refused: project shared-site is owned by the Firstmate home at $dir/theirs" \
+  assert_contains "$out" "spawn of shared-site-1 refused: project shared-site is owned by the Firstmate instance at $dir/theirs" \
     "the spawn refusal did not name the owning home"
   assert_contains "$out" "bin/fm-handoff.sh 'shared-site'" "the spawn refusal did not name the handoff command"
   assert_equals "" "$(ls -A "$dir/mine/state")" "a refused spawn left records in this home's state"
@@ -129,7 +129,7 @@ test_handoff_delivers_to_the_owners_inbox_not_its_backlog() {
 
   note=$(FM_HOME="$dir/theirs" "$INBOX" list)
   assert_contains "$note" "Task handoff for project shared-site: Fix the footer" "the owner's inbox lacks the proposal title"
-  assert_contains "$note" "From the Firstmate home at $dir/mine" "the proposal did not name the sending home"
+  assert_contains "$note" "From the Firstmate instance at $dir/mine" "the proposal did not name the sending home"
   assert_contains "$note" "second line" "the proposal lost its body"
   assert_equals 1 "$(find "$dir/theirs/state/inbox" -maxdepth 1 -name '*.note' | wc -l | tr -d ' ')" \
     "the owner's inbox does not hold exactly one note"
@@ -139,7 +139,7 @@ test_handoff_delivers_to_the_owners_inbox_not_its_backlog() {
   status=0
   out=$(in_home "$dir" mine "$HANDOFF" own-tool "x" 2>&1) || status=$?
   expect_code 1 "$status" "handoff of this home's own project"
-  assert_contains "$out" "no other Firstmate home owns project own-tool" "handoff of an own project did not say why"
+  assert_contains "$out" "no other Firstmate instance owns project own-tool" "handoff of an own project did not say why"
   status=0
   out=$(in_home "$dir" mine "$HANDOFF" shared-site "" 2>&1) || status=$?
   expect_code 2 "$status" "handoff with an empty title"

@@ -42,7 +42,7 @@ sweep   Assess every task in this home that recorded a GitHub pr=, or whose
         A failed merge or update is retried at the same head only after
         FM_MERGE_ON_GREEN_RETRY_SECS (default 300).
         A merge refused for security-sensitive paths instead holds the task
-        for the captain once and never retries that head.
+        for the person once and never retries that head.
         Verdict changes are appended to state/merge-on-green.log.
 assess  Print one task's verdict without acting:
         <verdict><TAB><task><TAB><url><TAB><head><TAB><reason>
@@ -406,17 +406,17 @@ assess() {  # <task-id>
   fi
   hold_rc=0
   FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
-    "$SCRIPT_DIR/fm-captain-hold.sh" open "$id" --distinguish-absent >/dev/null 2>&1 || hold_rc=$?
+    "$SCRIPT_DIR/fm-person-hold.sh" open "$id" --distinguish-absent >/dev/null 2>&1 || hold_rc=$?
   case "$hold_rc" in
-    0) verdict skip "held for the captain"; return ;;
+    0) verdict skip "held for the person"; return ;;
     1|3) ;;
-    *) verdict skip "the captain hold could not be read"; return ;;
+    *) verdict skip "the person hold could not be read"; return ;;
   esac
   merge_hold_rc=0
   FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
     "$SCRIPT_DIR/fm-merge-hold.sh" open "$URL" >/dev/null 2>&1 || merge_hold_rc=$?
   case "$merge_hold_rc" in
-    0) verdict skip "the pull request is held for the captain"; return ;;
+    0) verdict skip "the pull request is held for the person"; return ;;
     1) ;;
     *) verdict skip "the merge hold could not be read"; return ;;
   esac
@@ -424,7 +424,7 @@ assess() {  # <task-id>
   FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
     "$SCRIPT_DIR/fm-merge-hold.sh" open --task "$id" >/dev/null 2>&1 || merge_hold_rc=$?
   case "$merge_hold_rc" in
-    0) verdict skip "the task's merge is held for the captain"; return ;;
+    0) verdict skip "the task's merge is held for the person"; return ;;
     1) ;;
     *) verdict skip "the task merge hold could not be read"; return ;;
   esac
@@ -553,19 +553,19 @@ attempted_recently() {  # <kind> <now>
 record_security_refusal() {  # <task-id>
   local id=$1 reason hold_rc=0
   REC_REFUSED_HEAD=$HEAD
-  REC_REFUSED_REASON="merge refused: changes security-sensitive paths; needs the captain's explicit word"
+  REC_REFUSED_REASON="merge refused: changes security-sensitive paths; needs the person's explicit word"
   record_save "$id" || true
-  reason="Merge of $URL refused: changes security-sensitive paths; needs the captain's explicit word to merge"
+  reason="Merge of $URL refused: changes security-sensitive paths; needs the person's explicit word to merge"
   FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
-    "$SCRIPT_DIR/fm-captain-hold.sh" open "$id" --distinguish-absent >/dev/null 2>&1 || hold_rc=$?
+    "$SCRIPT_DIR/fm-person-hold.sh" open "$id" --distinguish-absent >/dev/null 2>&1 || hold_rc=$?
   case "$hold_rc" in
     0) return 0 ;;
     1|3) ;;
-    *) log_line "$id" hold-unreadable "the captain hold could not be read after a security refusal"; return 0 ;;
+    *) log_line "$id" hold-unreadable "the person hold could not be read after a security refusal"; return 0 ;;
   esac
   FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
-    "$SCRIPT_DIR/fm-captain-hold.sh" hold "$id" --reason "$reason" >/dev/null 2>&1 \
-    || log_line "$id" hold-failed "the security refusal could not be held for the captain"
+    "$SCRIPT_DIR/fm-person-hold.sh" hold "$id" --reason "$reason" >/dev/null 2>&1 \
+    || log_line "$id" hold-failed "the security refusal could not be held for the person"
 }
 
 merge_task() {  # <task-id> <now>

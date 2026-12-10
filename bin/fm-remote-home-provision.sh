@@ -188,7 +188,7 @@ else
   # image does that copy before the destination shard directory exists, so the
   # clone dies intermittently with "failed to copy file to .../objects/xx/hash".
   # --no-local uses the normal transport and writes a pack instead.
-  git clone --no-local --quiet -- "$FM_ROOT" "$STAGE_HOME" || die "could not clone the remote Firstmate home"
+  git clone --no-local --quiet -- "$FM_ROOT" "$STAGE_HOME" || die "could not clone the remote Firstmate instance"
   STAGE_SENTINEL="${STAGE_HOME##*/}.owner"
   : > "$STAGE_HOME/$STAGE_SENTINEL" || die "cannot mark the remote home staging directory"
   mv -- "$STAGE_HOME" "$FM_HOME" || die "cannot install the remote home"

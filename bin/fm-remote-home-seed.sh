@@ -160,12 +160,12 @@ if [ -e "$REG" ] || [ -L "$REG" ]; then
     [ "$FM_REMOTE_REGISTRY_HOST" = "$HOST" ] \
       && [ "$FM_REMOTE_REGISTRY_ROOT" = "$REMOTE_ROOT" ] \
       && [ "$FM_REMOTE_REGISTRY_HOME" = "$REMOTE_HOME" ] \
-      || die "route $ID is already registered to a different execution home"
+      || die "route $ID is already registered to a different machine"
   fi
 fi
 
 mkdir -p "$DATA"
-[ -n "$EXEC_SUMMARY" ] || EXEC_SUMMARY="Headless execution home $ID on $HOST."
+[ -n "$EXEC_SUMMARY" ] || EXEC_SUMMARY="Headless machine $ID on $HOST."
 [ -n "$EXEC_SCOPE" ] || EXEC_SCOPE="Headless execution of remote worker tasks."
 SUMMARY=$(printf '%s' "$EXEC_SUMMARY" | normalize_registry_text)
 SCOPE=$(printf '%s' "$EXEC_SCOPE" | normalize_registry_text)

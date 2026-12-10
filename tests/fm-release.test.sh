@@ -69,7 +69,7 @@ run_release() {
 
 run_crew_state() {
   local d=$1 id=$2
-  FM_HOME="$d" FM_STATE_OVERRIDE="$d/state" FM_DATA_OVERRIDE="$d/data" FM_CONFIG_OVERRIDE="$d/config" PATH="$d/fakebin:$PATH" FM_FAKE_HERDR_CLOSED="$d/closed" "$ROOT/bin/fm-crew-state.sh" "$id" 2>&1
+  FM_HOME="$d" FM_STATE_OVERRIDE="$d/state" FM_DATA_OVERRIDE="$d/data" FM_CONFIG_OVERRIDE="$d/config" PATH="$d/fakebin:$PATH" FM_FAKE_HERDR_CLOSED="$d/closed" "$ROOT/bin/fm-worker-state.sh" "$id" 2>&1
 }
 
 test_release_refuses_a_live_worker() {

@@ -9,7 +9,7 @@ set -u
 # A refused hold must never read as a recorded one. The gate used to accept the
 # origin as its own inventory whenever the origin row looked durable, so a hold
 # that failed just before `complete <origin> <origin>` left a satisfied gate
-# with no captain call recorded.
+# with no person call recorded.
 test_origin_is_never_its_own_inventory_entry() {
   local home id
   home=$(make_home origin-self-inventory)
@@ -25,7 +25,7 @@ test_origin_is_never_its_own_inventory_entry() {
   if run_captain "$home" complete "$id" "$id" > "$home/self.out" 2> "$home/self.err"; then
     fail "complete accepted the origin as its own inventory after a failed hold"
   fi
-  assert_grep "cannot be its own captain-call inventory entry" "$home/self.err" \
+  assert_grep "cannot be its own person-call inventory entry" "$home/self.err" \
     "the refusal does not say why the origin was rejected"
   assert_no_grep "decisions_reviewed=1" "$home/state/$id.meta" \
     "the refused completion recorded an inventory attestation"
@@ -36,7 +36,7 @@ test_origin_is_never_its_own_inventory_entry() {
   if run_captain "$home" complete "$id" "$id" > "$home/held.out" 2> "$home/held.err"; then
     fail "complete accepted a held origin row as its own inventory"
   fi
-  pass "complete refuses the origin as its own captain-call inventory"
+  pass "complete refuses the origin as its own person-call inventory"
 }
 
 # `hold --origin` records which origin a call was held for, and `complete`

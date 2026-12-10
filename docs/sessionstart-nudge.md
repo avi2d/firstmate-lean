@@ -70,7 +70,7 @@ So the whole digest still runs as one bounded child, default 65s via `FM_SESSION
 
 Remote endpoint and capacity reads all start when the fleet-state stage begins, at most six at a time.
 They share one deadline, `FM_SESSION_START_REMOTE_TIMEOUT`, which defaults to 20s.
-One deadline rather than one bound per read, because an execution home's job lane runs a route's reads one after another, so per-read bounds add up across the rows.
+One deadline rather than one bound per read, because a machine's job lane runs a route's reads one after another, so per-read bounds add up across the rows.
 A read still unanswered at the deadline prints as that row's `unknown` verdict and the digest continues.
 Each local per-task endpoint liveness read runs serially in its own crash-isolated child, bounded by `FM_SESSION_START_ENDPOINT_TIMEOUT` (default 10s; a non-numeric or zero value falls back to the default).
 So a read that hangs or dies becomes that task's own `endpoint: error` line and the digest continues.
