@@ -295,9 +295,13 @@ function runSessionstartHook(generation: SessionstartGeneration): Promise<Sessio
     };
     const supervised = process.platform !== "win32";
     const runner = `${root}/bin/fm-sessionstart-run.sh`;
+    // The supervisor reports through the IPC channel, so spawn the Pi
+    // host's own node. A PATH "node" may be a wrapper that re-runs node
+    // without the channel, and the supervised close handler then settles
+    // failed and injects the manual fallback.
     const invocation = supervised
       ? {
-          command: "node",
+          command: process.execPath,
           args: [
             `${extensionDir}/lib/fm-sessionstart-supervisor.mjs`,
             runner,
