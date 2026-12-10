@@ -1,4 +1,4 @@
-import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -13,6 +13,8 @@ const commandPrefixes = new Set(["!", "time", "if", "then", "elif", "else", "whi
 const testService = /(?:^|[-_:])tests?(?:$|[-_:])/;
 const heavyScript = /^(?:test|build|typecheck|type-check|check-types)(?:$|[:-])/i;
 const testScript = /^(?:tests?|e2e|spec|pixel|browser|mutation)(?:$|[:_-])/i;
+const buildScript = /^(?:build)(?:$|[:-])/i;
+const typecheckScript = /^(?:typecheck|type-check|check-types)(?:$|[:-])/i;
 const makeTestGoal = /^(?:tests?|e2e|spec|check)(?:$|[:_-])/i;
 const testRunners = new Set([
   "vitest", "jest", "playwright-test", "ava", "mocha", "jasmine", "karma", "bats",
@@ -23,7 +25,6 @@ const testFolders = new Set(["test", "tests", "__tests__", "spec", "specs", "e2e
 const testFileName = /[._](?:test|spec)\.[^/]+$|^tests?(?:_[^/]*)?\.[^/.]+$/i;
 const testToolName = /(?:^|[._-])tests?(?:[._-]|$)/i;
 const fileInterpreters = /^(?:node|nodejs|tsx|ts-node|bun|python(?:\d+(?:\.\d+)*)?|ruby|perl|php|dash|ksh)$/;
-const projectName = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const pipeOrBackground = new Set(["|", "|&", "&"]);
 
 function physical(file) {
@@ -52,9 +53,10 @@ function isPolicyText(text) {
   return Boolean(text.trim()) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(text);
 }
 
-export function readScope(file, projects, project, tests = "1") {
+export function readScope(file, projects, project, tests = "1", task = null, stateDir = null) {
   if (tests !== "1" && tests !== "0") throw new Error("the local-tests switch must be 1 or 0");
   const names = new Set();
+  const allow = new Map();
   const deny = new Set();
   let message = null;
   for (const line of (file ? readPolicy(file) : "").split(/\r?\n/).filter(Boolean)) {
@@ -68,10 +70,15 @@ export function readScope(file, projects, project, tests = "1") {
       const text = line.slice("deny=".length);
       if (!isPolicyText(text)) throw new Error("remote-only-tests needs nonempty deny= text with no control characters");
       deny.add(text);
-    } else if (projectName.test(line)) {
-      names.add(line);
     } else {
-      throw new Error("remote-only-tests needs one project name per line");
+      const match = /^([A-Za-z0-9_][A-Za-z0-9._-]*)(?:[ \t]+allow=([A-Za-z0-9_., \t]+))?$/.exec(line);
+      const kinds = match && match[2] !== undefined ? match[2].split(",").map((kind) => kind.trim()).filter(Boolean) : null;
+      const valid = match && (kinds === null || (kinds.length > 0 && [...new Set(kinds)].every((kind) => kind === "build" || kind === "typecheck")));
+      if (!valid) {
+        throw new Error("remote-only-tests needs one project name per line, with an optional allow=build,typecheck token");
+      }
+      names.add(match[1]);
+      if (kinds) allow.set(match[1], [...new Set([...(allow.get(match[1]) || []), ...kinds])]);
     }
   }
   return {
@@ -79,6 +86,8 @@ export function readScope(file, projects, project, tests = "1") {
     project: names.has(project) ? project : null,
     message,
     deny: [...deny],
+    allow: Object.fromEntries(allow),
+    grantFile: task && stateDir ? path.resolve(stateDir, String(task).replace(/^fm-/, '') + '.grants.json') : null,
     roots: Array.from(names, (name) => {
       const root = path.resolve(projects, name);
       return { name, paths: [...new Set([root, physical(root)])] };
@@ -178,30 +187,51 @@ function makeCall(words, cwd) {
 
 const informationFlags = new Set(["--help", "--version", "-h", "-v"]);
 
-function heavyCommand(name, args) {
+// A build allow must not open typecheck, so the classifier names the lane it saw.
+function heavyKind(name, args) {
   if (args.length === 1 && informationFlags.has(args[0])) return false;
   if (packageManagers.has(name)) {
     const [action, script, ...scriptArgs] = operands(args, packageCommandOptions);
-    if (["run", "run-script", "recursive"].includes(action) && script && heavyScript.test(script)) return true;
-    if (action === "exec" || action === "dlx" || action === "x") return launchedCommand(args.slice(args.indexOf(action) + 1));
-    if (action === "run" && name === "bun" && script) return heavyCommand(path.basename(script), args.slice(args.indexOf(script) + 1));
-    if (action === "recursive") return heavyCommand(name, [script, ...scriptArgs].filter(Boolean));
-    return Boolean(action && heavyScript.test(action));
+    if (["run", "run-script", "recursive"].includes(action) && script) {
+      if (buildScript.test(script)) return "build";
+      if (typecheckScript.test(script)) return "typecheck";
+      return heavyScript.test(script) ? "heavy" : false;
+    }
+    if (action === "exec" || action === "dlx" || action === "x") return launchedKind(args.slice(args.indexOf(action) + 1));
+    if (action === "run" && name === "bun" && script) return heavyKind(path.basename(script), args.slice(args.indexOf(script) + 1));
+    if (action === "recursive") return heavyKind(name, [script, ...scriptArgs].filter(Boolean));
+    if (action && heavyScript.test(action)) {
+      if (buildScript.test(action)) return "build";
+      if (typecheckScript.test(action)) return "typecheck";
+      return "heavy";
+    }
+    return false;
   }
-  if (executors.has(name)) return launchedCommand(args);
-  if (["vitest", "jest", "playwright-test", "ava", "mocha", "electron-builder"].includes(name)) return true;
-  if (name === "playwright") return operands(args)[0] === "test";
-  if (name === "node") return args.includes("--test");
+  if (executors.has(name)) return launchedKind(args);
+  if (["vitest", "jest", "playwright-test", "ava", "mocha"].includes(name)) return "test";
+  if (name === "electron-builder") return "build";
+  if (name === "playwright") return operands(args)[0] === "test" ? "test" : false;
+  if (name === "node") return args.includes("--test") ? "test" : false;
   if (name === "tsc" || name === "tsc.js" || name === "vue-tsc") {
-    return args.some((arg) => /^(?:-b|--build|-p|--project)(?:=|$)/i.test(arg))
-      || !operands(args).some((arg) => /\.[cm]?[jt]sx?$/i.test(arg));
+    const configured = args.some((arg) => /^(?:-b|--build|-p|--project)(?:=|$)/i.test(arg));
+    if (!configured && operands(args).some((arg) => /\.[cm]?[jt]sx?$/i.test(arg))) return false;
+    return args.some((arg) => /^(?:-b|--build)(?:=|$)/i.test(arg)) ? "build" : "typecheck";
   }
   const action = operands(args)[0];
-  if (name === "expo") return ["export", "export:embed", "prebuild", "run:android", "run:ios", "build:android", "build:ios"].includes(action);
-  if (["eas", "next", "vite", "electron-vite", "turbo", "nx"].includes(name)) return action === "build" || action === "test" || action === "typecheck";
-  if (["webpack", "rollup", "tsup", "electron-packager"].includes(name)) return true;
+  if (name === "expo") {
+    return ["export", "export:embed", "prebuild", "run:android", "run:ios", "build:android", "build:ios"].includes(action) ? "build" : false;
+  }
+  if (["eas", "next", "vite", "electron-vite", "turbo", "nx"].includes(name)) {
+    if (action === "build") return "build";
+    if (action === "typecheck") return "typecheck";
+    return action === "test" ? "test" : false;
+  }
+  if (["webpack", "rollup", "tsup", "electron-packager"].includes(name)) return "build";
   if (name === "gradle" || name === "gradlew" || name === "gradlew.bat") {
-    return operands(args).some((arg) => /^(?:assemble|bundle|build|test|check|lint|connected)/i.test(arg.split(":").at(-1)));
+    const goals = operands(args).map((arg) => arg.split(":").at(-1));
+    if (goals.some((goal) => /^(?:test|check|connected)/i.test(goal))) return "test";
+    if (goals.some((goal) => /^(?:assemble|bundle|build)/i.test(goal))) return "build";
+    return goals.some((goal) => /^lint/i.test(goal)) ? "heavy" : false;
   }
   return false;
 }
@@ -293,7 +323,7 @@ function containerOperation(name, args) {
   const verb = nested[verbIndex];
   const options = nested.slice(verbIndex + 1);
   if (options.length === 1 && options[0] === "--help") return null;
-  if (verb === "build") return { heavy: true };
+  if (verb === "build") return { heavy: "build" };
   if (verb !== "run" && verb !== "exec") return null;
   const [imageIndex] = operandIndices(options, containerOptions);
   if (imageIndex === undefined) return null;
@@ -308,10 +338,10 @@ function containerOperation(name, args) {
   return { heavy: false, command: command.map(quote).join(" ") };
 }
 
-function launchedCommand(args) {
+function launchedKind(args) {
   const nested = args.filter((_, index) => index === 0 || !executorOptions.has(args[index - 1]));
   const i = nested.findIndex((arg) => !arg.startsWith("-"));
-  return i >= 0 && heavyCommand(path.basename(nested[i]), nested.slice(i + 1));
+  return i >= 0 && heavyKind(path.basename(nested[i]), nested.slice(i + 1));
 }
 
 function shellNodes(tokens) {
@@ -344,7 +374,32 @@ const testHit = { kind: "test" };
 function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), depth = 0) {
   if (depth > maxDepth) return null;
   const { tests } = scan.scope;
-  if (project && matchesDeny(command, scan.scope)) return { kind: "heavy", project };
+  // A package script counts as an allowed lane only when every expanded step
+  // stays in an allowed lane. Collect heavy lanes across the whole command so
+  // an early build step cannot hide a later test step; a test anywhere denies
+  // the whole command.
+  let deferred = null;
+  const note = (kind, owner) => {
+    if (!owner) return;
+    if (!deferred) deferred = { project: owner, lanes: new Set() };
+    if (!deferred.project) deferred.project = owner;
+    deferred.lanes.add(kind);
+  };
+  const absorb = (match) => {
+    if (!match) return false;
+    if (match.kind === "test") return true;
+    for (const lane of match.lanes ?? [match.kind]) note(lane, match.project);
+    return false;
+  };
+  const finish = () => {
+    if (!deferred) return null;
+    const lanes = [...deferred.lanes];
+    if (lanes.length === 1 && (lanes[0] === "build" || lanes[0] === "typecheck")) {
+      return { kind: lanes[0], project: deferred.project, lanes };
+    }
+    return { kind: "heavy", project: deferred.project, lanes };
+  };
+  if (project && matchesDeny(command, scan.scope)) note("heavy", project);
   const { tokens } = new Lexer(command).tokenize();
   let before;
   for (const { tokens: node, after, next } of shellNodes(tokens)) {
@@ -364,10 +419,12 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
       const body = call && scan.sources?.packageScript(call.cwd, call.name);
       if (body) {
         const match = sourceMatch(body, scan, project, depth + 1);
-        if (match) return match;
+        if (absorb(match)) return testHit;
       } else {
         if (tests && testCommand(name, args)) return testHit;
-        if (heavy && heavyCommand(name, args)) return heavy;
+        const lane = heavy && heavyKind(name, args);
+        if (lane === "build" || lane === "typecheck") note(lane, project);
+        else if (lane) note("heavy", project);
       }
       if (name === "make" || name === "gmake") {
         const make = makeCall(words, cwd);
@@ -376,9 +433,13 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
           const recipe = scan.sources?.makeRecipes(make.cwd, make.file, goal);
           for (const entry of recipe ?? []) {
             const match = sourceMatch(entry, scan, project, depth + 1);
-            if (match) return match;
+            if (absorb(match)) return testHit;
           }
-          if (!recipe && heavy && goal && heavyScript.test(goal)) return heavy;
+          if (!recipe && heavy && goal && heavyScript.test(goal)) {
+            if (buildScript.test(goal)) note("build", project);
+            else if (typecheckScript.test(goal)) note("typecheck", project);
+            else note("heavy", project);
+          }
         }
       }
       const shellFile = shell?.kind === "script" ? shell.payload
@@ -389,16 +450,22 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
       if (shellFile?.literal && !checkOnly && scan.sources) {
         for (const entry of scan.sources.shellFiles(cwd, shellFile, shell?.kind === "script")) {
           const match = sourceMatch(entry, scan, project, depth + 1);
-          if (match) return match;
+          if (absorb(match)) return testHit;
         }
       }
 
       const container = containerOperation(name, args);
-      if (container?.test) return tests ? testHit : heavy;
-      if (container?.heavy && heavy) return heavy;
+      if (container?.test) {
+        if (tests) return testHit;
+        if (heavy) note("heavy", project);
+      }
+      if (container?.heavy && heavy) {
+        if (container.heavy === "build") note("build", project);
+        else note("heavy", project);
+      }
       if (container?.command) {
         const match = classify(container.command, { ...scan, sources: null }, cwd, project, depth + 1);
-        if (match) return match;
+        if (absorb(match)) return testHit;
       }
     }
 
@@ -413,7 +480,7 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
     for (const payload of payloads) {
       if (!payload) continue;
       const match = classify(payload, scan, cwd, project, depth + 1);
-      if (match) return match;
+      if (absorb(match)) return testHit;
     }
     if (["cd", "pushd"].includes(name) && !query && !pipeOrBackground.has(after) && !pipeOrBackground.has(before)) {
       const target = words.find((word) => !word.value.startsWith("-"));
@@ -421,26 +488,64 @@ function classify(command, scan, cwd, project = projectAt(scan.scope, cwd), dept
         cwd = physical(path.resolve(cwd, target.value));
         if (!project) {
           project = projectAt(scan.scope, cwd);
-          if (project && next !== undefined && matchesDeny(command.slice(next), scan.scope)) return { kind: "heavy", project };
+          if (project && next !== undefined && matchesDeny(command.slice(next), scan.scope)) note("heavy", project);
         }
       }
     }
     before = after;
   }
-  return null;
+  return finish();
 }
 
+function projectAllows(scope, project, kind) {
+  return ((scope.allow || {})[project] || []).includes(kind);
+}
+
+// A grant that cannot be consumed stays unspent, so the command stays refused.
+function consumeGrant(scope, command, wantsTests) {
+  if (!scope.grantFile) return false;
+  let filed;
+  try {
+    filed = JSON.parse(readFileSync(scope.grantFile, "utf8"));
+  } catch {
+    return false;
+  }
+  if (!filed || !Array.isArray(filed.grants)) return false;
+  const now = Math.floor(Date.now() / 1000);
+  const entry = filed.grants.find((grant) => grant && typeof grant.pattern === "string"
+    && command.includes(grant.pattern) && (wantsTests ? grant.tests === true : true)
+    && (grant.uses === undefined || grant.uses === null || grant.uses > 0)
+    && (grant.expires === undefined || grant.expires === null || grant.expires > now));
+  if (!entry) return false;
+  if ((entry.uses === undefined || entry.uses === null ? 1 : entry.uses) <= 1) {
+    filed.grants = filed.grants.filter((grant) => grant !== entry);
+  } else {
+    entry.uses -= 1;
+  }
+  try {
+    const tmp = scope.grantFile + ".tmp." + process.pid;
+    writeFileSync(tmp, JSON.stringify(filed, null, 2) + "\n");
+    renameSync(tmp, scope.grantFile);
+  } catch {
+    return false;
+  }
+  return true;
+}
 export function refusal(command, cwd, scope) {
   if (!scope.tests && !scope.project && scope.roots.length === 0) return;
   const scan = { scope, sources: projectSources(scope), visiting: new Set(), visits: 0 };
   const hit = classify(command, scan, physical(cwd));
   if (hit?.kind === "test") {
+    if (consumeGrant(scope, command, true)) return;
     const guidance = scope.message ?? "Push your branch and read the pull request's checks.";
     return `Firstmate: The repository's own tests run only in CI, never on this machine. ${guidance}`;
   }
   if (hit) {
+    const lanes = hit.lanes ?? [hit.kind];
+    if (lanes.length > 0 && lanes.every((lane) => projectAllows(scope, hit.project, lane))) return;
+    if (consumeGrant(scope, command, false)) return;
     const guidance = scope.message ?? "Use the remote runner or wait for the PR check.";
-    return `Firstmate: Local tests, project typechecks, and builds are disabled for ${hit.project}. ${guidance}`;
+    return "Firstmate: Local tests, project typechecks, and builds are disabled for " + hit.project + ". " + guidance + " Ask firstmate for a one-time grant to run this command.";
   }
 }
 

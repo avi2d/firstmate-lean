@@ -1494,7 +1494,7 @@ families_for_changed_path() {
     bin/fm-startup-memory-budget.sh|bin/fm-startup-memory-budget-lib.sh)
       printf '%s\n' session-bootstrap
       ;;
-    bin/fm-remote-only-tests.mjs|bin/fm-remote-only-sources.mjs|\
+    bin/fm-remote-only-tests.mjs|bin/fm-remote-only-sources.mjs|bin/fm-grant.sh|\
     .pi/extensions/lib/fm-remote-only-tests.ts|tests/fixtures/fm-remote-only-tests-*.mjs)
       printf '%s\n' __script__:fm-remote-only-tests.test.sh __script__:fm-remote-only-tests-live.test.sh
       printf '%s\n' __script__:fm-remote-exec-seed.test.sh __script__:fm-spawn-dispatch-profile.test.sh

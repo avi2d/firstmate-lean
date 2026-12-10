@@ -2055,7 +2055,7 @@ if [ "$remote_only_present" = 1 ]; then
     echo "error: $remote_only_file requires Node.js to prepare the worker guard" >&2
     exit 1
   }
-  REMOTE_ONLY_SCOPE=$(node "$remote_only_policy" scope "$remote_only_file" "$PROJECTS" "$PROJ_NAME" "$local_tests_guard") || exit 1
+  REMOTE_ONLY_SCOPE=$(node "$remote_only_policy" scope "$remote_only_file" "$PROJECTS" "$PROJ_NAME" "$local_tests_guard" "$ID" "$STATE") || exit 1
 elif [ "$local_tests_guard" = 1 ]; then
   # Pi loads the guard in its own runtime, so this fixed scope spares the spawn a Node.js requirement.
   REMOTE_ONLY_SCOPE='{"tests":true,"project":null,"message":null,"deny":[],"roots":[]}'

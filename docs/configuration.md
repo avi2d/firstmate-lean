@@ -1288,6 +1288,11 @@ Each relaunch installs a fresh worker extension with the home's current list, so
 Create the optional, gitignored `config/remote-only-tests` file in the Firstmate home to refuse local tests, whole-project typechecks, and builds for selected projects.
 Put each project to restrict on its own line using its exact registry name.
 Names start with a letter, digit, or underscore and use only letters, digits, underscores, dots, and hyphens.
+A line can carry `allow=build`, `allow=typecheck`, or `allow=build,typecheck` after the name.
+The named lanes run locally while tests stay refused.
+A package script counts as a named lane only when every command it expands to stays in a named lane.
+A test step denies the whole script.
+A line without the token refuses builds and typechecks.
 To tell workers how to run checks remotely, add one optional `message=` line with nonempty text and no control characters.
 For a runner the built-in rules cannot recognize, add a `deny=` line, such as `deny=scripts/opaque-checks.mjs`.
 You can add more than one deny line, each with nonempty text and no control characters.
@@ -1312,6 +1317,9 @@ A raw Claude Code launch uses a Bash `PreToolUse` hook passed in session setting
 For a listed worker, Firstmate refuses a raw launch it cannot protect, including Claude Code launches with `--bare` or separate `--settings`.
 By default, the refusal tells the worker to use the remote runner or wait for the PR check.
 A configured message replaces those directions but does not change which commands the guard refuses.
+Every heavy refusal asks the worker to ask firstmate for a one-time grant.
+When the person approves one specific heavy command for one task, firstmate records it with `bin/fm-grant.sh` and the hook allows that command until its uses run out or it expires.
+A grant never covers tests unless it was recorded with `--tests`.
 The worker cannot disable the guard with a command flag or environment variable.
 
 When the source file exists, [execution-home seeding](remote-workers.md) copies it to the execution home's `config/remote-only-tests`.
