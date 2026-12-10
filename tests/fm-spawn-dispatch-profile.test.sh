@@ -748,7 +748,7 @@ test_recorded_dispatch_selection_refuses_raw_launch_without_override() {
   pass "a clear dispatch selection refuses a raw launch command unless a task override is recorded"
 }
 
-test_active_dispatch_without_task_record_is_refused() {
+test_active_dispatch_without_task_record_records_and_launches() {
   local rec id out status
   id=profile-unrecorded-z13
   rec=$(make_spawn_case profile-unrecorded pi "$id")
@@ -758,11 +758,14 @@ test_active_dispatch_without_task_record_is_refused() {
   out=$(FM_TEST_NO_DISPATCH_RECORD=1 run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
     "$id" "$PROJ_DIR" --harness pi --model openai-codex/gpt-5.6-sol --effort high)
   status=$?
-  expect_code 1 "$status" "an active dispatch spawn with no task record should be refused"
-  assert_contains "$out" "has no recorded dispatch resolution; run bin/fm-dispatch-resolve.sh" "refusal did not name the resolver command"
-  assert_absent "$HOME_DIR/state/$id.meta" "an unrecorded dispatch should refuse before task publication"
-  assert_equals '' "$(cat "$LAUNCH_LOG")" "an unrecorded dispatch must not create a worker"
-  pass "active dispatch refuses a spawn whose task has no recorded resolution"
+  expect_code 0 "$status" "an explicit dispatch spawn with no task record should record it and launch: $out"
+  assert_contains "$out" "recorded the explicit launch profile" "the launch should note the records it wrote"
+  assert_contains "$out" "spawned $id harness=pi" "the spawn did not report the explicit Pi launch"
+  assert_grep '"status": "clear"' "$HOME_DIR/data/$id/dispatch-resolution.json" "the spawn did not record a clear dispatch resolution"
+  assert_absent "$HOME_DIR/data/$id/dispatch-selection.md" "a clear dispatch selection needs no proof record"
+  assert_grep 'dispatch_proof=resolve:clear' "$HOME_DIR/state/$id.meta" "task metadata omitted the clear resolution proof"
+  assert_meta_profile "$HOME_DIR/state/$id.meta" pi openai-codex/gpt-5.6-sol high
+  pass "active dispatch records an explicit spawn profile and launches"
 }
 
 test_batch_checks_each_task_against_its_own_record() {
@@ -1796,7 +1799,7 @@ test_recorded_dispatch_selection_allows_matching_flags
 test_recorded_dispatch_selection_allows_recorded_override
 test_recorded_dispatch_selection_leaves_unset_effort_unbound
 test_recorded_dispatch_selection_refuses_raw_launch_without_override
-test_active_dispatch_without_task_record_is_refused
+test_active_dispatch_without_task_record_records_and_launches
 test_batch_checks_each_task_against_its_own_record
 test_active_dispatch_profile_allows_positional_harness
 test_active_dispatch_profile_allows_raw_launch_command

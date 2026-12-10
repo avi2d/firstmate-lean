@@ -439,6 +439,8 @@ Under that gate, dispatch accepts only an unheld, unblocked Queued or In flight 
 Dispatch refuses missing, Done, held, or dependency-blocked items before it creates an endpoint or local copy.
 
 A Queued item needs a priority from `0` to `4` before `bin/fm-spawn.sh` can start it.
+When the spawn meets a queued item with no priority, it sets p2 and prints a note.
+An explicit priority is never overwritten.
 `bin/fm-tasks-axi.sh ready` and the ready-capacity wake leave items without priority out.
 If no prioritized item is ready, the ready-queue disposition shows the first dependency-cleared item that still needs a priority.
 To make an otherwise eligible item ready, run `bin/fm-tasks-axi.sh update <id> --priority <0-4>`.
@@ -1694,7 +1696,11 @@ Firstmate resolves the rule's profile object or array under `AGENTS.md` section 
 **Spawn requirements**
 
 - When the file exists, `fm-spawn.sh` enforces that contract by refusing worker and scout spawns that lack an explicit harness (`--harness`, a positional adapter, or a raw launch command).
-- An explicit harness alone is not proof the rules were read, so the same spawn also refuses when the task data directory holds neither the resolver output saved as `data/<id>/dispatch-resolve.out` with a clear status whose profile line matches the launch nor the selection record at `data/<id>/dispatch-selection.md`.
+- An explicit profile or override records what is missing.
+- When the launch passes `--harness`, `--model`, `--effort`, or `--dispatch-override` and the task data directory holds no matching record, the spawn writes `data/<id>/dispatch-resolution.json` with a clear status for the launch profile.
+- The spawn writes `data/<id>/dispatch-selection.md` when a proof is still required.
+- A present record is validated, never replaced, so a mistyped record still refuses with its reason.
+- When preconditions still fail, the spawn refuses once with every missing item in one error.
 - The selection record names the matched rule by index such as `rule_1` or `default` for the default array, carries exactly one candidate line per entry of that rule's `use` array with each line naming its harness and model plus `provider=` and either numeric `remaining=<percent>%` or an explicit `quota=unavailable`, `quota=unmeasured`, or `quota=shared`, and chooses a profile that is one of those candidates and equals the launch, so an unknown rule, a missing candidate, a candidate with no quota reading, or a chosen profile outside the candidates is refused.
 - A resolver clear result satisfies the check on its own.
 - An explicit per-task user override stays possible with the stated reason recorded on an `override` line in that same selection record.
@@ -1704,9 +1710,12 @@ Firstmate resolves the rule's profile object or array under `AGENTS.md` section 
 - A profile without `claude_account` also matches a launch that passes `--claude-account`, and is checked against that account's [quota reading](#quota-snapshot).
 - A launch that matches no profile prints a warning naming the launch and records `quota_gate=skipped:no matching dispatch profile` instead of refusing, because a stated user override may choose a profile outside the rules.
   Firstmate reports that warning to the user.
-- A spawn routed to an execution host applies the same proof check before it contacts the host, whenever the recorded selection is not a clear one or the launch passes `--dispatch-override`.
+- A spawn routed to an execution host records missing files from explicit flags the same way.
+- It applies the same proof check before it contacts the host, whenever the recorded selection is not a clear one or the launch passes `--dispatch-override`.
 - Relaunches reuse the recorded task and its original proof.
-- Batch spawns satisfy the harness requirement with a shared `--harness`, and each pair needs its own proof under its own task data directory.
+- Batch spawns satisfy the harness requirement with a shared `--harness`.
+- Each pair records its own files under its own task data directory.
+- Shared flags record the same profile for every pair.
 
 **Contract owners**
 

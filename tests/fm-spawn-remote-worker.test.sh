@@ -77,15 +77,12 @@ rm "$HOME_DIR/config/backlog-backend"
 tasks-axi add task-two 'Research alpha' --kind scout --file "$HOME_DIR/data/backlog.md" >/dev/null
 mkdir -p "$HOME_DIR/data/task-two"
 printf '# Task\n## Captain\x27s intent\nResearch.\n\n## Firstmate spec\nReport evidence.\n' > "$HOME_DIR/data/task-two/brief.md"
-out=$(FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM_SPAWN_NO_GUARD=1 bash "$FAKE_ROOT/bin/fm-spawn.sh" task-two "$HOME_DIR/projects/alpha" --scout --harness pi 2>&1) && fail "remote spawn accepted a queued item without priority"
-assert_contains "$out" "backlog item task-two has no priority" "remote spawn did not name the missing priority"
-assert_absent "$HOME_DIR/state/task-two.meta" "remote spawn created a record without priority"
-pass "remote spawn does not send a queued item without priority to the execution host"
-FM_HOME="$HOME_DIR" "$ROOT/bin/fm-tasks-axi.sh" update task-two --priority 0 >/dev/null || fail "could not set remote item priority"
-out=$(FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM_SPAWN_NO_GUARD=1 bash "$FAKE_ROOT/bin/fm-spawn.sh" task-two "$HOME_DIR/projects/alpha" --scout --harness pi 2>&1) || fail "backlog-backed remote launch failed: $out"
+out=$(FM_ROOT_OVERRIDE="$FAKE_ROOT" FM_HOME="$HOME_DIR" FM_SPAWN_NO_GUARD=1 bash "$FAKE_ROOT/bin/fm-spawn.sh" task-two "$HOME_DIR/projects/alpha" --scout --harness pi 2>&1) || fail "remote spawn refused a queued item without priority: $out"
+assert_contains "$out" "had no backlog priority; set to p2" "remote spawn did not note the defaulted priority"
+assert_contains "$(FM_HOME="$HOME_DIR" "$ROOT/bin/fm-tasks-axi.sh" show task-two)" "priority: 2" "remote spawn did not default the priority to p2"
 list=$(FM_HOME="$HOME_DIR" "$ROOT/bin/fm-tasks-axi.sh" list --state in_flight)
 printf '%s\n' "$list" | grep -F 'task-two' >/dev/null || fail "remote task did not move to In flight: spawn=$out list=$list"
-pass "remote launch moves its backlog item to In flight"
+pass "remote spawn defaults a queued item without priority to p2 and moves it to In flight"
 printf '%s\n' '- alpha [direct-PR forge=forgejo host=exec-one] - project' > "$HOME_DIR/data/projects.md"
 tasks-axi add ship-one 'Change alpha' --kind ship --priority 2 --file "$HOME_DIR/data/backlog.md" >/dev/null
 FM_HOME="$HOME_DIR" "$ROOT/bin/fm-brief.sh" ship-one alpha --mode direct-PR --forge forgejo >/dev/null
@@ -204,7 +201,7 @@ assert_grep 'claude_account=main' "$HOME_DIR/state/acct-clear.meta" "the selecte
 rm "$HOME_DIR/config/crew-dispatch.json"
 pass "remote launch takes the clear dispatch profile line unchanged and refuses one missing its account"
 
-# Contract: docs/configuration.md "Crew dispatch profiles" - the spawn refuses a launch whose task data holds no dispatch proof
+# Contract: docs/configuration.md "Spawn requirements" - an explicit profile or stated override records the missing proof
 # (a clear resolver output or a selection record naming the matched rule), whether the launch is local or remote.
 printf '%s\n' '{"rules":[{"when":"test work","use":[{"harness":"pi","model":"claude-bridge/opus"},{"harness":"pi","model":"openai/gpt-5"}]}]}' > "$HOME_DIR/config/crew-dispatch.json"
 write_remote_selection() {  # <task-id> [extra record line]
@@ -214,19 +211,21 @@ write_remote_selection() {  # <task-id> [extra record line]
 new_remote_scout proof-none
 printf '{"task":"proof-none","status":"ambiguous","profile":null}\n' > "$HOME_DIR/data/proof-none/dispatch-resolution.json"
 rm -f "$HOME_DIR/launch-args"
-out=$(remote_spawn proof-none --claude-account main) && fail "remote spawn accepted an ambiguous dispatch selection with no dispatch proof: $out"
-assert_contains "$out" 'holds no dispatch proof' "remote refusal did not name the missing dispatch proof"
-[ ! -e "$HOME_DIR/launch-args" ] || fail "a remote launch with no dispatch proof reached the host"
-[ ! -e "$HOME_DIR/state/proof-none.meta" ] || fail "a remote launch with no dispatch proof published a task record"
-pass "remote spawn refuses an ambiguous dispatch selection that has no dispatch proof, as a local spawn does"
+out=$(remote_spawn proof-none --claude-account main) || fail "remote spawn refused an ambiguous dispatch selection the explicit flags cover: $out"
+assert_contains "$out" "recorded the explicit launch profile" "remote spawn did not note the proof it recorded"
+assert_grep 'chosen: --harness pi --model claude-bridge/opus --claude-account main' "$HOME_DIR/data/proof-none/dispatch-selection.md" "remote spawn did not record the explicit profile as its proof"
+[ -e "$HOME_DIR/launch-args" ] || fail "a covered remote launch never reached the host"
+assert_grep 'claude_account=main' "$HOME_DIR/state/proof-none.meta" "a covered remote launch was not recorded"
+pass "remote spawn records the explicit profile as proof and launches, as a local spawn does"
 
 new_remote_scout proof-override-bare
 printf '{"task":"proof-override-bare","status":"clear","profile":{"harness":"pi","model":"claude-bridge/opus","effort":null,"claude_account":"main"}}\n' > "$HOME_DIR/data/proof-override-bare/dispatch-resolution.json"
 rm -f "$HOME_DIR/launch-args"
-out=$(remote_spawn proof-override-bare --claude-account main --dispatch-override 'user chose it') && fail "remote spawn accepted a bare --dispatch-override with no dispatch proof: $out"
-assert_contains "$out" 'holds no dispatch proof' "remote refusal did not name the missing dispatch proof for a bare override"
-[ ! -e "$HOME_DIR/launch-args" ] || fail "a bare override reached the host"
-pass "remote spawn refuses a --dispatch-override with no dispatch proof behind it"
+out=$(remote_spawn proof-override-bare --claude-account main --dispatch-override 'user chose it') || fail "remote spawn refused a stated override with no proof behind it: $out"
+assert_grep 'override: user chose it' "$HOME_DIR/data/proof-override-bare/dispatch-selection.md" "remote spawn did not record the stated override"
+[ -e "$HOME_DIR/launch-args" ] || fail "a stated override never reached the host"
+assert_grep 'dispatch_proof=record:override' "$HOME_DIR/state/proof-override-bare.meta" "a stated override was not recorded"
+pass "remote spawn records a stated override as proof and launches"
 
 new_remote_scout proof-record
 printf '{"task":"proof-record","status":"ambiguous","profile":null}\n' > "$HOME_DIR/data/proof-record/dispatch-resolution.json"

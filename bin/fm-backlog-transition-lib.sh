@@ -1126,6 +1126,30 @@ fm_backlog_row_require_priority() {
   return 1
 }
 
+# Gives a queued item with no priority the home default instead of refusing.
+# An explicit priority is never touched: only an empty one is set, to p2, and
+# the set is announced so the run log shows where the value came from. Runs on
+# the FM_BACKLOG_ROW_* state a prior fm_backlog_row_probe filled in and
+# re-probes after the set, so callers read the fresh row.
+fm_backlog_row_ensure_priority() {  # <data-dir> <id>
+  local data=$1 id=$2
+  case "$FM_BACKLOG_ROW_STATE" in
+    queued\ *) ;;
+    *) return 0 ;;
+  esac
+  [ -z "$FM_BACKLOG_ROW_PRIORITY" ] || return 0
+  fm_backlog_mutate "$data" update "$id" --priority 2 || {
+    FM_BACKLOG_TRANSITION_ERROR="backlog item $id has no priority and the home default p2 could not be set: $FM_BACKLOG_TRANSITION_ERROR"
+    return 1
+  }
+  fm_backlog_row_probe "$data" "$id" || {
+    FM_BACKLOG_TRANSITION_ERROR="backlog item $id took the home default p2 but the row could not be re-read: $FM_BACKLOG_ROW_ERROR"
+    return 1
+  }
+  printf 'note: task %s had no backlog priority; set to p2 (home default)\n' "$id" >&2
+  return 0
+}
+
 fm_backlog_row_dispatchable() {
   case "$1" in
     in_flight\ no\ no|queued\ no\ no) return 0 ;;

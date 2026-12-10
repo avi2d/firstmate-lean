@@ -87,18 +87,19 @@ chosen: --harness pi --model openrouter/anthropic/claude-sonnet-4.6
 EOF
 }
 
-test_copied_launch_without_proof_is_refused() {
+test_explicit_launch_without_proof_records_and_launches() {
   local rec id out status
   id=proof-missing-z1
   rec=$(make_proof_case proof-missing "$id")
   read_proof_record "$rec"
   out=$(run_proof_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR" --harness pi --model openrouter/anthropic/claude-sonnet-4.6)
   status=$?
-  expect_code 1 "$status" "a launch with no dispatch proof should refuse: $out"
-  assert_contains "$out" 'holds no dispatch proof' "refusal should name the missing proof"
-  assert_not_contains "$out" "spawned $id" "a refused spawn must never report success"
-  assert_absent "$HOME_DIR/state/$id.meta" "a refused spawn wrote task metadata"
-  pass "a copied launch with no dispatch proof is refused"
+  expect_code 0 "$status" "an explicit launch with no dispatch proof should record it and launch: $out"
+  assert_contains "$out" "recorded the explicit launch profile" "the launch should note the proof it recorded"
+  assert_contains "$out" "spawned $id" "a covered launch should report success"
+  assert_grep 'chosen: --harness pi --model openrouter/anthropic/claude-sonnet-4.6' "$HOME_DIR/data/$id/dispatch-selection.md" "the spawn did not record the explicit profile as its proof"
+  assert_grep 'dispatch_proof=record:selection' "$HOME_DIR/state/$id.meta" "task metadata omitted the recorded selection proof"
+  pass "an explicit launch with no dispatch proof records it and launches"
 }
 
 test_clear_resolver_pick_is_not_refused() {
@@ -262,7 +263,7 @@ test_override_without_a_stated_reason_is_refused() {
   pass "an override without a stated reason is refused"
 }
 
-test_copied_launch_without_proof_is_refused
+test_explicit_launch_without_proof_records_and_launches
 test_clear_resolver_pick_is_not_refused
 test_full_selection_record_is_not_refused
 test_selection_record_naming_another_profile_is_refused
